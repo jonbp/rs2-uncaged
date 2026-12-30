@@ -75,7 +75,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # As a player would have it: without any developer tools, on every system that the README names
+  # As a player would have it: without any developer tools. The downloads are built on the oldest
+  # macOS and Linux that they support, so here they are tried on the newest.
   test:
     name: Test (${{ matrix.name }})
     needs: build
@@ -86,11 +87,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: macOS 15, download: macOS, os: macos-15, python: /usr/bin/python3}
           - {name: macOS 26, download: macOS, os: macos-26, python: /usr/bin/python3}
-          - {name: Debian 12, download: Linux, os: ubuntu-latest, container: 'debian:12', python: python3}
-          - {name: Debian 13, download: Linux, os: ubuntu-latest, container: 'debian:13', python: python3}
-          - {name: Ubuntu 24.04, download: Linux, os: ubuntu-latest, container: 'ubuntu:24.04', python: python3}
           - {name: Ubuntu 26.04, download: Linux, os: ubuntu-latest, container: 'ubuntu:26.04', python: python3}
           - {name: Windows, download: Windows, os: windows-latest, python: python}
     defaults:
