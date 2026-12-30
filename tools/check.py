@@ -82,7 +82,7 @@ def icon(rs2):
     elif sys.platform != "darwin":
         with tempfile.TemporaryDirectory() as d:
             subprocess.run(["cmake", "--install", os.path.dirname(rs2), "--prefix", d], check=True, capture_output=True)
-            for f in ("bin/rs2", "share/applications/rs2-recomp.desktop", "share/icons/hicolor/48x48/apps/rs2-recomp.png", "share/icons/hicolor/scalable/apps/rs2-recomp.svg"):
+            for f in ("bin/rs2", "share/applications/rs2-uncaged.desktop", "share/icons/hicolor/48x48/apps/rs2-uncaged.png", "share/icons/hicolor/scalable/apps/rs2-uncaged.svg"):
                 if not os.path.isfile(os.path.join(d, f)):
                     sys.exit(f"cmake --install did not install {f}")
     else:
@@ -129,10 +129,10 @@ def download(archive):
             subprocess.run(["codesign", "--verify", "--deep", "--strict", app], check=True)
             rs2 = os.path.join(app, "Contents", "MacOS", "rs2")
         else:
-            rs2 = os.path.join(root, "rs2-recomp")
+            rs2 = os.path.join(root, "rs2-uncaged")
             env["HOME"], env["XDG_DATA_HOME"] = d, os.path.join(d, "share")
             subprocess.run([os.path.join(root, "install.sh")], check=True, env=env, stdout=subprocess.DEVNULL)
-            program(os.path.join(d, "share", "rs2-recomp", "rs2-recomp"), env)
+            program(os.path.join(d, "share", "rs2-uncaged", "rs2-uncaged"), env)
         program(rs2, env)
 
 

@@ -1,15 +1,17 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
-  <img src="assets/logo.svg" alt="rs2-recomp" width="520">
+  <img src="assets/logo.svg" alt="rs2-uncaged" width="560">
 </picture>
 
-# Rollcage Stage II, recompiled
+# Rollcage Stage II, uncaged
 
-A native version of *Rollcage Stage II* (PlayStation, Europe, SCES-01922) for Windows, macOS and Linux. The game's own code comes from your disc, and a small runtime stands in for the console.
+*Rollcage Stage II* (PlayStation, Europe, SCES-01922) for Windows, macOS and Linux, let out of the console: widescreen, smooth motion at your display's rate, a sharp picture, a longer view of the track, and mods, with a launcher to set it all up.
 
-In short: widescreen, smooth motion at your display's rate, a sharp picture, a longer view of the track, NTSC or PAL speed, mods, and a launcher to set it all up.
+It is still the original game. The program runs the game's own code from your disc, and a runtime made for this one game takes the place of the PlayStation. Because the runtime knows the game, it can improve what a console or a general emulator has to leave alone. [How it works](#how-it-works) says more.
 
 **You need your own copy of the disc.** No files from the game are in this project or its downloads.
+
+[Download](#download) · [Play](#play) · [Mods](#mods) · [Known limits](#known-limits) · [Build it yourself](#build-it-yourself) · [Changelog](CHANGELOG.md)
 
 ## Features
 
@@ -27,7 +29,7 @@ In short: widescreen, smooth motion at your display's rate, a sharp picture, a l
 
 - **NTSC or PAL speed**, whichever way you remember it. NTSC is the default: it is 20% faster, answers your controls sooner, and keeps the race clock true to real time. PAL is the European disc's own speed.
 - **Less slowdown.** The emulated processor can be up to 8 times as fast as the console's. Races and menus keep their normal speed.
-- **One or two players**, with controller rumble.
+- **One or two players**, on keyboard or gamepad, with sticks and rumble.
 - **Saved games**, on a memory card file.
 - **Music from your disc**, or your own.
 
@@ -47,15 +49,17 @@ In short: widescreen, smooth motion at your display's rate, a sharp picture, a l
 
 You need the game as a `.cue` file with its `.bin` files, European version. The music is on tracks 2 to 13, so the image must include all 13.
 
-Get the latest version from the [Releases page](https://github.com/jonbp/rs2-recomp/releases/latest). Nothing else has to be installed, except a graphics driver with Vulkan, which most computers already have.
+Get the latest version from the [Releases page](https://github.com/jonbp/rs2-uncaged/releases/latest). Nothing else has to be installed, except a graphics driver with Vulkan, which most computers already have.
 
 | System | File | To start it |
 |---|---|---|
 | Windows 10 or 11, x86-64 | `…-windows-x86_64.zip` | Extract the zip, then open *Rollcage Stage II*. If Windows says it protected your PC, choose *More info*, then *Run anyway* |
 | macOS 15 or newer, Apple silicon | `…-macos-arm64.dmg` | Drag the app to Applications and open it. The first time macOS refuses: allow it in *System Settings → Privacy & Security* with *Open Anyway* |
-| Linux, x86-64 (Debian 12, Ubuntu 24.04 or newer) | `…-linux-x86_64.tar.gz` | Unpack it and run `./rs2-recomp`. `./install.sh` adds it to your app menu, and `./install.sh --remove` takes it out again |
+| Linux, x86-64 (Debian 12, Ubuntu 24.04 or newer) | `…-linux-x86_64.tar.gz` | Unpack it and run `./rs2-uncaged`. `./install.sh` adds it to your app menu, and `./install.sh --remove` takes it out again |
 
 The warnings appear because the downloads are not signed with a paid certificate.
+
+This project was called rs2-recomp up to version 1.1.0, and those downloads still have the old name. On Linux, the program in them is `./rs2-recomp`.
 
 So far the game has only been played on an Apple silicon Mac. On Windows and Linux it has only been through automatic tests without a window, so expect that something there may need fixing.
 
@@ -63,7 +67,7 @@ So far the game has only been played on an Apple silicon Mac. On Windows and Lin
 
 Start the program. In the launcher, drop your `.cue` file into the ring, then choose *Start game*. Picture, speed, keyboard and mod settings are on the other pages. The launcher works with mouse, keyboard or gamepad, and comes back when you close the game. If your system asks whether it can read the folder your disc is in, allow it.
 
-The usual controls, which you can change on the Controls page:
+The usual controls. You can change the keys on the Controls page, but not the gamepad buttons:
 
 | PlayStation | Keyboard | Gamepad |
 |---|---|---|
@@ -73,7 +77,7 @@ The usual controls, which you can change on the Controls page:
 | L2, R2 | 1, 2 | Triggers |
 | Start, select | Enter, Backspace | Start, back |
 
-Player 1 uses the keyboard or the first gamepad. Player 2 needs a second gamepad.
+Player 1 has the keyboard and the first gamepad, and can use either. Player 2 needs a second gamepad.
 
 | Key | |
 |---|---|
@@ -94,7 +98,7 @@ Version 1.0.0 kept them in the folder you unpacked. To go on with your saved gam
 
 ### Command line
 
-`rs2 --play` starts the game with the launcher's settings. `rs2 --disc game.cue` starts it with the defaults. In the downloads, `rs2` is `Rollcage Stage II.exe` on Windows, `rs2-recomp` on Linux, and `Rollcage Stage II.app/Contents/MacOS/rs2` on macOS. Either can be followed by options:
+`rs2 --play` starts the game with the launcher's settings. `rs2 --disc game.cue` starts it with the defaults. In the downloads, `rs2` is `Rollcage Stage II.exe` on Windows, `rs2-uncaged` on Linux, and `Rollcage Stage II.app/Contents/MacOS/rs2` on macOS. Either can be followed by options:
 
 | Option | |
 |---|---|
@@ -128,6 +132,41 @@ python3 tools/build_mod.py examples/mods/kmh --install
 
 Mods with a `library` contain code that runs with the same access to your computer as any program. Only install those from people you trust.
 
+## Known limits
+
+- **Only the European version works.** Running the game's code and many of the improvements depend on where things are in that version. Another version would need its own disc to work from.
+- **The longer view covers the track itself.** Trees, lamps and other objects still appear at the distance the game chose. On foggy tracks there is little to gain, because the fog hides what is far away.
+- **Two players need two gamepads.** The first gamepad always belongs to player 1, so one player cannot use the keyboard while the other has the only gamepad.
+- **Not every track has been played to the end.** Each one has been through an automatic test, but only of its first seconds.
+
+## How it works
+
+The PlayStation's processor has its own machine code, which a computer cannot run directly. This project has two ways around that:
+
+- **Standalone:** the program reads the game's code from your disc each time it starts, and carries it out instruction by instruction. All downloads work this way, so they can be shared without containing any of the game.
+- **Translated:** a translator turns the game's code into C, which is compiled into the program. This is known as static recompilation, and it is where the project started. The result contains the game's code, so it is only for yourself.
+
+Everything around that code is the same in both. The runtime does the work of the console's other parts, and draws the picture with Vulkan at your window's size.
+
+| Folder | |
+|---|---|
+| `runtime/` | What stands in for the console: graphics, sound, disc, memory card, controllers, BIOS, timing, mods. `play.c` runs the game's code in a standalone build |
+| `standalone/` | What `play.c` has to know about the game's code: addresses and checksums, made by the translator |
+| `recomp/` | The translator: finds every function in the game's code images and writes it as C |
+| `config/images.json` | Which code is on the disc and where it runs |
+| `sdk/` | The one header a code mod needs |
+| `mods/vector-ui/` | The *Vector interface* mod |
+| `tools/` | Setup, disc and archive extraction, mod building, the downloads |
+| `assets/`, `third_party/` | The logo, icons and launcher's fonts; two small libraries for fonts and drawings |
+
+Some details that are unusual:
+
+- **Both ways give the same race.** `play.c` counts the same processor cycles and makes the same changes to the game as the translated C code, so a race comes out the same in both, down to the last pixel and sound sample. That is also how to test a change: run both with the same `--input` script and compare.
+- **In-between frames.** The game sends each picture to be drawn a little before it shows it. While one is on screen the next is already known, so every object is matched to where it will be next and the picture is redrawn part of the way there.
+- **Longer view.** The console's memory has a fixed place for every piece of distant track it can draw. The other pieces get places in extra memory that a PlayStation does not have.
+- **Two race programs.** The disc holds two builds of the race code, the second for mirrored tracks. The runtime and mods work with either.
+- **A second, simpler interpreter** runs code that neither of them knows, such as functions that a mod has patched in a translated build.
+
 ## Build it yourself
 
 You need Python 3.9 or newer, CMake, Ninja, Clang, SDL3, `glslc` and a Vulkan driver.
@@ -138,16 +177,16 @@ You need Python 3.9 or newer, CMake, Ninja, Clang, SDL3, `glslc` and a Vulkan dr
 | macOS, with [Homebrew](https://brew.sh) | `xcode-select --install`, then `brew install cmake ninja sdl3 shaderc molten-vk vulkan-loader` |
 | Windows, in the CLANG64 window of [MSYS2](https://www.msys2.org) | `pacman -S mingw-w64-clang-x86_64-{python,clang,cmake,ninja,sdl3,shaderc}` |
 
-There are two ways to build, and the game runs the same in both:
+There are two ways to build, and the game runs the same in both. [How it works](#how-it-works) explains the difference.
 
-- **Standalone**, as in the downloads. The program has no code from the game in it, and runs it from the disc:
+- **Standalone**, as in the downloads. You can share this program, as it has no code from the game in it:
 
   ```sh
   cmake -S . -B build/standalone -G Ninja -DCMAKE_C_COMPILER=clang -DRS2_STANDALONE=ON
   cmake --build build/standalone
   ```
 
-- **Translated.** The game's code is translated to C from your disc and compiled into the program. It needs a little less processor time, and the C code is useful for finding out how the game works. **Do not share this program**, or `disc/`, `generated/` and `build/`: they contain the game's code.
+- **Translated.** It needs a little less processor time, and the C code is useful for finding out how the game works. **Do not share this program**, or `disc/`, `generated/` and `build/`: they contain the game's code.
 
   ```sh
   python3 tools/setup.py "/path/to/Rollcage Stage II.cue"
@@ -157,28 +196,7 @@ There are two ways to build, and the game runs the same in both:
 
 On Windows, start a program you built from the MSYS2 window, where it finds SDL3. On Linux, `cmake --install <build folder> --prefix ~/.local` adds it to your app menu.
 
-## How it works
-
-| Folder | |
-|---|---|
-| `runtime/` | The console: graphics, sound, disc, memory card, controllers, BIOS, timing, mods. `play.c` runs the game's code from the disc |
-| `standalone/` | What `play.c` has to know about that code: addresses and checksums, made by the translator |
-| `recomp/` | The translator: finds every function in the game's code images and writes it as C |
-| `config/images.json` | Which code is on the disc and where it runs |
-| `sdk/` | The one header a code mod needs |
-| `mods/vector-ui/` | The *Vector interface* mod |
-| `tools/` | Setup, disc and archive extraction, mod building, the downloads |
-| `assets/`, `third_party/` | The logo, icons and launcher's fonts; two small libraries for fonts and drawings |
-
-Five things are unusual:
-
-- **One set of rules, two ways to run.** `play.c` counts the same processor cycles and makes the same changes to the game as the translated C code, so a race comes out the same in both, down to the last pixel and sound sample. That is also how to test it: run both with the same `--input` script and compare.
-- **In-between frames.** The game sends each picture to be drawn a little before it shows it. While one is on screen the next is already known, so every object is matched to where it will be next and the picture is redrawn part of the way there.
-- **Longer view.** The console's memory has a fixed place for every piece of distant track it can draw. The other pieces get places in extra memory that a PlayStation does not have.
-- **Two race programs.** The disc holds two builds of the race code, the second for mirrored tracks. Both are translated.
-- **A second, simpler interpreter** runs code that neither of them knows, such as functions that a mod has patched in a translated build.
-
-### Checks
+## Checks
 
 `.github/workflows/check.yml` runs on every push and pull request. It makes the standalone build on macOS, Linux and Windows, then runs `tools/check.py`, which checks that no game files were committed, that the tools and the example mod build, and that the program starts and has its icon. There is no disc there, so it cannot play the game, and it uploads nothing. To run the same check yourself:
 
@@ -188,7 +206,7 @@ cmake --build build/check
 python3 tools/check.py build/check/rs2
 ```
 
-### Releases
+## Releases
 
 `.github/workflows/release.yml` makes the downloads. Pushing a tag such as `v1.0.0` builds them on macOS, Linux and Windows, then starts each one on clean computers without any developer tools, and puts them on the Releases page if all of that worked. Started by hand from the Actions page, it does the same without publishing anything.
 
@@ -201,12 +219,6 @@ Versions follow [Semantic Versioning](https://semver.org). The tag is the only p
 - **Patch** (`1.0.1`): only fixes.
 
 A tag such as `v1.1.0-beta.1` is published as a pre-release.
-
-## Known limits
-
-- **Only the European version works.** The translation and many of the improvements depend on where things are in that version's code. Another version would need its own disc to work from.
-- **The longer view covers the track itself.** Trees, lamps and other objects still appear at the distance the game chose. On foggy tracks there is little to gain, because the fog hides what is far away.
-- **Not every track has been played to the end.** Each one has been through an automatic test, but only of its first seconds.
 
 ## The game's content
 

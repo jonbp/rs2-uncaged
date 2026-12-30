@@ -1,4 +1,4 @@
-/* rs2: Rollcage Stage II, statically recompiled. */
+/* rs2: Rollcage Stage II on today's computers. */
 #include "host.h"
 #include "mods.h"
 #include "settings.h"
@@ -63,7 +63,7 @@ int main(int argc, char **argv) {
     }
     data_init(data);
 #ifdef RS2_WINDOW
-    SDL_SetHint(SDL_HINT_APP_ID, "rs2-recomp");          /* how a Linux desktop finds rs2-recomp.desktop and its icon */
+    SDL_SetHint(SDL_HINT_APP_ID, "rs2-uncaged");         /* how a Linux desktop finds rs2-uncaged.desktop and its icon */
     if (launcher) return launcher_main(argc, argv);
 #endif
     if (play) {                                          /* the saved settings, then whatever else was given */

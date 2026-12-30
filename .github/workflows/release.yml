@@ -71,7 +71,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: download-${{ matrix.name }}
-          path: build/rs2-recomp-*
+          path: build/rs2-uncaged-*
           if-no-files-found: error
           retention-days: 7
 
@@ -108,7 +108,7 @@ jobs:
           path: download
 
       - name: Unpack and start it
-        run: ${{ matrix.python }} tools/check.py --download download/rs2-recomp-*
+        run: ${{ matrix.python }} tools/check.py --download download/rs2-uncaged-*
 
   publish:
     name: Publish
@@ -136,4 +136,4 @@ jobs:
           awk -v head="## [${GITHUB_REF_NAME#v}]" 'index($0, "## [") == 1 || /^\[.*\]: / {on = index($0, head) == 1; next} on' CHANGELOG.md > changes.md
           grep -q '[^[:space:]]' changes.md || echo "::warning::CHANGELOG.md has nothing about $GITHUB_REF_NAME"
           { cat .github/release-notes.md; printf '\n## Changes\n'; cat changes.md; } > notes.md
-          gh release create "$GITHUB_REF_NAME" download/rs2-recomp-* --verify-tag --prerelease="$PRERELEASE" --title "rs2-recomp $GITHUB_REF_NAME" --notes-file notes.md
+          gh release create "$GITHUB_REF_NAME" download/rs2-uncaged-* --verify-tag --prerelease="$PRERELEASE" --title "rs2-uncaged $GITHUB_REF_NAME" --notes-file notes.md

@@ -57,7 +57,7 @@ def windows(program, folder):
 
 
 def linux(program, folder):
-    exe = os.path.join(folder, "rs2-recomp")
+    exe = os.path.join(folder, "rs2-uncaged")
     shutil.copy(program, exe)
     subprocess.run(["strip", exe], check=True)
     needs = set(re.findall(r"^\s*(lib\S+)", make_app.out("ldd", exe), re.M)) - {"libc.so.6", "libm.so.6"}
@@ -67,7 +67,7 @@ def linux(program, folder):
     shutil.copy("/usr/local/share/licenses/SDL3/LICENSE.txt", os.path.join(folder, "licenses", "sdl3.txt"))
     shutil.copytree(os.path.join(ROOT, "assets", "icons"), os.path.join(folder, "icons"), ignore=shutil.ignore_patterns("*.bmp"))
     shutil.copy(os.path.join(ROOT, "assets", "icon.svg"), os.path.join(folder, "icons"))
-    shutil.copy(os.path.join(ROOT, "cmake", "rs2-recomp.desktop"), folder)
+    shutil.copy(os.path.join(ROOT, "cmake", "rs2-uncaged.desktop"), folder)
     shutil.copy(os.path.join(ROOT, "tools", "install.sh"), folder)
     os.chmod(os.path.join(folder, "install.sh"), 0o755)
 
@@ -81,7 +81,7 @@ def main():
     subprocess.run(["cmake", "--build", build], check=True)
     program = os.path.join(build, "rs2.exe" if SYSTEM == "windows" else "rs2")
 
-    name = f"rs2-recomp-{version}-{SYSTEM}-{MACHINE}"
+    name = f"rs2-uncaged-{version}-{SYSTEM}-{MACHINE}"
     folder = os.path.join(ROOT, "build", name)
     shutil.rmtree(folder, ignore_errors=True)
     os.makedirs(folder)

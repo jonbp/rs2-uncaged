@@ -19,7 +19,8 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 NAME = "Rollcage Stage II"
-ID = "org.rs2-recomp.rs2"
+ID = "org.rs2-uncaged.rs2"
+OLD_ID = "org.rs2-recomp.rs2"                          # the project's name up to 1.1.0
 
 
 def out(*cmd):
@@ -64,7 +65,7 @@ def make(program, folder, version):
             old = plistlib.load(open(os.path.join(app, "Contents/Info.plist"), "rb"))
         except (OSError, ValueError, plistlib.InvalidFileException):
             old = {}
-        if old.get("CFBundleIdentifier") != ID:
+        if old.get("CFBundleIdentifier") not in (ID, OLD_ID):
             sys.exit(f"{app} exists and was not made by this tool; not touching it")
 
     new = app + ".new"
@@ -77,7 +78,7 @@ def make(program, folder, version):
     shutil.copy(os.path.join(ROOT, "assets/icon.icns"), resources)
     copy_mods(os.path.join(resources, "mods"))
     os.makedirs(os.path.join(resources, "licenses"))
-    shutil.copy(os.path.join(ROOT, "LICENSE"), os.path.join(resources, "licenses", "rs2-recomp.txt"))
+    shutil.copy(os.path.join(ROOT, "LICENSE"), os.path.join(resources, "licenses", "rs2-uncaged.txt"))
     for package, licence in (("sdl3", "LICENSE.txt"), ("molten-vk", "LICENSE")):
         shutil.copy(os.path.join(out("brew", "--prefix", package).strip(), licence), os.path.join(resources, "licenses", package + ".txt"))
 

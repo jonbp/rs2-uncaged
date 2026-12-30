@@ -68,7 +68,7 @@ bool program_path(char *out, size_t n) {
 #endif
 }
 const char *own_mods(void) {
-    static const char *const at[] = {"../Resources/mods", "mods", "../share/rs2-recomp/mods"};     /* a Mac app, a folder, install.sh */
+    static const char *const at[] = {"../Resources/mods", "mods", "../share/rs2-uncaged/mods"};     /* a Mac app, a folder, install.sh */
     static char out[1200]; static bool done;
     char p[1024], *sl;
     if (done) return out;

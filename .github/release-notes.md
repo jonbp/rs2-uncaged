@@ -4,7 +4,7 @@
 |---|---|---|
 | **Windows** 10 or 11, x86-64 | `…-windows-x86_64.zip` | Extract the zip, then open *Rollcage Stage II*. If Windows says it protected your PC, choose *More info*, then *Run anyway* |
 | **macOS** 15 or newer, Apple silicon | `…-macos-arm64.dmg` | Drag the app to Applications and open it. The first time macOS refuses: allow it in *System Settings → Privacy & Security* with *Open Anyway* |
-| **Linux**, x86-64, Debian 12, Ubuntu 24.04 or newer | `…-linux-x86_64.tar.gz` | Unpack it and run `./rs2-recomp`. `./install.sh` adds it to your app menu |
+| **Linux**, x86-64, Debian 12, Ubuntu 24.04 or newer | `…-linux-x86_64.tar.gz` | Unpack it and run `./rs2-uncaged`. `./install.sh` adds it to your app menu |
 
 Then drop your `.cue` file into the launcher and choose *Start game*. Nothing else has to be installed, except a graphics driver with Vulkan, which most computers already have.
 
