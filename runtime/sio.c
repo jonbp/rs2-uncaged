@@ -6,7 +6,7 @@ static u16 mode_r, ctrl, baud;
 static u8 rx; static bool rx_full, irq_flag;
 static int phase; static bool active;
 static u8 tx_pending; static int ev_stage;
-typedef struct { bool config, analog, locked; u8 cmd, map[6]; u8 reply[8]; int len; } PadDev;
+typedef struct { bool config, analog; u8 cmd, map[6]; u8 reply[8]; int len; } PadDev;
 static PadDev dev[2];
 
 void sio_reset(void) {
@@ -53,7 +53,7 @@ static bool pad_byte(int port, u8 tx, u8 *out) {
         else if (d->map[i] == 0x01) p->rumble_big = tx;
         break;
     case 0x43: if (i == 0) d->config = tx == 1; break;
-    case 0x44: if (i == 0) d->analog = tx == 1; else if (i == 1) d->locked = tx == 3; break;
+    case 0x44: if (i == 0) d->analog = tx == 1; break;
     case 0x46: if (i == 0) { static const u8 a[2][4] = {{1, 2, 0, 0x0A}, {1, 1, 1, 0x14}}; if (tx < 2) memcpy(d->reply + 2, a[tx], 4); } break;
     case 0x47: if (i == 0) { static const u8 a[4] = {2, 0, 1, 0}; memcpy(d->reply + 2, a, 4); } break;
     case 0x4C: if (i == 0) { d->reply[3] = tx == 0 ? 4 : 7; } break;

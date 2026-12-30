@@ -6,8 +6,8 @@ const HostApi *window_init(int argc, char **argv);
 struct SDL_Window;
 void window_icon(struct SDL_Window *w);
 void window_quit(void);
+const char *find_vulkan(void);                 /* the library to load, or NULL to leave that to SDL */
 void write_png(const char *path, const u32 *argb, int w, int h);
-u16 pad_button_by_name(const char *s);
 void script_parse_args(int argc, char **argv);
 u16 script_buttons(int pad);
 bool script_has_pad(int pad);

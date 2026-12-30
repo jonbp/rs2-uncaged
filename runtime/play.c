@@ -95,6 +95,7 @@ static Op code[RAM_SIZE / 4], real[RAM_SIZE / 4];                      /* real: 
 #define JUMPS(X) \
     X(BEQ) X(BNE) X(BLEZ) X(BGTZ) X(BLTZ) X(BGEZ) X(BLTZAL) X(BGEZAL) X(J) X(JAL) X(JR) X(JR_RA) X(JALR) X(SYSCALL) \
     X(INTERP)   /* the next instruction still sees the old value of a loaded register: only in code that a mod changed */ \
+    X(WAIT)     /* a branch back to the start of a loop that only waits: d is the branch, cost what one round takes */ \
     X(BLOCK)    /* jumped to from elsewhere: count the cycles from here on, then do real[] */ \
     X(POLL)     /* top of a loop: the same, but look for hardware events first */ \
     X(START)    /* the same at the start of a function, which a mod may have a hook on */
@@ -118,6 +119,13 @@ static __attribute__((noinline)) void step(Cpu *c, const Op *o, u32 op) {
     SIMPLE(X)
 #undef X
     default: rs_fatal("jump in a delay slot");
+    }
+}
+
+static bool holds(u32 op, u32 a, u32 b) {
+    switch (op) {
+    case BEQ: return a == b; case BNE: return a != b;
+    case BLEZ: return (s32)a <= 0; case BGTZ: return (s32)a > 0; case BLTZ: return (s32)a < 0; default: return (s32)a >= 0;
     }
 }
 
@@ -167,6 +175,13 @@ L_BGTZ: BRANCH((s32)r[o->a] > 0);
 L_BLTZ: BRANCH((s32)r[o->a] < 0);
 L_BGEZ: BRANCH((s32)r[o->a] >= 0);
 L_J:    BRANCH(true);
+L_WAIT: {
+        bool again = holds(o->d, r[o->a], r[o->b]); s32 back = o->jump, n = (s32)o->cost;
+        SLOT;
+        if (!again) ENTER(p + 2);
+        WAIT_LOOP(n);
+        ENTER(p + back);
+    }
 L_BLTZAL: LINK_IF((s32)r[o->a] < 0);
 L_BGEZAL: LINK_IF((s32)r[o->a] >= 0);
 L_JAL:  LINK_IF(true);
@@ -300,6 +315,32 @@ static void change(Op *o, u32 a, u32 kind) {
 
 enum { M_BLOCK = 1, M_POLL = 2, M_START = 4 };
 static u8 mark[RAM_SIZE / 4];
+/* Whether the branch at `end` closes a loop that does nothing but wait: it only reads RAM, at
+ * addresses it spells out, and every round starts from the same values, so all rounds are the
+ * same until an interrupt changes that memory. The same rule as waits() in recomp.py. */
+static bool waits(u32 top, u32 end) {
+    u32 set = 0, known = 1, value[32] = {0}, used_first = 0;     /* registers, one bit each; known: holds value[] */
+    if (top > end || end - top > 32 || !(mark[FN_INDEX(top)] & M_POLL) || mark[FN_INDEX(top)] & M_START) return false;
+    for (u32 a = top; a <= end + 4; a += 4) {
+        const Op *o = &code[FN_INDEX(a)];
+        if (a > top && mark[FN_INDEX(a)]) return false;
+        u32 w = word(a), in = 0, v = 0; bool sure = false;
+        for (u32 k = 1; k < 32; k++) if (reads(w, k)) in |= 1u << k;
+        used_first |= in & ~set;
+        if (a == end) continue;
+        switch (o->op) {
+        case NOP: continue;
+        case LI: v = o->imm; sure = true; break;
+        case ADDI: v = value[o->a] + o->imm; sure = known >> o->a & 1; break;
+        case LB: case LBU: case LH: case LHU: case LW: if (!(known >> o->a & 1) || !IS_RAM(PHYS(value[o->a] + o->imm))) return false; break;
+        case MOVE: case SLL: case SRL: case SRA: case ADD: case SUB: case AND: case OR: case XOR: case NOR:
+        case SLT: case SLTU: case ANDI: case ORI: case XORI: case SLTI: case SLTIU: break;
+        default: return false;
+        }
+        set |= 1u << o->d; value[o->d] = v; known = (known & ~(1u << o->d)) | (u32)sure << o->d;
+    }
+    return !(used_first & set);
+}
 void play_load(const RecompImage *im) {
     const u32 lo = im->text_lo, hi = im->text_hi;
     #define IN_TEXT(x) ((x) >= lo && (x) < hi)
@@ -324,6 +365,11 @@ void play_load(const RecompImage *im) {
         else if (code[i].op == SYSCALL || a + 4 >= hi || mark[i + 1]) cost = cycles(w);
         else cost += cycles(w);
         code[i].cost = cost;
+    }
+    for (u32 a = lo; a + 4 < hi; a += 4) {
+        Op *o = &code[FN_INDEX(a)];
+        if (o->op < BEQ || o->op > BGEZ || o->jump > 0 || a + (u32)o->jump * 4 < lo || !waits(a + (u32)o->jump * 4, a)) continue;
+        o->d = o->op; o->op = WAIT; o->cost = o[o->jump].cost;
     }
     for (u32 i = FN_INDEX(lo); i < FN_INDEX(lo) + (hi - lo) / 4; i++) if (mark[i]) {
         real[i] = code[i];

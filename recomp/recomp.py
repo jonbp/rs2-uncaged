@@ -5,7 +5,7 @@ usage: recomp.py <config/images.json> <extracted disc dir> <output dir>
        recomp.py --standalone <config/images.json> <extracted disc dir> <output dir>
 
 --standalone writes no code, only what runtime/play.c needs to run the game's code from
-the disc: addresses of functions and of the changes listed under SITES, and checksums to
+the disc: addresses of functions and of changes (SITE_ in runtime/recomp.h), and checksums to
 recognise each image. The result is part of the repository, in standalone/. Make it
 again after a change to config/images.json or to what is changed in the game's code.
 
@@ -23,6 +23,7 @@ range can be swapped.
   * To make that possible, every call-return point and loop header is also an
     entry point: functions start with a switch on c->pc.
   * Loop headers and function entries count cycles and poll for hardware events.
+    Loops that only wait for an interrupt skip to the next event (waits).
 """
 import collections, concurrent.futures, json, os, struct, sys
 
@@ -30,7 +31,6 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from rs2archive import Archive  # noqa: E402
 
 RA = 31
-SITES = ("LIMIT", "AND_S", "AND_T", "AND_ST", "VERTEX", "RING", "RING_LEFT", "PLACE_1", "PLACE_2")     # as in runtime/recomp.h
 
 
 def s16(x):
@@ -129,6 +129,41 @@ class Insn:
         if op in (0x10, 0x12) and not self.w >> 25 & 1 and self.rs in (0, 2):
             return self.rt
         return RA if op == 3 or self.links() else None
+
+
+def waits(top, end, insn, leaders):
+    """Whether the branch at `end` closes a loop that does nothing but wait: it only reads RAM, at
+    addresses it spells out, and every round starts from the same values, so all rounds are the
+    same until an interrupt changes that memory. The same rule as waits() in runtime/play.c."""
+    if not 0 <= end - top <= 32 or any(a in leaders for a in range(top + 4, end + 8, 4)):
+        return False
+    value, written, used_first = {0: 0}, set(), set()
+    for a in range(top, end + 8, 4):
+        i = insn(a)
+        used_first |= {x for x in i.reads() if x and x not in written}
+        w = i.writes()
+        if a == end or not w:
+            if a != end and not (i.op == 0 and i.fn in (0, 2, 3) or i.op in (8, 9, 10, 11, 12, 13, 14, 15)):
+                return False
+            continue
+        v = None
+        if i.op == 15:
+            v = i.imm << 16
+        elif i.op in (8, 9) and i.rs in value:
+            v = value[i.rs] + i.simm
+        elif i.op in (32, 33, 35, 36, 37):
+            if i.rs not in value or (value[i.rs] + i.simm) & 0x1FFFFFFF >= 0x800000:
+                return False
+            n = insn(a + 4)
+            if a + 4 <= end + 4 and w in n.reads():
+                return False                    # sees the old value: not worth the trouble
+        elif not (i.op == 0 and i.fn in (0, 2, 3, 32, 33, 34, 35, 36, 37, 38, 39, 42, 43) or i.op in (8, 9, 10, 11, 12, 13, 14)):
+            return False
+        written.add(w)
+        value.pop(w, None)
+        if v is not None:
+            value[w] = v
+    return not used_first & written
 
 
 def R(n):
@@ -418,11 +453,11 @@ class Image:
         self.funcs = {}
         self.icache = {}
         self.unresolved = []
-        self.delay_loads = 0
+        self.wait_loops = 0
         self.warn = []
         self.view_limit = self.shock_wave = None
         self.track_places = []
-        self.changes = {}         # address -> one of SITES
+        self.changes = {}         # address -> kind, a SITE_ in runtime/recomp.h without that prefix
         self.tags = False
         self.wide_sites = [0, 0]
         self.wide_odd = []
@@ -534,7 +569,6 @@ class Image:
         lo = None
         bound = None
         hi = {}
-        lwbase = None
         for k in range(1, 40):
             p = a - 4 * k
             if p < self.t0:
@@ -542,7 +576,7 @@ class Image:
             i = self.insn(p)
             if lo is None:
                 if i.op == 35 and i.rt == reg:
-                    lo, lwbase = i.simm, i.rs
+                    lo = i.simm
                 elif i.writes() == reg:
                     return None
                 continue
@@ -737,10 +771,6 @@ class Image:
                 return f"goto L_{t:08X};"
             return f"TAIL({t:#x}u);"
 
-        def simple(a, nxt=None):
-            return body(self.insn(a))
-
-        skip = set()          # instructions already emitted by a load-delay pair
         for pos, a in enumerate(order):
             i = self.insn(a)
             out = []
@@ -749,16 +779,9 @@ class Image:
             if not i.has_delay():
                 n = self.insn(a + 4) if self.in_text(a + 4) else None
                 w = i.writes()
-                if a not in skip and i.is_load() and w and n and a + 4 in f.addrs and \
+                if i.is_load() and w and n and a + 4 in f.addrs and \
                         w in n.reads() and not (n.op in (34, 38) and n.rt == w and n.rs != w):
-                    # The next instruction still sees the old register value.
-                    self.delay_loads += 1
-                    old = f"old{a:08X}"
-                    out.append(f"u32 {old} = r[{w}]; {body(i)}")
-                    chunks[a] = [f"{{ {out[0]}"]
-                    chunks[a].append(("delayed", a + 4, w, old))
-                    skip.add(a + 4)
-                    continue
+                    raise SystemExit(f"{self.name}: the instruction after {a:#x} needs the value from before that load, which is not supported")
                 if i.op == 0 and i.fn == 12:
                     resume.add(a + 4)
                     used.add(a + 4)
@@ -791,8 +814,6 @@ class Image:
                     out.append(go(i.btarget))
                     chunks[a] = out
                     continue
-                elif db and d.writes() in i.reads() and d.writes():
-                    out.append(f"{{ int t = {cond(i)}; {db} if (t) {go(i.btarget)} }}")
                 elif db:
                     out.append(f"{{ int t = {cond(i)}; {db} if (t) {go(i.btarget)} }}")
                 else:
@@ -844,7 +865,13 @@ class Image:
             used.add(f.start)
             L.append(f"  goto L_{f.start:08X};")
         block_cost = self.block_costs(order, used | polls | resume)
-        pend = None
+        for a in order:
+            i = self.insn(a)
+            if i.is_branch() and not i.links() and i.btarget in polls and i.btarget != f.start and \
+                    waits(i.btarget, a, self.insn, used | polls | resume):
+                label = f"goto L_{i.btarget:08X};"
+                chunks[a] = [x.replace(label, f"{{ WAIT_LOOP({block_cost[i.btarget]}); {label} }}") for x in chunks[a]]
+                self.wait_loops += 1
         for a in order:
             if a in used:
                 L.append(f"L_{a:08X}:;")
@@ -852,35 +879,8 @@ class Image:
                 L.append(f"  POLL({a:#x}u);")
             if a in block_cost:
                 L.append(f"  c->cyc -= {block_cost[a]};")
-            ch = chunks[a]
-            if pend:
-                # Delayed use of a loaded register: swap the old value back in
-                # for this one instruction. A branch into it uses the new value.
-                w, old = pend
-                pend = None
-                i = self.insn(a)
-                new = f"new{a:08X}"
-                txt = " ".join(x for x in ch if isinstance(x, str))
-                if i.has_delay():
-                    # operands are read before the delay slot runs
-                    L.append(f"  {{ u32 {new} = r[{w}]; r[{w}] = {old};")
-                    L.append("  " + self.delayed_branch(i, w, new, f, go, fall=a + 8,
-                                                        nxt=order[order.index(a) + 1] if order.index(a) + 1 < len(order) else None))
-                    L.append("  } }")
-                else:
-                    keep = i.writes() == w
-                    L.append(f"  {{ u32 {new} = r[{w}]; r[{w}] = {old}; {body(i)}" +
-                             ("" if keep else f" r[{w}] = {new};") + " } }")
-                    if a in used:
-                        self.warn.append(f"{a:#x}: load-delay pair is also a branch target")
-                    j = order.index(a) + 1
-                    if j >= len(order) or order[j] != a + 4:
-                        L.append("  " + go(a + 4))
-                continue
-            for x in ch:
-                if isinstance(x, tuple):
-                    pend = (x[2], x[3])
-                elif x.strip():
+            for x in chunks[a]:
+                if x.strip():
                     L.append("  " + x.strip())
         L.append("}")
         text = "\n".join(L)
@@ -889,17 +889,6 @@ class Image:
         if missing:
             raise RuntimeError(f"{nm}: missing labels {[hex(m) for m in missing]}")
         return nm, text, sorted(resume)
-
-    def delayed_branch(self, i, w, new, f, go, fall, nxt):
-        d = self.insn(i.a + 4)
-        db = body(d)
-        if i.is_branch() and not i.links():
-            s = f"int t = {cond(i)}; r[{w}] = {new}; {db} if (t) {go(i.btarget)}"
-            return s + ("" if fall == nxt else " " + go(fall))
-        if i.op == 0 and i.fn == 8:
-            return f"u32 t = {R(i.rs)}; r[{w}] = {new}; {db} TAIL(t);"
-        self.warn.append(f"{i.a:#x}: unhandled load delay before call")
-        return f"rs_illegal(c, {i.a:#x}u, {i.w:#x}u);"
 
     def bios_stub(self, a):
         p = self.word(a - 4)
@@ -962,7 +951,7 @@ def write_if_changed(path, text):
 class Out:
     """Collects a file in memory; writes it on close if it differs."""
     def __init__(self, path):
-        self.path, self.parts, self.write = path, [], None
+        self.path, self.parts = path, []
         self.write = self.parts.append
 
     def __enter__(self):
@@ -1005,7 +994,7 @@ def process(job):
         ents = ", ".join(f"{e:#x}u" for e in im.entries)
         fo.write(f"static const u32 image_entries[] = {{{ents}}};\n")
         fo.write(f"const RecompImage image_{im.name} = {{\n"
-                 f"  \"{im.name}\", {im.base:#x}u, {len(im.data):#x}u, {im.t0:#x}u, {im.t1:#x}u, {fnv(text_words):#x}u,\n"
+                 f"  \"{im.name}\", {im.t0:#x}u, {im.t1:#x}u, {fnv(text_words):#x}u,\n"
                  f"  entries, sizeof entries / sizeof *entries, funcs, sizeof funcs / sizeof *funcs,\n"
                  f"  image_entries, {len(im.entries)}\n}};\n")
     covered = set()
@@ -1015,7 +1004,7 @@ def process(job):
     log = []
     say = log.append
     say(f"{im.name:8s} {len(im.funcs):5d} functions {len(covered):7d} instructions "
-          f"{ntab:3d} jump tables, {im.delay_loads} load-delay fixups, {len(set(im.unresolved))} computed jumps, {len(set(im.warn))} warnings")
+          f"{ntab:3d} jump tables, {im.wait_loops} wait loops, {len(set(im.unresolved))} computed jumps, {len(set(im.warn))} warnings")
     if im.view_limit is not None:
         say(f"    widescreen: {im.wide_sites[0]} edge tests and {im.wide_sites[1]} limit loads widened" +
             "".join(f"\n    widescreen: unusual edge test at {a:#x}: {n}" for a, n in im.wide_odd))
@@ -1043,7 +1032,7 @@ def standalone(im):
     out += f"static const RecompFunc {n}_funcs[] = {{\n{rows(funcs, 3)}}};\n"
     if im.changes:
         out += f"static const RecompSite {n}_sites[] = {{\n{rows([f'{{{a:#x}, SITE_{k}}}' for a, k in sorted(im.changes.items())], 5)}}};\n"
-    out += (f"const RecompImage image_{n} = {{\n    .name = \"{n}\", .base = {im.base:#x}, .size = {len(im.data):#x}, .text_lo = {im.t0:#x}, .text_hi = {im.t1:#x}, .text_hash = {text:#x},\n"
+    out += (f"const RecompImage image_{n} = {{\n    .name = \"{n}\", .text_lo = {im.t0:#x}, .text_hi = {im.t1:#x}, .text_hash = {text:#x},\n"
             f"    .funcs = {n}_funcs, .n_funcs = N({n}_funcs), .image_entries = {n}_entries, .n_image_entries = N({n}_entries),\n"
             + (f"    .sites = {n}_sites, .n_sites = N({n}_sites),\n" if im.changes else "") + "};\n")
     return out, f"{n:8s} {len(im.funcs):5d} functions, {len(im.changes)} changes"

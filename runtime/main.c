@@ -7,6 +7,7 @@
 
 static const HostApi *host;
 void host_vblank(void) { mods_frame(); trace_frame(); host->vblank(); }
+void host_poll(void) { if (host->poll) host->poll(); }
 void host_audio(const s16 *s, int n) { host->audio(s, n); }
 
 static void usage(void) {
@@ -24,6 +25,7 @@ static void usage(void) {
          "  --fullscreen       start in fullscreen (F11 toggles)\n"
          "  --size WxH         window size (default 1280x720)\n"
          "  --aspect W:H|auto  picture shape (default auto: fill the window)\n"
+         "  --chip fast|saving which graphics chip to use, on a computer with two (default fast)\n"
          "  --msaa 1|2|4|8     anti-aliasing (default 4)\n"
          "  --filter nearest|bilinear|sharp   texture filter (default sharp)\n"
          "  --precise on|off   sub-pixel vertices, perspective-correct textures (default on)\n"
@@ -62,10 +64,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--help")) { usage(); return 0; }
     }
     data_init(data);
-#ifdef RS2_WINDOW
     SDL_SetHint(SDL_HINT_APP_ID, "rs2-uncaged");         /* how a Linux desktop finds rs2-uncaged.desktop and its icon */
     if (launcher) return launcher_main(argc, argv);
-#endif
     if (play) {                                          /* the saved settings, then whatever else was given */
         static char *all[512]; int n = 1;
         settings_load();
@@ -96,11 +96,7 @@ int main(int argc, char **argv) {
     g_ntsc_speed = ntsc < 0 ? !headless : ntsc;
     if (!disc) { usage(); return 2; }
     if (!disc_open(disc)) { fprintf(stderr, "%s\n", disc_error()); return 1; }
-#ifndef RS2_WINDOW
-    headless = true;
-#else
     if (!headless) host = window_init(argc, argv);
-#endif
     if (headless) host = headless_init(argc, argv);
     if (!host) return 1;
     images_init();
@@ -116,8 +112,6 @@ int main(int argc, char **argv) {
     rs_run(&g_cpu);
     clock_gettime(CLOCK_MONOTONIC, &b);
     if (headless) headless_report((double)(b.tv_sec - a.tv_sec) + (double)(b.tv_nsec - a.tv_nsec) * 1e-9);
-#ifdef RS2_WINDOW
     else { window_report(); window_quit(); }
-#endif
     return 0;
 }

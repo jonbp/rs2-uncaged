@@ -39,8 +39,6 @@ extern bool g_in_menus;
 void rs_cpu_extra(int n);
 
 /* view.c */
-enum { VIEW_ORIGINAL, VIEW_FAR, VIEW_FULL, VIEW_CHECK };   /* check: the original list, drawn the way the longer ones are; for testing */
-extern int g_view_distance;
 bool view_option(const char *name);
 extern u8 *g_ext;                             /* the memory at EXT_BASE, if there is any */
 void view_init(void);
@@ -69,16 +67,15 @@ void hw_reset(void);
 
 /* bios */
 void bios_init(void);
-void bios_call(Cpu *c);
 void bios_exception(Cpu *c);
-void bios_deliver_event(Cpu *c, u32 cls, u32 spec);
 void card_open_images(const char *path0, const char *path1);
 
 /* gpu */
-extern u16 g_vram[512][1024];
+extern u16 g_vram[512][1024];                 /* call gpu_sync() before looking at it */
+void gpu_sync(void);                           /* wait until every command so far has been carried out */
+void gpu_commit(void);                         /* once per vblank: hand the commands since the last one to the hardware renderer */
 void gpu_reset(void);
 void gpu_gp0(u32 w);
-void gpu_gp0_tagged(u32 w, u32 tag);
 void gpu_gp1(u32 w);
 u32  gpu_read(void);
 u32  gpu_stat(void);
@@ -86,9 +83,7 @@ void gpu_dma(u32 madr, u32 bcr, u32 chcr);
 void gpu_vblank(void);
 bool gpu_is_pal(void);
 typedef struct { int x, y, w, h; bool enabled, rgb24, interlace; } GpuDisplay;
-GpuDisplay gpu_display(void);
 void gpu_screenshot(u32 *argb, int *w, int *h); /* buffer >= 1024*512 */
-/* sub-pixel vertex tracking: called by the GTE for each projected vertex */
 /* vertex provenance (prov.c) */
 #define PROV_RECS 262144u
 #define PROV_GROUPS 16384u
@@ -112,7 +107,6 @@ void host_audio(const s16 *stereo, int frames);
 
 /* cd */
 bool disc_open(const char *cue);              /* closes the one that was open */
-void disc_close(void);
 const char *disc_error(void);                  /* why disc_open failed */
 bool disc_read_raw(int lba, u8 out[2352]);
 int  disc_track_count(void);
@@ -146,5 +140,6 @@ void mdec_dma_in(u32 madr, u32 words);
 void mdec_dma_out(u32 madr, u32 words);
 
 /* host */
-typedef struct HostApi { void (*vblank)(void); void (*audio)(const s16 *s, int frames); } HostApi;
+typedef struct HostApi { void (*vblank)(void); void (*audio)(const s16 *s, int frames); void (*poll)(void); } HostApi;
 void host_vblank(void);                        /* present, pace, poll input */
+void host_poll(void);                          /* called many times in between, whenever the game's code can be interrupted */

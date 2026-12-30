@@ -1,13 +1,12 @@
 /* CUE/BIN disc image with multiple files and tracks. */
 #include "runtime.h"
-#include <stdlib.h>
 
 typedef struct { FILE *f; int file_lba, pre, start, len; bool audio; } Track;   /* LBAs count from disc start (LBA 0 = 00:02:00) */
 static Track trk[100];
 static int n_trk, leadout;
 static char why[1400];
 const char *disc_error(void) { return why; }
-void disc_close(void) {
+static void disc_close(void) {
     for (int i = 0; i < n_trk; i++) if (!i || trk[i].f != trk[i - 1].f) fclose(trk[i].f);
     n_trk = leadout = 0;
 }

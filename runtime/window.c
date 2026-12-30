@@ -53,13 +53,13 @@ static void update_pad(int i) {
     p->connected = pads[i] || script_has_pad(i);
     p->buttons = b;
 }
-static void screenshot(const char *dir) {
+static void screenshot(const char *dir, u64 frame) {
     static u32 *px;
     int w, h; char path[1200];
     render_size(&w, &h);
     px = realloc(px, (size_t)w * (size_t)h * 4);
     if (!px || !render_read(px, &w, &h)) return;
-    snprintf(path, sizeof path, "%s/rs2-%06llu.png", dir, (unsigned long long)g_frame);
+    snprintf(path, sizeof path, "%s/rs2-%06llu.png", dir, (unsigned long long)frame);
     write_png(path, px, w, h);
 }
 static void events(void) {
@@ -77,15 +77,12 @@ static void events(void) {
         if (e.key.repeat) break;
         if (e.key.scancode == SDL_SCANCODE_F11 || (e.key.scancode == SDL_SCANCODE_RETURN && e.key.mod & SDL_KMOD_ALT)) SDL_SetWindowFullscreen(win, !(SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN));
         else if (e.key.scancode == SDL_SCANCODE_TAB) turbo = true;
-        else if (e.key.scancode == SDL_SCANCODE_F12) screenshot(data_path(""));
+        else if (e.key.scancode == SDL_SCANCODE_F12) screenshot(data_path(""), g_frame);
         else if (e.key.scancode == SDL_SCANCODE_M) muted = !muted;
         break;
     case SDL_EVENT_KEY_UP: if (e.key.scancode == SDL_SCANCODE_TAB) turbo = false; break;
     }
 }
-/* Shows the game at the display's own rate. Each displayed picture stands for a
- * moment of game time; that moment advances by one refresh at a time and is only
- * nudged towards the clock, so scheduling noise never becomes visible judder. */
 static u64 refresh_ns(void) {
     const SDL_DisplayMode *m = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(win));
     float hz = m && m->refresh_rate > 10 ? m->refresh_rate : 60;
@@ -101,49 +98,78 @@ static void note_picture(u64 now, u64 expect) {
     }
     pace.last = now;
 }
-static void show_until(u64 start, u64 end, u64 period) {
-    static u64 at; static u64 prev;                     /* moment the next picture stands for; last picture's time */
-    u64 now = SDL_GetTicksNS(), step = refresh_ns();
-    if (!at || at + 100000000 < now || at > now + 100000000) at = now > start ? now : start;
-    while (at < end && !g_quit) {
-        double f = at > start ? (double)(at - start) / (double)period : 0;
-        u64 t0 = SDL_GetTicksNS();
-        render_frame((double)(g_frame - 1) + f, true);
+/* Shows the game at the display's own rate. Each displayed picture stands for a
+ * moment of game time; that moment advances by one refresh at a time and is only
+ * nudged towards the clock, so scheduling noise never becomes visible judder.
+ *
+ * Working out a vblank can take the game longer than a refresh. So the pictures up to one
+ * vblank are shown while the game is already at work on the next: poll() is called all
+ * through that work and shows what is due. What is left when the work is done, the next
+ * vblank() waits for. The player's buttons are read as late as if the work took no time. */
+static struct { bool on; u64 start, end, period, step; double from; } span;     /* the vblank being shown; from: its first moment, as render_frame counts */
+static u64 at, prev;                                    /* moment the next picture stands for; when the last one was shown */
+static void show(bool all) {
+    if (!span.on) return;
+    u64 now = SDL_GetTicksNS();
+    if (!at || at + 100000000 < now || at > now + 100000000) at = now > span.start ? now : span.start;
+    /* A little early, so that it is the display that sets the pace. Without a limit, the game's work still needs some time. */
+    const u64 apart = g_render.vsync ? span.step * 15 / 16 : g_render.max_fps > 0 ? (u64)(1e9 / g_render.max_fps) : all ? 0 : 2000000;
+    while (at < span.end && !g_quit) {
+        const u64 due = prev + apart;
+        if (now < due) {
+            if (!all) return;
+            if (!g_render.vsync && due >= span.end) break;
+            SDL_DelayPrecise(due - now);
+        }
+        const u64 t0 = SDL_GetTicksNS();
+        if (!g_render.vsync) at = t0;
+        if (at >= span.end) break;
+        if (!render_frame(span.from + (at > span.start ? (double)(at - span.start) / (double)span.period : 0), all ? RENDER_SHOW : RENDER_IF_READY)) return;
         now = SDL_GetTicksNS();
         pace.render += now - t0;
-        u64 least = g_render.vsync ? step * 6 / 10 : g_render.max_fps > 0 ? (u64)(1e9 / g_render.max_fps) : 0;
-        if (now < prev + least) { SDL_DelayPrecise(prev + (g_render.vsync ? step : least) - now); now = SDL_GetTicksNS(); }   /* hidden window, or a frame cap */
-        note_picture(now, g_render.vsync ? step : 1000000000);
+        note_picture(now, g_render.vsync ? span.step : 1000000000);
         if (g_render.vsync) {
-            at += step;
+            at += span.step;
             s64 err = (s64)(now - at);
-            at = err > (s64)step || err < -(s64)step ? now : (u64)((s64)at + err / 16);
-        } else at = now;
-        prev = now;
+            at = err > (s64)span.step || err < -(s64)span.step ? now : (u64)((s64)at + err / 16);
+        }
+        prev = !g_render.vsync && now < due + apart / 2 ? due : now;         /* a limit is kept on average: being a little late does not add up */
     }
+    now = SDL_GetTicksNS();
+    if (all && !g_render.vsync && now < span.end) SDL_DelayPrecise(span.end - now);
 }
+static void poll(void) { show(false); }
 static void vblank(void) {
+    static bool shot;
+    u64 now = SDL_GetTicksNS();
+    if (span.on) show(true);
+    else if (now < next_ns) SDL_DelayPrecise(next_ns - now);
+    span.on = false;
+    if (shot) screenshot(script_shot_dir(), g_frame - 1);
+    gpu_commit();
+    render_vblank();
     events();
     update_pad(0); update_pad(1);
     bool fast = turbo || g_frame < fast_until;
-    u64 now = SDL_GetTicksNS(), period = vblank_ns();
+    const u64 period = vblank_ns();
+    shot = script_shot();
+    now = SDL_GetTicksNS();
     if (max_frames && g_frame >= max_frames) g_quit = true;
     if (fast) {
-        if (g_frame % 8 == 0 || script_shot()) render_frame((double)g_frame, g_frame % 64 == 0);
+        if (g_frame % 8 == 0 || shot) render_frame((double)g_frame, g_frame % 64 == 0 ? RENDER_SHOW : RENDER_ONLY);
         next_ns = 0; pace.last = 0;
-    } else {
-        if (now > next_ns + 200000000 || !next_ns) next_ns = now;
-        if (g_render.smooth) show_until(next_ns, next_ns + period, period);
-        else {
-            render_frame((double)g_frame, true);
-            pace.render += SDL_GetTicksNS() - now;
-            now = SDL_GetTicksNS();
-            if (next_ns + period > now) SDL_DelayPrecise(next_ns + period - now);
-            note_picture(SDL_GetTicksNS(), period);
-        }
-        next_ns += period;
+        return;
     }
-    if (script_shot()) screenshot(script_shot_dir());
+    if (now > next_ns + 200000000 || !next_ns) next_ns = now;
+    if (g_render.smooth) {
+        span.on = true; span.start = next_ns; span.end = next_ns + period; span.period = period; span.step = refresh_ns(); span.from = (double)(g_frame - 1);
+        show(false);
+    } else {
+        render_frame((double)g_frame, RENDER_SHOW);
+        pace.render += SDL_GetTicksNS() - now;
+        note_picture(SDL_GetTicksNS(), period);
+    }
+    next_ns += period;
 }
 void window_report(void) {
     if (!pace.n) return;
@@ -159,7 +185,7 @@ static void audio(const s16 *s, int n) {
     if (queued == 0) SDL_PutAudioStreamData(aud, quiet, sizeof quiet);
     if (queued < 44100 * 4 / 5) SDL_PutAudioStreamData(aud, s, n * 4);
 }
-static const HostApi api = {vblank, audio};
+static const HostApi api = {vblank, audio, poll};
 
 void render_parse_args(int argc, char **argv) {
     for (int i = 1; i + 1 < argc; i++) {
@@ -172,6 +198,7 @@ void render_parse_args(int argc, char **argv) {
         else if (!strcmp(argv[i], "--smooth")) g_render.smooth = strcmp(v, "off") != 0;
         else if (!strcmp(argv[i], "--max-fps")) g_render.max_fps = atoi(v);
         else if (!strcmp(argv[i], "--stats")) g_render.stats = strcmp(v, "off") != 0;
+        else if (!strcmp(argv[i], "--chip")) g_render.low_power = !strcmp(v, "saving");
         else if (!strcmp(argv[i], "--vsync")) g_render.vsync = strcmp(v, "off") != 0;
     }
 }
@@ -213,7 +240,7 @@ const HostApi *window_init(int argc, char **argv) {
     if (!win) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return NULL; }
     window_icon(win);
     SDL_GetWindowSizeInPixels(win, &g_render.width, &g_render.height);
-    if (!render_init(win, "vulkan")) return NULL;
+    if (!render_init(win)) return NULL;
     SDL_AudioSpec sp = {SDL_AUDIO_S16, 2, 44100};
     aud = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &sp, NULL, NULL);
     if (aud) { SDL_SetAudioStreamGain(aud, volume); SDL_ResumeAudioStreamDevice(aud); }

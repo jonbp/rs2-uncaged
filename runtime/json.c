@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct { const char *s, *p; const char *why; } In;
+typedef struct { const char *p, *why; } In;
 
 static void skip(In *in) { while (*in->p && strchr(" \t\r\n", *in->p)) in->p++; }
 static bool fail(In *in, const char *why) { if (!in->why) in->why = why; return false; }
@@ -86,7 +86,7 @@ static Json *value(In *in, int depth) {
 }
 Json *json_parse(const char *text, char *err, size_t n) {
     if (!strncmp(text, "\xEF\xBB\xBF", 3)) text += 3;
-    In in = {text, text, NULL};
+    In in = {text, NULL};
     Json *j = value(&in, 0);
     if (j) { skip(&in); if (*in.p) { fail(&in, "extra text after the end"); json_free(j); j = NULL; } }
     if (!j) {

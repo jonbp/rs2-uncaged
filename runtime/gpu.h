@@ -1,9 +1,6 @@
 /* Decoded drawing primitives, shared by the software and Vulkan renderers. */
 #pragma once
 #include "runtime.h"
-#ifdef __cplusplus
-extern "C" {
-#endif
 typedef struct {
     int x, y;            /* VRAM pixels, drawing offset applied */
     u32 rec;             /* vertex record it came from (prov.c), 0 when unknown */
@@ -23,25 +20,21 @@ typedef struct {
     int clut_x, clut_y;
     int tw_mx, tw_my, tw_ox, tw_oy;                    /* texture window as and/or masks */
     int clip_x0, clip_y0, clip_x1, clip_y1, off_x, off_y;
-    bool mask_set, mask_check, dither, draw_display, flip_x, flip_y;
+    bool mask_set, mask_check, dither, flip_x, flip_y;
     bool irq, disp_off;
     int disp_x, disp_y, hx0, hx1, vy0, vy1, dma_dir;
     u32 mode, texpage_raw, tw_raw, area0, area1, off_raw;
 } GpuState;
 extern GpuState gs;
+typedef struct { int x, y, w, h; u16 *px; } GpuTexels;  /* a part of VRAM, which may wrap around, and what it holds */
+/* The game's commands in their order, with the state they were given in. Texels are as each command left them. */
 typedef struct {
-    void (*prim)(const GpuPrim *p, const GpuState *s);
-    void (*fill)(int x, int y, int w, int h, u32 rgb);
-    void (*copy)(int sx, int sy, int dx, int dy, int w, int h);
-    void (*upload)(int x, int y, int w, int h);        /* g_vram already holds the new texels */
-    void (*readback)(int x, int y, int w, int h);      /* bring g_vram up to date */
-    void (*flip)(int x, int y);                        /* display start changed */
+    void (*prim)(const GpuPrim *p, const GpuState *s, const GpuTexels *wiped);     /* wiped: it blanks this part of VRAM, else NULL */
+    void (*fill)(const GpuTexels *t, u32 rgb, const GpuState *s, u64 frame);       /* without texels; frame: g_frame at the time */
+    void (*copy)(const GpuTexels *t, const GpuState *s);
+    void (*upload)(const GpuTexels *t, const GpuState *s);
 } GpuBackend;
-/* Before a video the game blanks all of video memory with one plain rectangle. No picture is this wide. */
-static inline bool gpu_wipes_vram(const GpuPrim *p, const GpuState *s) { return p->kind == PRIM_RECT && !p->textured && !p->semi && s->clip_x1 >= 512; }
+static inline u16 gpu_rgb15(u32 c) { return (u16)((c >> 3 & 31) | (c >> 11 & 31) << 5 | (c >> 19 & 31) << 10); }
 bool shock_exact(u32 packet, GpuPrim *p, const GpuState *s);
 void gpu_set_backend(const GpuBackend *b);
-extern bool g_soft_raster;
-#ifdef __cplusplus
-}
-#endif
+GpuDisplay gpu_display(const GpuState *s);

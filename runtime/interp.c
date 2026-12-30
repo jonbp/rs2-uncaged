@@ -3,6 +3,8 @@
  * protocol as generated code: returns once c->pc leaves this activation. */
 #include "runtime.h"
 
+static void rs_step_delay(Cpu *c, u32 pc, u32 w, int *ld_reg, u32 *ld_val);
+
 void rs_interp(Cpu *c) {
     u32 *r = c->r, pc = c->pc;
     int ld_reg = 0; u32 ld_val = 0;              /* load in flight */
@@ -108,7 +110,6 @@ void rs_interp(Cpu *c) {
         {
             u32 dpc = pc + 4, dw = rd32(dpc);
             if (dw) {                              /* one-instruction activation */
-                extern void rs_step_delay(Cpu *c, u32 pc, u32 w, int *ld_reg, u32 *ld_val);
                 rs_step_delay(c, dpc, dw, &ld_reg, &ld_val);
             } else if (ld_reg) { r[ld_reg] = ld_val; ld_reg = 0; }
         }
@@ -143,7 +144,7 @@ void rs_interp(Cpu *c) {
 }
 
 /* Executes a single non-branch instruction in a delay slot. */
-void rs_step_delay(Cpu *c, u32 pc, u32 w, int *ld_reg, u32 *ld_val) {
+static void rs_step_delay(Cpu *c, u32 pc, u32 w, int *ld_reg, u32 *ld_val) {
     u32 *r = c->r, op = w >> 26, rs = w >> 21 & 31, rt = w >> 16 & 31, rd = w >> 11 & 31, imm = w & 0xFFFF;
     u32 simm = (u32)(s32)(s16)imm, a = r[rs], b = r[rt];
     int nreg = 0, wreg = 0; u32 nval = 0, wval = 0;

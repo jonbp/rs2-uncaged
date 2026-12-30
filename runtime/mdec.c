@@ -41,7 +41,7 @@ static bool block(size_t *p, s32 *b, const u8 *q) {
             if (pass) b[x + y * 8] = (s32)s; else t[x + y * 8] = (s32)s;
         }
     }
-    for (int i = 0; i < 64; i++) { s32 x = (s32)(b[i] << 23) >> 23; (void)x; b[i] = b[i] < -128 ? -128 : b[i] > 127 ? 127 : b[i]; }
+    for (int i = 0; i < 64; i++) b[i] = b[i] < -128 ? -128 : b[i] > 127 ? 127 : b[i];
     return true;
 }
 /* Decodes every complete macroblock received so far and keeps the remainder. */

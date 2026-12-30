@@ -35,7 +35,8 @@ enum {                                                           /* variables, a
 enum { PLACE = 104, HALF = 52, MAX_PIECES = 64, MAX_SECTIONS = 4096, MAX_RUNS = 4096, BATCH = 49, BATCH_WORDS = 270 };
 #define LIST (0x80000000u | (EXT_BASE + EXT_SIZE - 0x1000))      /* the list handed to the game's functions */
 
-int g_view_distance;
+enum { VIEW_ORIGINAL, VIEW_FAR, VIEW_FULL, VIEW_CHECK };   /* check: the original list, drawn the way the longer ones are; for testing */
+static int g_view_distance;
 bool g_view_on;                                                  /* the functions that are running now use our places */
 u8 *g_ext;
 u32 g_tag_ext[EXT_SIZE / 4];

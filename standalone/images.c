@@ -44,7 +44,7 @@ static const RecompFunc loader_funcs[] = {
     {0x80020828, 0x80020828, 0x8002088c, 0x9389e9c, NULL}, {0x80020890, 0x80020890, 0x80020898, 0x7fd2a3d5, NULL},
 };
 const RecompImage image_loader = {
-    .name = "loader", .base = 0x8001c000, .size = 0x6000, .text_lo = 0x8001c5bc, .text_hi = 0x800208a0, .text_hash = 0x564ff8be,
+    .name = "loader", .text_lo = 0x8001c5bc, .text_hi = 0x800208a0, .text_hash = 0x564ff8be,
     .funcs = loader_funcs, .n_funcs = N(loader_funcs), .image_entries = loader_entries, .n_image_entries = N(loader_entries),
 };
 
@@ -221,7 +221,7 @@ static const RecompFunc front_funcs[] = {
     {0x801b3e7c, 0x801b3e7c, 0x801b3e80, 0xbe5f56d3, NULL},
 };
 const RecompImage image_front = {
-    .name = "front", .base = 0x80175000, .size = 0x59a88, .text_lo = 0x80177c00, .text_hi = 0x801b3e80, .text_hash = 0x4ca09fd9,
+    .name = "front", .text_lo = 0x80177c00, .text_hi = 0x801b3e80, .text_hash = 0x4ca09fd9,
     .funcs = front_funcs, .n_funcs = N(front_funcs), .image_entries = front_entries, .n_image_entries = N(front_entries),
 };
 
@@ -708,7 +708,7 @@ static const RecompSite game_a_sites[] = {
     {0x800864dc, SITE_VERTEX}, {0x80086568, SITE_AND_T},
 };
 const RecompImage image_game_a = {
-    .name = "game_a", .base = 0x8001b200, .size = 0x975c0, .text_lo = 0x8001d000, .text_hi = 0x800a90a8, .text_hash = 0xab30fac1,
+    .name = "game_a", .text_lo = 0x8001d000, .text_hi = 0x800a90a8, .text_hash = 0xab30fac1,
     .funcs = game_a_funcs, .n_funcs = N(game_a_funcs), .image_entries = game_a_entries, .n_image_entries = N(game_a_entries),
     .sites = game_a_sites, .n_sites = N(game_a_sites),
 };
@@ -1196,7 +1196,7 @@ static const RecompSite game_b_sites[] = {
     {0x800865a8, SITE_VERTEX}, {0x80086634, SITE_AND_T},
 };
 const RecompImage image_game_b = {
-    .name = "game_b", .base = 0x8001b200, .size = 0x9768c, .text_lo = 0x8001d000, .text_hi = 0x800a9174, .text_hash = 0xc04774e4,
+    .name = "game_b", .text_lo = 0x8001d000, .text_hi = 0x800a9174, .text_hash = 0xc04774e4,
     .funcs = game_b_funcs, .n_funcs = N(game_b_funcs), .image_entries = game_b_entries, .n_image_entries = N(game_b_entries),
     .sites = game_b_sites, .n_sites = N(game_b_sites),
 };

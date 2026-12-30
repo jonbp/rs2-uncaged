@@ -1,16 +1,23 @@
-/* GPU: command decoding, VRAM, and the software rasteriser used as reference.
- * Decoded primitives are also forwarded to an optional hardware renderer. */
+/* GPU: command decoding, VRAM, and the software rasteriser that keeps VRAM exact.
+ *
+ * Rasterising is a third of all the work there is, and the game hardly ever looks at the
+ * result. So everything that changes VRAM goes into a log, and a thread of its own carries
+ * it out in that order. Whoever wants to see VRAM waits for it first (gpu_sync).
+ * At every vblank the host passes the log on to the hardware renderer (gpu_commit): until
+ * then the renderer still has the pictures from before, and can go on showing them. */
 #include "gpu.h"
+#include <SDL3/SDL.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 
 u16 g_vram[512][1024];
 GpuState gs;
 static const GpuBackend *hw;
-bool g_soft_raster = true;
 
 static u32 fifo[16]; static int n_fifo, need_words;
 static bool poly_line; static u32 pl_col; static bool pl_have; static GpuVertex pl_prev; static u32 pl_cmd;
 static struct { int x, y, w, h, px, py; bool active; } up, dn;     /* CPU->VRAM and VRAM->CPU transfers */
+static u16 up_px[1024 * 512];
 static u32 read_latch;
 static bool odd_field;
 
@@ -30,11 +37,13 @@ static void attach_record(GpuVertex *v, u32 w, u32 tag) {
     v->rec = tag; v->dx = (s16)dx; v->dy = (s16)dy;
 }
 
-/* ---- pixel pipeline -------------------------------------------------- */
+/* ---- pixel pipeline, on the thread that owns VRAM -------------------- */
+static const GpuState *st;                               /* as it was when the game gave the command */
 static const s8 dither[4][4] = {{-4, 0, -3, 1}, {2, -2, 3, -1}, {-3, 1, -4, 0}, {3, -1, 2, -2}};
 static inline int clamp8(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
 
-static inline u16 blend(u16 b, u16 f, int mode) {
+#define INLINE static inline __attribute__((always_inline))
+INLINE u16 blend(u16 b, u16 f, int mode) {
     int o = 0;
     for (int s = 0; s < 15; s += 5) {
         int x = b >> s & 31, y = f >> s & 31, r;
@@ -43,25 +52,26 @@ static inline u16 blend(u16 b, u16 f, int mode) {
     }
     return (u16)o;
 }
-static inline void put(int x, int y, u16 c, bool semi) {
+INLINE void put(int x, int y, u16 c, bool semi) {
     u16 *d = &g_vram[y & 511][x & 1023];
-    if (gs.mask_check && *d & 0x8000) return;
-    if (semi) c = (u16)(blend(*d, c, gs.tp.blend) | (c & 0x8000));
-    *d = c | (gs.mask_set ? 0x8000 : 0);
+    if (st->mask_check && *d & 0x8000) return;
+    if (semi) c = (u16)(blend(*d, c, st->tp.blend) | (c & 0x8000));
+    *d = c | (st->mask_set ? 0x8000 : 0);
 }
-static inline u16 texel(int u, int v) {
-    u = (u & gs.tw_mx) | gs.tw_ox; v = (v & gs.tw_my) | gs.tw_oy;
-    int ty = (gs.tp.y + v) & 511;
-    switch (gs.tp.depth) {
-    case 0: { u16 w = g_vram[ty][(gs.tp.x + (u >> 2)) & 1023]; return g_vram[gs.clut_y][(gs.clut_x + (w >> ((u & 3) * 4) & 15)) & 1023]; }
-    case 1: { u16 w = g_vram[ty][(gs.tp.x + (u >> 1)) & 1023]; return g_vram[gs.clut_y][(gs.clut_x + (w >> ((u & 1) * 8) & 255)) & 1023]; }
-    default: return g_vram[ty][(gs.tp.x + u) & 1023];
+INLINE u16 texel(int u, int v, int depth) {
+    u = (u & st->tw_mx) | st->tw_ox; v = (v & st->tw_my) | st->tw_oy;
+    int ty = (st->tp.y + v) & 511;
+    switch (depth) {
+    case 0: { u16 w = g_vram[ty][(st->tp.x + (u >> 2)) & 1023]; return g_vram[st->clut_y][(st->clut_x + (w >> ((u & 3) * 4) & 15)) & 1023]; }
+    case 1: { u16 w = g_vram[ty][(st->tp.x + (u >> 1)) & 1023]; return g_vram[st->clut_y][(st->clut_x + (w >> ((u & 1) * 8) & 255)) & 1023]; }
+    default: return g_vram[ty][(st->tp.x + u) & 1023];
     }
 }
-static inline void shade(int x, int y, int r, int g, int b, int u, int v, const GpuPrim *p) {
+enum { PLAIN = 3 };                                      /* no texture; else its depth, 0 to 2 */
+INLINE void shade(int x, int y, int r, int g, int b, int u, int v, const GpuPrim *p, int depth) {
     u16 c; bool semi = p->semi;
-    if (p->textured) {
-        u16 t = texel(u & 255, v & 255);
+    if (depth != PLAIN) {
+        u16 t = texel(u & 255, v & 255, depth);
         if (!t) return;
         semi = semi && t & 0x8000;
         if (p->raw) { put(x, y, t, semi); return; }
@@ -71,6 +81,26 @@ static inline void shade(int x, int y, int r, int g, int b, int u, int v, const 
     if (p->dither) { int d = dither[y & 3][x & 3]; r += d; g += d; b += d; }
     c |= (u16)(clamp8(r) >> 3 | clamp8(g) >> 3 << 5 | clamp8(b) >> 3 << 10);
     put(x, y, c, semi);
+}
+/* Part of a row of a triangle. t: colour and texel in 1/65536 units, d: their change from pixel to pixel. */
+INLINE void span_of(const GpuPrim *p, int y, int x0, int x1, const s64 *t, const s64 *d, int depth) {
+    s64 r = t[0], g = t[1], b = t[2], u = t[3], v = t[4];
+    for (int x = x0; x <= x1; x++, r += d[0], g += d[1], b += d[2], u += d[3], v += d[4])
+        shade(x, y, clamp8((int)(r >> 16)), clamp8((int)(g >> 16)), clamp8((int)(b >> 16)), (int)(u >> 16), (int)(v >> 16), p, depth);
+}
+static void span(const GpuPrim *p, int y, int x0, int x1, const s64 *t, const s64 *d) {
+    switch (p->textured ? st->tp.depth : PLAIN) {
+    case 0: span_of(p, y, x0, x1, t, d, 0); break;
+    case 1: span_of(p, y, x0, x1, t, d, 1); break;
+    case PLAIN: span_of(p, y, x0, x1, t, d, PLAIN); break;
+    default: span_of(p, y, x0, x1, t, d, 2);
+    }
+}
+/* Narrows x0..x1, counted from where the edge function is w, to where w + d * x >= 0. */
+INLINE void inside(int w, int d, int *x0, int *x1) {
+    if (d > 0) { if (w < 0) { int x = (-w + d - 1) / d; if (x > *x0) *x0 = x; } }
+    else if (w < 0) *x1 = -1;
+    else if (d < 0) { int x = w / -d; if (x < *x1) *x1 = x; }
 }
 static void tri(const GpuPrim *p, int i0, int i1, int i2) {
     const GpuVertex *a = &p->v[i0], *b = &p->v[i1], *c = &p->v[i2];
@@ -83,10 +113,10 @@ static void tri(const GpuPrim *p, int i0, int i1, int i2) {
     s64 area = (s64)(b->x - a->x) * (c->y - a->y) - (s64)(b->y - a->y) * (c->x - a->x);
     if (!area) return;
     if (area < 0) { const GpuVertex *t = b; b = c; c = t; area = -area; }
-    if (minx < gs.clip_x0) minx = gs.clip_x0;
-    if (miny < gs.clip_y0) miny = gs.clip_y0;
-    if (maxx > gs.clip_x1) maxx = gs.clip_x1;
-    if (maxy > gs.clip_y1) maxy = gs.clip_y1;
+    if (minx < st->clip_x0) minx = st->clip_x0;
+    if (miny < st->clip_y0) miny = st->clip_y0;
+    if (maxx > st->clip_x1) maxx = st->clip_x1;
+    if (maxy > st->clip_y1) maxy = st->clip_y1;
     if (minx > maxx || miny > maxy) return;
     /* edge functions; bias implements the top-left fill rule */
 #define EDGE(P, Q, X, Y) ((s64)((Q)->x - (P)->x) * ((Y) - (P)->y) - (s64)((Q)->y - (P)->y) * ((X) - (P)->x))
@@ -104,12 +134,12 @@ static void tri(const GpuPrim *p, int i0, int i1, int i2) {
         at[k] = ((s64)va[k] << 16) + 0x8000 + ax[k] * (minx - a->x) + ay[k] * (miny - a->y);
     }
     for (int y = miny; y <= maxy; y++, w0r += dy0, w1r += dy1, w2r += dy2) {
-        s64 w0 = w0r, w1 = w1r, w2 = w2r, t[5];
-        memcpy(t, at, sizeof t);
-        for (int x = minx; x <= maxx; x++, w0 += dx0, w1 += dx1, w2 += dx2) {
-            if (w0 + ba >= 0 && w1 + bb >= 0 && w2 + bc >= 0)
-                shade(x, y, clamp8((int)(t[0] >> 16)), clamp8((int)(t[1] >> 16)), clamp8((int)(t[2] >> 16)), (int)(t[3] >> 16), (int)(t[4] >> 16), p);
-            for (int k = 0; k < 5; k++) t[k] += ax[k];
+        int x0 = 0, x1 = maxx - minx;                    /* the edge functions stay below 2^23: no side is longer than 1023 by 511 */
+        inside((int)w0r + ba, (int)dx0, &x0, &x1); inside((int)w1r + bb, (int)dx1, &x0, &x1); inside((int)w2r + bc, (int)dx2, &x0, &x1);
+        if (x0 <= x1) {
+            s64 t[5];
+            for (int k = 0; k < 5; k++) t[k] = at[k] + ax[k] * x0;
+            span(p, y, minx + x0, minx + x1, t, ax);
         }
         for (int k = 0; k < 5; k++) at[k] += ay[k];
     }
@@ -120,11 +150,11 @@ static void soft_rect(const GpuPrim *p) {
     int w = p->v[3].x - a->x, h = p->v[3].y - a->y;
     for (int y = 0; y < h; y++) {
         int py = a->y + y;
-        if (py < gs.clip_y0 || py > gs.clip_y1) continue;
+        if (py < st->clip_y0 || py > st->clip_y1) continue;
         for (int x = 0; x < w; x++) {
             int px = a->x + x;
-            if (px < gs.clip_x0 || px > gs.clip_x1) continue;
-            shade(px, py, a->r, a->g, a->b, gs.flip_x ? a->u - x : a->u + x, gs.flip_y ? a->v - y : a->v + y, p);
+            if (px < st->clip_x0 || px > st->clip_x1) continue;
+            shade(px, py, a->r, a->g, a->b, st->flip_x ? a->u - x : a->u + x, st->flip_y ? a->v - y : a->v + y, p, p->textured ? st->tp.depth : PLAIN);
         }
     }
 }
@@ -136,10 +166,126 @@ static void soft_line(const GpuPrim *p) {
         s64 t = n ? ((s64)i << 32) / n : 0;
 #define LERP(f) (int)(((s64)a->f << 32) + (b->f - a->f) * t + (1ll << 31) >> 32)
         int x = LERP(x), y = LERP(y);
-        if (x < gs.clip_x0 || x > gs.clip_x1 || y < gs.clip_y0 || y > gs.clip_y1) continue;
-        shade(x, y, LERP(r), LERP(g), LERP(b), 0, 0, p);
+        if (x < st->clip_x0 || x > st->clip_x1 || y < st->clip_y0 || y > st->clip_y1) continue;
+        shade(x, y, LERP(r), LERP(g), LERP(b), 0, 0, p, PLAIN);
     }
 }
+
+typedef struct {
+    enum { C_PRIM, C_FILL, C_COPY, C_UPLOAD } kind;
+    const GpuState *s; u64 frame;
+    GpuTexels t; int sx, sy; u32 rgb, n;                 /* t: the part that changes, and what it holds afterwards; n: texels that arrived */
+    GpuPrim p; const GpuPrim *exact;                     /* exact: what the hardware renderer draws instead */
+} Cmd;
+static inline u16 *vram_at(const GpuTexels *t, int i, int j) { return &g_vram[(t->y + j) & 511][(t->x + i) & 1023]; }
+static void store(u16 *d, u16 c) { if (!(st->mask_check && *d & 0x8000)) *d = c | (st->mask_set ? 0x8000 : 0); }
+static void carry_out(const Cmd *c) {
+    const GpuTexels *t = &c->t;
+    st = c->s;
+    switch (c->kind) {
+    case C_PRIM: if (c->p.kind == PRIM_POLY) soft_poly(&c->p); else if (c->p.kind == PRIM_RECT) soft_rect(&c->p); else soft_line(&c->p); break;
+    case C_FILL: {
+        u16 v = gpu_rgb15(c->rgb);
+        for (int j = 0; j < t->h; j++) for (int i = 0; i < t->w; i++) *vram_at(t, i, j) = v;
+        return;
+    }
+    case C_COPY: {
+        static u16 row[1024];
+        for (int j = 0; j < t->h; j++) {
+            for (int i = 0; i < t->w; i++) row[i] = g_vram[(c->sy + j) & 511][(c->sx + i) & 1023];
+            for (int i = 0; i < t->w; i++) store(vram_at(t, i, j), row[i]);
+        }
+        break;
+    }
+    case C_UPLOAD: for (u32 k = 0; k < c->n; k++) store(vram_at(t, (int)k % t->w, (int)k / t->w), t->px[k]); break;
+    }
+    if (t->px) for (int j = 0; j < t->h; j++) for (int i = 0; i < t->w; i++) t->px[j * t->w + i] = *vram_at(t, i, j);
+}
+
+/* ---- the log --------------------------------------------------------- */
+enum { PART = 1024, PARTS = 4096, BLOCK = 1 << 20 };
+static Cmd *cmds[PARTS]; static u32 n_cmds;              /* since the last gpu_commit; they never move */
+static struct { u8 *p; size_t size; } blocks[PARTS]; static u32 at_block; static size_t in_block;      /* memory they refer to */
+static const GpuState *last_state;
+/* Commands are numbered from the start of the program: the thread has carried out `finished` of the `posted`. */
+static _Atomic u32 posted, finished; static _Atomic bool worker_waits, main_waits;
+static u32 first_cmd;                                    /* number of cmds[0][0] */
+static SDL_Semaphore *work, *done; static SDL_Thread *worker; static bool listing;
+
+static Cmd *cmd_at(u32 i) { return &cmds[i / PART][i % PART]; }
+static void *take(size_t n) {                            /* until the next gpu_commit */
+    n = (n + 15) & ~(size_t)15;
+    if (blocks[at_block].p && in_block + n > blocks[at_block].size) { at_block++; in_block = 0; }
+    if (at_block == PARTS) rs_fatal("too much for one frame");
+    if (blocks[at_block].size < n) {
+        free(blocks[at_block].p);
+        blocks[at_block].size = n > BLOCK ? n : BLOCK;
+        if (!(blocks[at_block].p = malloc(blocks[at_block].size))) rs_fatal("out of memory");
+    }
+    void *p = blocks[at_block].p + in_block;
+    in_block += n;
+    return p;
+}
+static int SDLCALL work_off(void *unused) {
+    (void)unused;
+    for (;;) {
+        u32 n = finished;
+        if (n != posted) {
+            carry_out(cmd_at(n - first_cmd));
+            finished = n + 1;
+            if (main_waits && n + 1 == posted) SDL_SignalSemaphore(done);
+            continue;
+        }
+        worker_waits = true;
+        if (n == posted) SDL_WaitSemaphore(work);
+        worker_waits = false;
+    }
+    return 0;
+}
+static void post(void) {                                 /* the thread may have everything that is in the log */
+    u32 n = first_cmd + n_cmds;
+    if (n == posted) return;
+    if (!worker) {
+        work = SDL_CreateSemaphore(0); done = SDL_CreateSemaphore(0);
+        worker = work && done ? SDL_CreateThread(work_off, "vram", NULL) : NULL;
+        if (!worker) rs_fatal("cannot start a thread: %s", SDL_GetError());
+        SDL_DetachThread(worker);
+    }
+    posted = n;
+    if (worker_waits) SDL_SignalSemaphore(work);
+}
+static void add(const Cmd *c) {
+    if (n_cmds == PART * PARTS) rs_fatal("too much for one frame");
+    Cmd **part = &cmds[n_cmds / PART];
+    if (!*part && !(*part = malloc(PART * sizeof(Cmd)))) rs_fatal("out of memory");
+    if (!last_state || memcmp(last_state, &gs, sizeof gs)) last_state = memcpy(take(sizeof gs), &gs, sizeof gs);
+    Cmd *o = *part + n_cmds % PART;
+    *o = *c; o->s = last_state; o->frame = g_frame;
+    n_cmds++;
+    if (!listing || n_cmds % 64 == 0) post();
+}
+void gpu_sync(void) {
+    post();
+    while (finished != posted) {
+        main_waits = true;
+        if (finished != posted) SDL_WaitSemaphore(done);
+        main_waits = false;
+    }
+}
+void gpu_commit(void) {
+    gpu_sync();
+    if (hw) for (u32 i = 0; i < n_cmds; i++) {
+        const Cmd *c = cmd_at(i);
+        switch (c->kind) {
+        case C_PRIM: hw->prim(c->exact ? c->exact : &c->p, c->s, c->t.px ? &c->t : NULL); break;
+        case C_FILL: hw->fill(&c->t, c->rgb, c->s, c->frame); break;
+        case C_COPY: hw->copy(&c->t, c->s); break;
+        case C_UPLOAD: if (c->n == (u32)(c->t.w * c->t.h)) hw->upload(&c->t, c->s); break;
+        }
+    }
+    first_cmd += n_cmds; n_cmds = 0; at_block = 0; in_block = 0; last_state = NULL;
+}
+static u16 *room(int w, int h) { return take((size_t)w * (size_t)h * sizeof(u16)); }
 
 /* ---- state ----------------------------------------------------------- */
 static void set_texpage(u32 v) {
@@ -172,9 +318,9 @@ static void draw_poly(void) {
         }
     }
     p.dither = gs.dither && (g || (p.textured && !p.raw));
-    if (g_soft_raster) soft_poly(&p);
-    if (packet && p.textured && gs.tp.depth == 2) shock_exact(packet, &p, &gs);
-    if (hw) hw->prim(&p, &gs);
+    Cmd c = {.kind = C_PRIM, .p = p};
+    if (packet && p.textured && gs.tp.depth == 2 && shock_exact(packet, &p, &gs)) c.exact = memcpy(take(sizeof p), &p, sizeof p);
+    add(&c);
 }
 static void draw_rect(void) {
     u32 cmd = fifo[0] >> 24;
@@ -192,33 +338,26 @@ static void draw_rect(void) {
         p.v[i].rec = p.v[0].rec; p.v[i].ox = p.v[0].ox; p.v[i].oy = p.v[0].oy;
         if (i) { p.v[i].dx = (s16)(p.v[0].dx + (i & 1 ? w : 0)); p.v[i].dy = (s16)(p.v[0].dy + (i & 2 ? h : 0)); }
     }
-    if (g_soft_raster || gpu_wipes_vram(&p, &gs)) soft_rect(&p);
-    if (hw) hw->prim(&p, &gs);
+    Cmd c = {.kind = C_PRIM, .p = p};
+    /* Before a video the game blanks all of video memory with one plain rectangle. No picture is this wide. */
+    if (!p.textured && !p.semi && gs.clip_x1 >= 512) {
+        int x0 = SDL_max(p.v[0].x, gs.clip_x0), x1 = SDL_min(p.v[3].x, gs.clip_x1 + 1), y0 = SDL_max(p.v[0].y, gs.clip_y0), y1 = SDL_min(p.v[3].y, gs.clip_y1 + 1);
+        if (x0 < x1 && y0 < y1) c.t = (GpuTexels){x0, y0, x1 - x0, y1 - y0, room(x1 - x0, y1 - y0)};
+    }
+    add(&c);
 }
 static void draw_line(const GpuVertex *a, const GpuVertex *b, u32 cmd) {
     GpuPrim p = {.kind = PRIM_LINE, .n = 2, .semi = cmd & 2, .dither = gs.dither};
     p.v[0] = *a; p.v[1] = *b;
-    if (g_soft_raster) soft_line(&p);
-    if (hw) hw->prim(&p, &gs);
+    add(&(Cmd){.kind = C_PRIM, .p = p});
 }
 static void fill(void) {
     int x = fifo[1] & 0x3F0, y = fifo[1] >> 16 & 511, w = ((fifo[2] & 1023) + 15) & ~15, h = fifo[2] >> 16 & 511;
-    u16 c = (u16)((fifo[0] >> 3 & 31) | (fifo[0] >> 11 & 31) << 5 | (fifo[0] >> 19 & 31) << 10);
-    for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) g_vram[(y + j) & 511][(x + i) & 1023] = c;
-    if (hw) hw->fill(x, y, w, h, fifo[0] & 0xFFFFFF);
+    add(&(Cmd){.kind = C_FILL, .t = {x, y, w, h, NULL}, .rgb = fifo[0] & 0xFFFFFF});
 }
 static void copy(void) {
-    int sx = fifo[1] & 1023, sy = fifo[1] >> 16 & 511, dx = fifo[2] & 1023, dy = fifo[2] >> 16 & 511;
     int w = ((fifo[3] - 1) & 1023) + 1, h = (((fifo[3] >> 16) - 1) & 511) + 1;
-    static u16 row[1024];
-    for (int j = 0; j < h; j++) {
-        for (int i = 0; i < w; i++) row[i] = g_vram[(sy + j) & 511][(sx + i) & 1023];
-        for (int i = 0; i < w; i++) {
-            u16 *d = &g_vram[(dy + j) & 511][(dx + i) & 1023];
-            if (!(gs.mask_check && *d & 0x8000)) *d = row[i] | (gs.mask_set ? 0x8000 : 0);
-        }
-    }
-    if (hw) hw->copy(sx, sy, dx, dy, w, h);
+    add(&(Cmd){.kind = C_COPY, .t = {fifo[2] & 1023, fifo[2] >> 16 & 511, w, h, room(w, h)}, .sx = fifo[1] & 1023, .sy = fifo[1] >> 16 & 511});
 }
 
 /* ---- GP0 ------------------------------------------------------------- */
@@ -233,11 +372,18 @@ static int length_of(u32 c) {
     default: return c == 2 ? 3 : 1;
     }
 }
+static void up_end(void) {                               /* all of it has arrived, or the game gave up */
+    int n = up.active ? up.py * up.w + up.px : 0;
+    up.active = false;
+    if (!n) return;
+    Cmd c = {.kind = C_UPLOAD, .t = {up.x, up.y, up.w, up.h, room(up.w, up.h)}, .n = (u32)n};
+    memcpy(c.t.px, up_px, (size_t)n * sizeof(u16));
+    add(&c);
+}
 static void up_word(u32 w) {
     for (int k = 0; k < 2 && up.active; k++, w >>= 16) {
-        u16 *d = &g_vram[(up.y + up.py) & 511][(up.x + up.px) & 1023];
-        if (!(gs.mask_check && *d & 0x8000)) *d = (u16)w | (gs.mask_set ? 0x8000 : 0);
-        if (++up.px == up.w) { up.px = 0; if (++up.py == up.h) { up.active = false; if (hw) hw->upload(up.x, up.y, up.w, up.h); } }
+        up_px[up.py * up.w + up.px] = (u16)w;
+        if (++up.px == up.w) { up.px = 0; if (++up.py == up.h) up_end(); }
     }
 }
 static void execute(void) {
@@ -258,7 +404,7 @@ static void execute(void) {
     case 5: case 6: {
         int x = fifo[1] & 1023, y = fifo[1] >> 16 & 511, w = ((fifo[2] - 1) & 1023) + 1, h = (((fifo[2] >> 16) - 1) & 511) + 1;
         if (c >> 5 == 5) { up.x = x; up.y = y; up.w = w; up.h = h; up.px = up.py = 0; up.active = true; }
-        else { if (hw) hw->readback(x, y, w, h); dn.x = x; dn.y = y; dn.w = w; dn.h = h; dn.px = dn.py = 0; dn.active = true; }
+        else { dn.x = x; dn.y = y; dn.w = w; dn.h = h; dn.px = dn.py = 0; dn.active = true; }
         return;
     }
     }
@@ -266,7 +412,7 @@ static void execute(void) {
     switch (c) {
     case 0x02: fill(); break;
     case 0x1F: gs.irq = true; irq_raise(IRQ_GPU); break;
-    case 0xE1: set_texpage(v); gs.dither = v >> 9 & 1; gs.draw_display = v >> 10 & 1; gs.flip_x = v >> 12 & 1; gs.flip_y = v >> 13 & 1;
+    case 0xE1: set_texpage(v); gs.dither = v >> 9 & 1; gs.flip_x = v >> 12 & 1; gs.flip_y = v >> 13 & 1;
         gs.texpage_raw = v & 0x3FFF; break;
     case 0xE2: {
         int mx = (v & 31) * 8, my = (v >> 5 & 31) * 8, ox = (v >> 10 & 31) * 8, oy = (v >> 15 & 31) * 8;
@@ -293,15 +439,15 @@ void gpu_gp0(u32 w) {
     fifo[n_fifo++] = w;
     if (n_fifo == need_words) { n_fifo = 0; execute(); }
 }
-void gpu_gp0_tagged(u32 w, u32 tag) { cur_tag = tag; gpu_gp0(w); cur_tag = 0; }
+static void gpu_gp0_tagged(u32 w, u32 tag) { cur_tag = tag; gpu_gp0(w); cur_tag = 0; }
 void gpu_gp1(u32 w) {
     switch (w >> 24 & 0x3F) {
     case 0x00: gpu_reset(); break;
-    case 0x01: n_fifo = 0; poly_line = false; up.active = false; break;
+    case 0x01: n_fifo = 0; poly_line = false; up_end(); break;
     case 0x02: gs.irq = false; break;
     case 0x03: gs.disp_off = w & 1; break;
     case 0x04: gs.dma_dir = w & 3; break;
-    case 0x05: gs.disp_x = w & 1023; gs.disp_y = w >> 10 & 511; trace_flip(gs.disp_x, gs.disp_y); if (hw) hw->flip(gs.disp_x, gs.disp_y); break;
+    case 0x05: gs.disp_x = w & 1023; gs.disp_y = w >> 10 & 511; trace_flip(gs.disp_x, gs.disp_y); break;
     case 0x06: gs.hx0 = w & 0xFFF; gs.hx1 = w >> 12 & 0xFFF; break;
     case 0x07: gs.vy0 = w & 0x3FF; gs.vy1 = w >> 10 & 0x3FF; break;
     case 0x08: gs.mode = w & 0xFF; break;
@@ -314,6 +460,7 @@ void gpu_gp1(u32 w) {
 }
 u32 gpu_read(void) {
     if (!dn.active) return read_latch;
+    gpu_sync();
     u32 v = 0;
     for (int k = 0; k < 2 && dn.active; k++) {
         v |= (u32)g_vram[(dn.y + dn.py) & 511][(dn.x + dn.px) & 1023] << (16 * k);
@@ -333,23 +480,28 @@ u32 gpu_stat(void) {
     if (lace && !odd_field) s &= ~(1u << 13);
     return s;
 }
+static void draw_list(u32 madr) {
+    u32 w;
+    for (int guard = 0; guard < 0x80000; guard++) {
+        if (g_ext && madr & 0x800000) {              /* a packet of view.c */
+            const u8 *m = g_ext + (madr & 0x7FFFFC);
+            memcpy(&w, m, 4);
+            for (u32 i = 1; i <= w >> 24; i++) { u32 v; memcpy(&v, m + i * 4, 4); gpu_gp0_tagged(v, g_tag_ext[(madr & 0x7FFFFC) / 4 + i]); }
+        } else {
+            memcpy(&w, g_ram + (madr & 0x1FFFFC), 4);
+            packet = madr & 0x1FFFFC;
+            for (u32 n = w >> 24, a = madr + 4; n; n--, a += 4) { u32 v; memcpy(&v, g_ram + (a & 0x1FFFFC), 4); gpu_gp0_tagged(v, g_tag_ram[(a & 0x1FFFFC) >> 2]); }
+            packet = 0;
+        }
+        madr = w & 0xFFFFFF;
+        if (madr & 0x800000 && (!g_ext || madr >= 0xFFFFFC)) break;
+    }
+}
 void gpu_dma(u32 madr, u32 bcr, u32 chcr) {
     u32 sync = chcr >> 9 & 3, w;
     if (sync == 2) {
-        for (int guard = 0; guard < 0x80000; guard++) {
-            if (g_ext && madr & 0x800000) {              /* a packet of view.c */
-                const u8 *m = g_ext + (madr & 0x7FFFFC);
-                memcpy(&w, m, 4);
-                for (u32 i = 1; i <= w >> 24; i++) { u32 v; memcpy(&v, m + i * 4, 4); gpu_gp0_tagged(v, g_tag_ext[(madr & 0x7FFFFC) / 4 + i]); }
-            } else {
-                memcpy(&w, g_ram + (madr & 0x1FFFFC), 4);
-                packet = madr & 0x1FFFFC;
-                for (u32 n = w >> 24, a = madr + 4; n; n--, a += 4) { u32 v; memcpy(&v, g_ram + (a & 0x1FFFFC), 4); gpu_gp0_tagged(v, g_tag_ram[(a & 0x1FFFFC) >> 2]); }
-                packet = 0;
-            }
-            madr = w & 0xFFFFFF;
-            if (madr & 0x800000 && (!g_ext || madr >= 0xFFFFFC)) break;
-        }
+        listing = true; draw_list(madr); listing = false;
+        post();
         return;
     }
     u32 bs = bcr & 0xFFFF, bc = bcr >> 16, n = sync == 1 ? bs * (bc ? bc : 0x10000) : (bs ? bs : 0x10000);
@@ -362,23 +514,25 @@ void gpu_dma(u32 madr, u32 bcr, u32 chcr) {
 bool gpu_is_pal(void) { return gs.mode & 8; }
 void gpu_vblank(void) { odd_field = !odd_field; }
 void gpu_reset(void) {
+    up_end();
     memset(&gs, 0, sizeof gs);
     gs.tw_mx = gs.tw_my = 255; gs.mode = 8; gs.disp_off = true; gs.hx0 = 0x260; gs.hx1 = 0x260 + 2560; gs.vy0 = 0x23; gs.vy1 = 0x23 + 256;
-    n_fifo = 0; up.active = dn.active = poly_line = false;
+    n_fifo = 0; dn.active = poly_line = false;
 }
-GpuDisplay gpu_display(void) {
+GpuDisplay gpu_display(const GpuState *s) {
     static const int wd[4] = {256, 320, 512, 640}, dv[4] = {10, 8, 5, 4};
-    GpuDisplay d = {.x = gs.disp_x, .y = gs.disp_y, .enabled = !gs.disp_off, .rgb24 = gs.mode & 16, .interlace = (gs.mode & 0x24) == 0x24};
-    int hr = gs.mode & 3, div = gs.mode & 0x40 ? 7 : dv[hr];
-    int w = ((gs.hx1 - gs.hx0) / div + 2) & ~3, nominal = gs.mode & 0x40 ? 368 : wd[hr];
+    GpuDisplay d = {.x = s->disp_x, .y = s->disp_y, .enabled = !s->disp_off, .rgb24 = s->mode & 16, .interlace = (s->mode & 0x24) == 0x24};
+    int hr = s->mode & 3, div = s->mode & 0x40 ? 7 : dv[hr];
+    int w = ((s->hx1 - s->hx0) / div + 2) & ~3, nominal = s->mode & 0x40 ? 368 : wd[hr];
     d.w = w <= 0 ? nominal : w > nominal ? nominal : w;
-    d.h = (gs.vy1 - gs.vy0) * (d.interlace ? 2 : 1);
+    d.h = (s->vy1 - s->vy0) * (d.interlace ? 2 : 1);
     if (d.h <= 0) d.h = 240;
     if (d.h > 512) d.h = 512;
     return d;
 }
 void gpu_screenshot(u32 *o, int *w, int *h) {
-    GpuDisplay d = gpu_display();
+    GpuDisplay d = gpu_display(&gs);
+    gpu_sync();
     *w = d.w; *h = d.h;
     for (int y = 0; y < d.h; y++) for (int x = 0; x < d.w; x++) {
         u32 c = 0xFF000000u;

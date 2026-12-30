@@ -4,6 +4,19 @@ All notable changes to this project are listed here. The format is based on [Kee
 
 ## [Unreleased]
 
+### Added
+
+- *Graphics chip* on the Picture page, for computers with two. *Power saving* uses the smaller one (`--chip saving` on the command line).
+
+### Changed
+
+- Smooth motion is smooth on more computers. Pictures are now shown while the game works out what comes next, so none are held up by that work. On a laptop with a 120 Hz display, 120 pictures a second reach the screen, evenly spaced; before, it was about 85, in bursts.
+- Less work for the processor: the console's own low-resolution picture, which the game hardly ever looks at, is drawn on a second processor core and in less time, and the game's waiting for the next frame is skipped. Races still come out exactly the same.
+
+### Fixed
+
+- A frame rate limit is kept on average. *Up to 120* gave about 110.
+
 ## [1.1.1] - 2026-12-30
 
 A new name for the project. The game plays the same as in 1.1.0.

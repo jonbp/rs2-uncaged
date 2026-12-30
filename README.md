@@ -106,6 +106,7 @@ Version 1.0.0 kept them in the folder you unpacked. To go on with your saved gam
 | `--aspect auto\|16:9\|4:3` | Picture shape. `auto` fills the window |
 | `--smooth on\|off` | In-between frames |
 | `--vsync on\|off`, `--max-fps N` | Follow the display, or run free up to a limit |
+| `--chip fast\|saving` | Which graphics chip to use, on a computer with two |
 | `--msaa 1\|2\|4\|8` | Anti-aliasing |
 | `--filter sharp\|bilinear\|nearest` | How textures are enlarged |
 | `--precise on\|off` | `off` brings back the PlayStation's wobble |
@@ -163,6 +164,8 @@ Some details that are unusual:
 
 - **Both ways give the same race.** `play.c` counts the same processor cycles and makes the same changes to the game as the translated C code, so a race comes out the same in both, down to the last pixel and sound sample. That is also how to test a change: run both with the same `--input` script and compare.
 - **In-between frames.** The game sends each picture to be drawn a little before it shows it. While one is on screen the next is already known, so every object is matched to where it will be next and the picture is redrawn part of the way there.
+- **Work and display overlap.** The pictures of one moment are shown while the game's code is already working on the next. What the game sends to be drawn waits in a log until then, so nothing on the screen can change halfway.
+- **The console's own picture is still drawn**, small and in software, because the game may read it back. A thread of its own does that, and only something that looks at video memory has to wait for it.
 - **Longer view.** The console's memory has a fixed place for every piece of distant track it can draw. The other pieces get places in extra memory that a PlayStation does not have.
 - **Two race programs.** The disc holds two builds of the race code, the second for mirrored tracks. The runtime and mods work with either.
 - **A second, simpler interpreter** runs code that neither of them knows, such as functions that a mod has patched in a translated build.

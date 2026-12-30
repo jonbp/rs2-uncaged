@@ -6,6 +6,7 @@
  * there. All drawings are rasterised at the size of the window into one array texture,
  * and the renderer reads that instead of video memory. */
 #include "vectors.h"
+#include "render.h"
 #include "json.h"
 #include <math.h>
 #include <stdlib.h>
@@ -49,7 +50,7 @@ static u32 hash(const Pic *p) {                          /* FNV-1a of the texels
     u32 h = 2166136261u;
     int sh = p->bits == 4 ? 2 : p->bits == 8 ? 1 : 0;
     for (int y = p->y; y < p->y + p->h; y++) for (int x = p->x; x < p->x + p->w; x++) {
-        u16 w = g_vram[y & 511][x >> sh & 1023];
+        u16 w = g_texels[y & 511][x >> sh & 1023];
         if (sh) h = (h ^ (u32)(w >> (x & ((1 << sh) - 1)) * p->bits & ((1 << p->bits) - 1))) * 16777619u;
         else { h = (h ^ (w & 255u)) * 16777619u; h = (h ^ (u32)(w >> 8)) * 16777619u; }
     }

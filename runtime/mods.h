@@ -2,9 +2,6 @@
 #pragma once
 #include "recomp.h"
 #include "../sdk/rs2_mod.h"
-#ifdef __cplusplus
-extern "C" {
-#endif
 /* mods.c */
 bool mods_option(const char *spec);                    /* "mod.option=value" from the command line */
 void mods_init(const char *dir);
@@ -39,6 +36,3 @@ u8 *gt20_pack(const u8 *data, u32 size, u32 *stored, u32 *margin);
 void hooks_add(const RecompImage *im, u32 addr, Rs2Hook before, Rs2Hook after, Rs2Hook instead, void *user);
 void hooks_skip(void);
 void hooks_image(const RecompImage *im, bool loaded);
-#ifdef __cplusplus
-}
-#endif

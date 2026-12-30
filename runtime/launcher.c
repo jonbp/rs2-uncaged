@@ -433,10 +433,10 @@ static void draw_play(void) {
         ui_fit(F_TEXT, 16, 440, b, t, sizeof t);
         float y = *note ? H - 104 : H - 92;
         ui_text(F_TEXT, 16, NAV_X, y, fade(white, .85f), t);
-        int on = 0, bad = 0, n = 0; ModInfo m;
+        int on = 0, bad = 0; ModInfo m;
         static int counted_on, counted_bad; static bool counted; static u64 at;
         if (!counted || clock_ms - at > 1000) {
-            n = mods_list(data_path("mods"));
+            int n = mods_list(data_path("mods"));
             for (int i = 0; i < n; i++) { mods_info(i, &m); on += m.on && !*m.problem; bad += (*m.problem != 0); }
             counted_on = on; counted_bad = bad; counted = true; at = clock_ms;
         }

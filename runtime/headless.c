@@ -5,13 +5,10 @@
  *         "600 2:LEFT+CROSS"   the same for the second player, who then has a controller
  */
 #include "host.h"
+#include "gpu.h"
 #include <stdlib.h>
-#ifdef RS2_WINDOW
 #include "render.h"
-void render_parse_args(int argc, char **argv);
-const char *find_vulkan(void);
 static bool use_gpu; static int subframes;
-#endif
 
 enum { MAX_PRESS = 4096 };
 typedef struct { u64 frame; u32 hold; u16 btn; u8 pad; } Press;
@@ -26,7 +23,7 @@ static const struct { const char *n; u16 b; } names[] = {
     {"SELECT", 1}, {"L3", 2}, {"R3", 4}, {"START", 8}, {"UP", 0x10}, {"RIGHT", 0x20}, {"DOWN", 0x40}, {"LEFT", 0x80},
     {"L2", 0x100}, {"R2", 0x200}, {"L1", 0x400}, {"R1", 0x800}, {"TRIANGLE", 0x1000}, {"CIRCLE", 0x2000}, {"CROSS", 0x4000}, {"SQUARE", 0x8000}};
 
-u16 pad_button_by_name(const char *s) {
+static u16 pad_button_by_name(const char *s) {
     for (size_t i = 0; i < sizeof names / sizeof *names; i++) if (!strcmp(names[i].n, s)) return names[i].b;
     return 0;
 }
@@ -92,22 +89,23 @@ bool script_shot(void) {
 const char *script_shot_dir(void) { return shot_dir; }
 static void vblank(void) {
     static u32 px[1024 * 512];
+    gpu_commit();
+    if (use_gpu) render_vblank();
     for (int i = 0; i < 2; i++) g_pad[i].buttons = script_buttons(i);
     bool shot = script_shot();
     if (shot) {
         int w, h; char path[1200];
         gpu_screenshot(px, &w, &h);
-#ifdef RS2_WINDOW
         if (use_gpu) {
             static u32 *big;
             for (int i = 1; i < subframes; i++) {        /* moments between vblanks */
-                render_frame((double)(g_frame - 1) + (double)i / subframes, false);
+                render_frame((double)(g_frame - 1) + (double)i / subframes, RENDER_ONLY);
                 render_size(&w, &h);
                 big = realloc(big, (size_t)w * (size_t)h * 4);
                 snprintf(path, sizeof path, "%s/g%06llu.%d.png", shot_dir, (unsigned long long)g_frame - 1, i);
                 if (big && render_read(big, &w, &h)) write_png(path, big, w, h);
             }
-            render_frame((double)g_frame, false);
+            render_frame((double)g_frame, RENDER_ONLY);
             render_size(&w, &h);
             big = realloc(big, (size_t)w * (size_t)h * 4);
             if (big && render_read(big, &w, &h)) {
@@ -116,10 +114,9 @@ static void vblank(void) {
             }
             gpu_screenshot(px, &w, &h);
         }
-#endif
         snprintf(path, sizeof path, "%s/f%06llu.png", shot_dir, (unsigned long long)g_frame);
         write_png(path, px, w, h);
-        GpuDisplay d = gpu_display();
+        GpuDisplay d = gpu_display(&gs);
         rs_log("shot %llu: display %d,%d %dx%d on=%d rgb24=%d\n", (unsigned long long)g_frame, d.x, d.y, d.w, d.h, d.enabled, d.rgb24);
         if (dump_vram) {
             for (int y = 0; y < 512; y++) for (int x = 0; x < 1024; x++) { u32 t = g_vram[y][x]; px[y * 1024 + x] = (t & 31) << 19 | (t >> 5 & 31) << 11 | (t >> 10 & 31) << 3; }
@@ -127,9 +124,7 @@ static void vblank(void) {
             write_png(path, px, 1024, 512);
         }
     }
-#ifdef RS2_WINDOW
-    if (use_gpu && !shot) render_frame((double)g_frame, false);
-#endif
+    if (use_gpu && !shot) render_frame((double)g_frame, RENDER_ONLY);
     if (g_frame >= last_frame) g_quit = true;
 }
 static void audio(const s16 *s, int n) {
@@ -137,7 +132,7 @@ static void audio(const s16 *s, int n) {
     audio_n += (u64)n * 2;
     if (wav) { fwrite(s, 4, (size_t)n, wav); wav_bytes += (u32)n * 4; }
 }
-static const HostApi api = {vblank, audio};
+static const HostApi api = {vblank, audio, NULL};
 
 void script_parse_args(int argc, char **argv) {
     for (int i = 1; i < argc; i++) {
@@ -156,17 +151,15 @@ void script_parse_args(int argc, char **argv) {
 }
 const HostApi *headless_init(int argc, char **argv) {
     script_parse_args(argc, argv);
-#ifdef RS2_WINDOW
     for (int i = 1; i < argc; i++) if (!strcmp(argv[i], "--gpu")) {
         g_render.smooth = false;                         /* tests see the game's own frames unless --smooth on */
         render_parse_args(argc, argv);
         for (int k = 1; k + 1 < argc; k++) if (!strcmp(argv[k], "--subframes")) subframes = atoi(argv[k + 1]);
         if (find_vulkan()) SDL_SetHint(SDL_HINT_VULKAN_LIBRARY, find_vulkan());
         SDL_Init(SDL_INIT_VIDEO);
-        use_gpu = render_init(NULL, "vulkan");
+        use_gpu = render_init(NULL);
         if (!use_gpu) return NULL;
     }
-#endif
     for (int i = 0; i < 2; i++) { g_pad[i].connected = script_has_pad(i); g_pad[i].lx = g_pad[i].ly = g_pad[i].rx = g_pad[i].ry = 0x80; }
     return &api;
 }

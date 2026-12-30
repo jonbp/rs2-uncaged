@@ -5,9 +5,6 @@
 #include <stdint.h>
 #include <string.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
 
 typedef uint8_t u8;   typedef int8_t s8;
 typedef uint16_t u16; typedef int16_t s16;
@@ -34,7 +31,7 @@ enum { SITE_LIMIT, SITE_AND_S, SITE_AND_T, SITE_AND_ST, SITE_VERTEX, SITE_RING, 
 typedef struct { u32 addr, kind; } RecompSite;
 typedef struct RecompImage {
     const char *name;
-    u32 base, size, text_lo, text_hi, text_hash;
+    u32 text_lo, text_hi, text_hash;
     const RecompEntry *entries; size_t n_entries;  /* function starts and resume points */
     const RecompFunc *funcs;    size_t n_funcs;
     const u32 *image_entries;   size_t n_image_entries;
@@ -50,11 +47,7 @@ extern u8 g_scratch[0x400];
 extern GuestFn g_fn[RAM_SIZE / 4];
 
 /* ---- control flow --------------------------------------------------- */
-#if defined(__clang__)
 #define MUSTTAIL __attribute__((musttail))
-#else
-#define MUSTTAIL
-#endif
 
 #define CALL(target, ret) \
     do { c->pc = (target); g_fn[FN_INDEX(c->pc)](c); if (__builtin_expect(c->pc != (ret), 0)) return; } while (0)
@@ -67,6 +60,12 @@ extern GuestFn g_fn[RAM_SIZE / 4];
 #define POLL(at) \
     do { if (__builtin_expect(c->cyc <= 0, 0)) { \
         c->pc = (at); rs_event(c); if (c->pc != (at)) return; } } while (0)
+
+/* At the end of a loop that only waits for an interrupt to change something in memory, and would
+ * go round again: nothing can happen before the next hardware event, so go straight to it. The
+ * cycles come out as if the loop had run, n at a time. */
+#define WAIT_LOOP(n) \
+    do { if (c->cyc > 0) c->cyc -= (c->cyc + (n) - 1) / (n) * (n); } while (0)
 
 void rs_event(Cpu *c);
 void rs_syscall(Cpu *c);
@@ -173,9 +172,6 @@ u32  gte_mfc2(Cpu *c, int reg);
 void gte_mtc2(Cpu *c, int reg, u32 v);
 void gte_ctc2(Cpu *c, int reg, u32 v);
 
-#ifdef __cplusplus
-}
-#endif
 
 /* Polygons are kept this many framebuffer pixels outside the 4:3 picture: wide on
  * each side, tall above and below. See WideCull in recomp/recomp.py. */

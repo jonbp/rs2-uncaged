@@ -1,7 +1,6 @@
 /* Developer aid: logs guest calls as an indented tree for a range of frames,
  * and the frame number of every display flip (--trace FROM:TO --trace-depth N). */
 #include "runtime.h"
-#include "images.h"
 #include <stdlib.h>
 
 u64 g_trace_from, g_trace_to; int g_trace_depth = 3;

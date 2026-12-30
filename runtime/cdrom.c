@@ -18,7 +18,6 @@ static struct {
     u8 vol[4], vol_new[4];               /* LL, LR, RR, RL */
     s32 xa_hist[2][2]; double xa_pos; s16 xa_prev[2];
 } cd;
-int g_cd_speedup = 1;                    /* >1: data reads arrive faster than hardware */
 
 static void queue(u8 type, const u8 *d, int n, u64 delay) {
     if (cd.nq == 8) return;
@@ -41,11 +40,7 @@ void cd_event(void) {
     rs_log("cd: INT%d stat=%02x\n", r.type, r.d[0]);
     if (cd.ie & r.type) irq_raise(IRQ_CD);
 }
-static u64 sector_cycles(void) {
-    u64 t = CPU_HZ / (cd.mode & 0x80 ? 150 : 75);
-    if (cd.reading && !(cd.mode & 0x40)) t /= (u64)g_cd_speedup;
-    return t;
-}
+static u64 sector_cycles(void) { return CPU_HZ / (cd.mode & 0x80 ? 150 : 75); }
 static void drop_int1(void) {            /* a stale data-ready must not outlive its read */
     int k = 0;
     for (int i = 0; i < cd.nq; i++) if (cd.q[i].type != 1) cd.q[k++] = cd.q[i];
@@ -169,7 +164,7 @@ static void command(u8 cmd) {
         stop_all(); do_seek();
         cd.reading = true; cd.stat |= S_MOTOR | S_READ;
         cd.xa_pos = 0; memset(cd.xa_hist, 0, sizeof cd.xa_hist);
-        queue_stat(3, ACK); start_sectors(ACK + (moved ? 300000 / (u64)g_cd_speedup : 0) + sector_cycles()); break;
+        queue_stat(3, ACK); start_sectors(ACK + (moved ? 300000 : 0) + sector_cycles()); break;
     }
     case 0x07: cd.stat |= S_MOTOR; queue_stat(3, ACK); queue_stat(2, 100000); break;
     case 0x08: stop_all(); queue_stat(3, ACK); cd.stat &= ~S_MOTOR; queue_stat(2, 200000); break;

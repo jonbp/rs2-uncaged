@@ -62,7 +62,6 @@ void rs_mtc0(Cpu *c, int reg, u32 v) {
 typedef struct { u32 mode, target, count; u64 last; } Timer;   /* last: tick index at last sync */
 static Timer tmr[3];
 
-#define PAL_LINE_NUM 3406ull
 #define VIDEO_PAL 53203425ull
 #define VIDEO_NTSC 53693182ull
 static u64 line_cycles_q16(void) {
@@ -145,7 +144,6 @@ static void timer_wr(u32 a, u32 v) {
 /* ---- DMA ------------------------------------------------------------- */
 static struct { u32 madr, bcr, chcr; } dma[7];
 static u32 dpcr = 0x07654321, dicr;
-static const bool g_trace_dma = false;
 static u32 dma_pending;                  /* channels whose completion interrupt is due */
 
 static void dma_done(int ch, u32 words) {
@@ -167,7 +165,6 @@ static void dma_start(int ch) {
     u32 chcr = dma[ch].chcr, madr = dma[ch].madr & 0x1FFFFC, bcr = dma[ch].bcr;
     u32 sync = chcr >> 9 & 3, bs = bcr & 0xFFFF, bc = bcr >> 16;
     u32 words = sync == 1 ? bs * (bc ? bc : 0x10000) : (bs ? bs : 0x10000);
-    if (g_trace_dma) rs_log("dma%d chcr=%08x madr=%06x words=%u dpcr=%08x dicr=%08x\n", ch, chcr, madr, words, dpcr, dicr);
     if (!(chcr & 0x01000000)) return;
     if (sync == 0 && !(chcr & 0x10000000)) return;
     if (!(dpcr >> (ch * 4 + 3) & 1)) return;
@@ -373,6 +370,7 @@ void rs_cpu_extra(int n) { if (n != cpu_extra) { cpu_extra = n; new_slice(&g_cpu
 void rs_event(Cpu *c) {
     if (g_profile && rs_now() >= prof_next && g_frame >= g_profile_from) { prof_pc(c->pc); prof_next = rs_now() + 2000; }
     run_due();
+    host_poll();
     new_slice(c);
     if (irq_ready(c)) { bios_exception(c); if (c->cyc <= 0) new_slice(c); }
     if (g_quit) { if (!g_stop_pc) g_stop_pc = c->pc; c->pc = 0xFFFFFFFCu; }            /* unwind everything */

@@ -2,6 +2,9 @@
  * output resolution into one target per PS1 framebuffer. The software renderer
  * keeps g_vram exact at the same time, so textures always sample correct data.
  *
+ * The queue only changes at a vblank (gpu_commit, render_vblank). In between, while the
+ * game is already working on what comes next, render_frame can be called at any time.
+ *
  * In-between frames: the queue is split into Frames at each full-screen clear.
  * The game hands a frame to the GPU two vblanks before showing it, so while one
  * frame is on screen the next is already known. Vertices keep a link to the GTE
@@ -69,11 +72,13 @@ static SDL_GPUBuffer *vbuf; static SDL_GPUTransferBuffer *tbuf, *tvram, *tread;
 static u32 vbuf_cap; static int out_w, out_h;
 static int fb_w = 320;
 static bool have_frame;
+static GpuDisplay disp; static u32 disp_mode;            /* what the game shows, as of the last vblank */
+u16 g_texels[512][1024];
 static const SDL_GPUTextureFormat FMT = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
 
 static float out_aspect(void) { return g_render.aspect > 0 ? g_render.aspect : (float)g_render.width / (float)g_render.height; }
 static float view_w(void) { float a = out_aspect(); return a > 4.f / 3 ? (float)fb_w * a * 0.75f : (float)fb_w; }
-float render_wide_margin(void) { return dev ? (view_w() - (float)fb_w) / 2 : 0; }
+static float render_wide_margin(void) { return dev ? (view_w() - (float)fb_w) / 2 : 0; }      /* extra framebuffer pixels on each side */
 
 /* ---- queue ----------------------------------------------------------- */
 static void *grow(void *p, u32 *cap, u32 need, size_t sz) {
@@ -144,7 +149,7 @@ static void add_vertex(const Vtx *v, const VSrc *s) {
     cur->v[cur->nv] = *v; cur->s[cur->nv++] = *s;
 }
 static bool too_big(const GpuVertex *a, const GpuVertex *b) { return abs(a->x - b->x) > 1023 || abs(a->y - b->y) > 511; }
-static void q_vram(int x, int y, int w, int h);
+static void q_vram(const u16 *px, int row, int x, int y, int w, int h);
 static void add_triangles(const GpuPrim *p, const Vtx *v, const VSrc *src, bool any_size) {
     static const u8 k[6] = {0, 1, 2, 1, 3, 2};
     for (int t = 0; t < p->n - 2; t++) {
@@ -163,13 +168,9 @@ static void use_drawing(Vtx *v, const VecPart *d, u32 tex, const u8 lim[4]) {
     v->tex = (tex & 0xFFFu) | 1u << 7 | TEX_VECTOR | (u32)d->layer << 16; v->win = x0 | y0 << 16;
     v->lim[0] = (u8)x1; v->lim[1] = (u8)(x1 >> 8); v->lim[2] = (u8)y1; v->lim[3] = (u8)(y1 >> 8);
 }
-static void q_prim(const GpuPrim *p, const GpuState *s) {
+static void q_prim(const GpuPrim *p, const GpuState *s, const GpuTexels *wiped) {
     Vtx v[4];
-    if (gpu_wipes_vram(p, s)) {
-        int x0 = p->v[0].x > s->clip_x0 ? p->v[0].x : s->clip_x0, x1 = p->v[3].x <= s->clip_x1 ? p->v[3].x : s->clip_x1 + 1;
-        int y0 = p->v[0].y > s->clip_y0 ? p->v[0].y : s->clip_y0, y1 = p->v[3].y <= s->clip_y1 ? p->v[3].y : s->clip_y1 + 1;
-        if (x0 < x1 && y0 < y1) q_vram(x0, y0, x1 - x0, y1 - y0);
-    }
+    if (wiped) q_vram(wiped->px, wiped->w, wiped->x, wiped->y, wiped->w, wiped->h);
     int sf = surface_at(s->clip_x0, s->clip_y0);
     if (sf < 0) return;
     float oy = (float)(sf * 256);
@@ -278,27 +279,31 @@ static void q_prim(const GpuPrim *p, const GpuState *s) {
         draw_op(s, 1, screen, f2, n);
     } else draw_op(s, sub, screen, first, n);
 }
-static void q_vram(int x, int y, int w, int h) {
-    if (x + w > 1024) { q_vram(x, y, 1024 - x, h); q_vram(0, y, x + w - 1024, h); return; }
-    if (y + h > 512) { q_vram(x, y, w, 512 - y); q_vram(x, 0, w, y + h - 512); return; }
+static void q_vram(const u16 *px, int row, int x, int y, int w, int h) {      /* px: rows of texels, row apart */
+    if (x + w > 1024) { q_vram(px, row, x, y, 1024 - x, h); q_vram(px + 1024 - x, row, 0, y, x + w - 1024, h); return; }
+    if (y + h > 512) { q_vram(px, row, x, y, w, 512 - y); q_vram(px + (512 - y) * row, row, x, 0, w, y + h - 512); return; }
     vectors_touched(x, y, w, h);
     Op *o = push_op(OP_VRAM);
     o->x = x; o->y = y; o->w = w; o->h = h; o->first = cur->npx;
     cur->px = grow(cur->px, &cur->cap_px, cur->npx + (u32)(w * h), sizeof(u16));
-    for (int j = 0; j < h; j++) memcpy(cur->px + cur->npx + j * w, &g_vram[y + j][x], (size_t)w * 2);
+    for (int j = 0; j < h; j++) {
+        memcpy(cur->px + cur->npx + j * w, px + j * row, (size_t)w * 2);
+        memcpy(&g_texels[y + j][x], px + j * row, (size_t)w * 2);
+    }
     cur->npx += (u32)(w * h);
 }
-static void q_upload(int x, int y, int w, int h) {
+static void q_upload(const GpuTexels *t, const GpuState *s) {
+    const int x = t->x, y = t->y, w = t->w, h = t->h;
     bool wrap = x + w > 1024 || y + h > 512;
-    q_vram(x, y, w, h);
+    q_vram(t->px, w, x, y, w, h);
     if (x == 0 && w > fb_w && w <= 512) fb_w = 512;     /* the loading screen after a race arrives while the race's narrower mode is still on */
-    if (wrap || x >= fb_w || gs.mode & 16) return;
+    if (wrap || x >= fb_w || s->mode & 16) return;
     if (h == 1) return;                                 /* a palette, kept in the row below the picture */
-    for (int s = 0; s < 2; s++) {
-        int y0 = y > s * 256 ? y : s * 256, y1 = y + h < s * 256 + 256 ? y + h : s * 256 + 256;
+    for (int i = 0; i < 2; i++) {
+        int y0 = y > i * 256 ? y : i * 256, y1 = y + h < i * 256 + 256 ? y + h : i * 256 + 256;
         if (y0 >= y1) continue;
         Op *o = push_op(OP_BLIT);
-        o->surf = (u8)s; o->x = x; o->y = y0; o->w = x + w > fb_w ? fb_w - x : w; o->h = y1 - y0;
+        o->surf = (u8)i; o->x = x; o->y = y0; o->w = x + w > fb_w ? fb_w - x : w; o->h = y1 - y0;
     }
     VecPart part[2]; int parts = y >> 8 == (y + h - 1) >> 8 && x + w <= fb_w ? vectors_screen(x, y, w, h, part) : 0;
     for (int k = 0; k < parts; k++) {                   /* a drawing over (parts of) the picture */
@@ -316,18 +321,20 @@ static void q_upload(int x, int y, int w, int h) {
         atlas_slot = part[k].slot; draw_op(&st, 0, 0, first, 6); atlas_slot = 0;
     }
 }
-static void q_copy(int sx, int sy, int dx, int dy, int w, int h) { (void)sx; (void)sy; if (dx < fb_w && w * h < 16) return; q_upload(dx, dy, w, h); }
-static void next_frame(int surf);
-static void q_fill(int x, int y, int w, int h, u32 rgb) {
-    if (x >= fb_w) { q_vram(x, y, w, h); return; }
-    if (x == 0 && w >= fb_w && h >= 200) next_frame(y >> 8 & 1);
+static void q_copy(const GpuTexels *t, const GpuState *s) { if (t->x < fb_w && t->w * t->h < 16) return; q_upload(t, s); }
+static void see_state(const GpuState *s) { disp = gpu_display(s); disp_mode = s->mode; }
+static void next_frame(int surf, u64 vb);
+static void q_fill(const GpuTexels *t, u32 rgb, const GpuState *s, u64 vb) {
+    const int x = t->x, y = t->y, w = t->w, h = t->h;
+    static u16 row[1024];
+    if (x >= fb_w || s->mode & 16) for (int i = 0; i < w; i++) row[i] = gpu_rgb15(rgb);
+    if (x >= fb_w) { q_vram(row, 0, x, y, w, h); return; }
+    if (x == 0 && w >= fb_w && h >= 200) { see_state(s); next_frame(y >> 8 & 1, vb); }
     Op *o = push_op(OP_CLEAR);
     o->surf = (u8)(y >> 8 & 1); o->x = x; o->y = y; o->w = w; o->h = h; o->rgb = rgb;
-    if (gs.mode & 16) q_vram(x, y, w, h);
+    if (s->mode & 16) q_vram(row, 0, x, y, w, h);
 }
-static void q_readback(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; }
-static void q_flip(int x, int y) { (void)x; (void)y; }
-static const GpuBackend backend = {q_prim, q_fill, q_copy, q_upload, q_readback, q_flip};
+static const GpuBackend backend = {q_prim, q_fill, q_copy, q_upload};
 
 /* ---- device objects --------------------------------------------------- */
 static SDL_GPUShader *shader(const uint32_t *code, size_t n, SDL_GPUShaderStage st, u32 samplers, u32 ubo) {
@@ -389,9 +396,15 @@ static void make_targets(void) {
     }
     SDL_SubmitGPUCommandBuffer(cb);
 }
-bool render_init(SDL_Window *win, const char *driver) {
+bool render_init(SDL_Window *win) {
     window = win;
-    dev = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, driver);
+    SDL_PropertiesID want = SDL_CreateProperties();
+    SDL_SetStringProperty(want, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING, "vulkan");
+    SDL_SetBooleanProperty(want, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN, true);
+    SDL_SetBooleanProperty(want, SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN, false);
+    SDL_SetBooleanProperty(want, SDL_PROP_GPU_DEVICE_CREATE_PREFERLOWPOWER_BOOLEAN, g_render.low_power);
+    dev = SDL_CreateGPUDeviceWithProperties(want);
+    SDL_DestroyProperties(want);
     if (!dev) { fprintf(stderr, "Vulkan: %s\n", SDL_GetError()); return false; }
 #if SDL_VERSION_ATLEAST(3, 4, 0)
     SDL_PropertiesID pr = SDL_GetGPUDeviceProperties(dev);
@@ -400,14 +413,12 @@ bool render_init(SDL_Window *win, const char *driver) {
 #else
     printf("renderer: %s\n", SDL_GetGPUDeviceDriver(dev));
 #endif
-    SDL_GPUTextureFormat sf = FMT;
     if (win) {
         if (!SDL_ClaimWindowForGPUDevice(dev, win)) { fprintf(stderr, "Vulkan: %s\n", SDL_GetError()); return false; }
         SDL_GPUPresentMode pm = SDL_GPU_PRESENTMODE_VSYNC;
         if (!g_render.vsync) pm = SDL_WindowSupportsGPUPresentMode(dev, win, SDL_GPU_PRESENTMODE_MAILBOX) ? SDL_GPU_PRESENTMODE_MAILBOX :
                                   SDL_WindowSupportsGPUPresentMode(dev, win, SDL_GPU_PRESENTMODE_IMMEDIATE) ? SDL_GPU_PRESENTMODE_IMMEDIATE : pm;
         SDL_SetGPUSwapchainParameters(dev, win, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, pm);
-        sf = SDL_GetGPUSwapchainTextureFormat(dev, win);
     }
     SDL_GPUShader *pv = shader(prim_vert_spv, sizeof prim_vert_spv, SDL_GPU_SHADERSTAGE_VERTEX, 0, 1),
                   *pf = shader(prim_frag_spv, sizeof prim_frag_spv, SDL_GPU_SHADERSTAGE_FRAGMENT, 3, 1),
@@ -417,7 +428,6 @@ bool render_init(SDL_Window *win, const char *driver) {
     p_sub = pipeline(pv, pf, true, true, samples(), FMT);
     p_blit = pipeline(bv, bf, false, false, samples(), FMT);
     p_show = pipeline(bv, bf, false, false, SDL_GPU_SAMPLECOUNT_1, FMT);
-    (void)sf;
     SDL_ReleaseGPUShader(dev, pv); SDL_ReleaseGPUShader(dev, pf); SDL_ReleaseGPUShader(dev, bv); SDL_ReleaseGPUShader(dev, bf);
     SDL_GPUSamplerCreateInfo si = {.min_filter = SDL_GPU_FILTER_NEAREST, .mag_filter = SDL_GPU_FILTER_NEAREST, .mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST,
         .address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE, .address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE, .address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE};
@@ -429,7 +439,8 @@ bool render_init(SDL_Window *win, const char *driver) {
     t_vram = texture(SDL_GPU_TEXTUREFORMAT_R16_UINT, 1024, 512, SDL_GPU_TEXTUREUSAGE_SAMPLER, SDL_GPU_SAMPLECOUNT_1);
     make_targets();
     gpu_set_backend(&backend);
-    q_vram(0, 0, 1024, 512);
+    gpu_sync();
+    q_vram(g_vram[0], 1024, 0, 0, 1024, 512);
     return true;
 }
 void render_size(int *w, int *h) { *w = out_w; *h = out_h; }
@@ -759,8 +770,7 @@ static void copy_surface(int s, SDL_GPUTexture **to) {
 static void run_ops(Frame *f, u32 first) {
     float since = (float)(now_at - hist_at) / now_span; bool blurred = false;
     sx = (float)out_w / view_w(); ox = render_wide_margin();
-    GpuDisplay d = gpu_display();
-    sy = (float)out_h / (float)(d.h < 200 || d.h > 256 ? 256 : d.h);
+    sy = (float)out_h / (float)(disp.h < 200 || disp.h > 256 ? 256 : disp.h);
     if (f->nv) {
         u32 need = f->nv * (u32)sizeof(Vtx);
         if (need > vbuf_cap) {
@@ -844,7 +854,7 @@ static void run_ops(Frame *f, u32 first) {
     if (blurred && now_live && (!t_hist || since < 0 || since >= 0.2f)) { copy_surface(f->surf, &t_hist); hist_at = now_at; }     /* not more often: tiny steps would be lost to rounding */
     f->done_o = f->no; f->npx = 0;
 }
-static bool is_scene(const Frame *f) { return f->cleared && f->n_3d >= 20 && fb_w == 320 && !(gs.mode & 16); }
+static bool is_scene(const Frame *f) { return f->cleared && f->n_3d >= 20 && fb_w == 320 && !(disp_mode & 16); }
 /* Draws whatever f has not drawn yet, exactly as the game placed it. */
 static void finish(Frame *f) {
     if (f->done_o == f->no) return;
@@ -853,7 +863,7 @@ static void finish(Frame *f) {
     run_ops(f, f->done_o);
 }
 /* A full-screen clear begins the next picture. */
-static void next_frame(int surf) {
+static void next_frame(int surf, u64 vb) {
     if (prv->done_o < prv->no) {                        /* never shown: its VRAM updates and drawing still count */
         cmd = SDL_AcquireGPUCommandBuffer(dev);
         finish(prv);
@@ -861,13 +871,22 @@ static void next_frame(int surf) {
     }
     Frame *t = prv; prv = cur; cur = t;
     reset_frame(cur);
-    cur->cleared = true; cur->surf = surf; cur->vb = g_frame;
+    cur->cleared = true; cur->surf = surf; cur->vb = vb;
 }
-void render_frame(double when, bool present) {
+static int nominal_width(void) { return disp.rgb24 ? 320 : (disp_mode & 3) == 2 ? 512 : 320; }
+void render_vblank(void) {
     if (!dev) return;
+    see_state(&gs);
+    /* The game keeps polygons this far outside the picture; in-between frames need spare ones for turns. */
+    const int was = fb_w; fb_w = nominal_width();
+    g_wide = (u32)SDL_ceilf(render_wide_margin()) + (g_render.smooth ? 72 : 0);
+    g_tall = g_render.smooth ? 48 : 0;
+    fb_w = was;
+}
+bool render_frame(double when, int how) {
+    if (!dev) return true;
     vectors_prepare(dev, out_w, out_h, out_aspect(), !window);
-    GpuDisplay d = gpu_display();
-    int nominal = d.rgb24 ? 320 : (gs.mode & 3) == 2 ? 512 : 320;
+    const GpuDisplay d = disp;
     bool live = false;
     float t = 0;
     if (g_render.smooth && is_scene(cur) && is_scene(prv) && when - (double)cur->vb < 8) {
@@ -885,9 +904,11 @@ void render_frame(double when, bool present) {
         t = (float)SDL_clamp((when - (double)cur->vb) / (span < 1 ? 1 : span > 4 ? 4 : span), 0.0, 1.0);
     }
     cmd = SDL_AcquireGPUCommandBuffer(dev);
-    if (!cmd) return;
+    if (!cmd) return true;
     SDL_GPUTexture *sw = NULL; Uint32 sw_w = 0, sw_h = 0;
-    if (window && present) {
+    if (window && how == RENDER_IF_READY) {
+        if (!SDL_AcquireGPUSwapchainTexture(cmd, window, &sw, &sw_w, &sw_h) || !sw) { SDL_CancelGPUCommandBuffer(cmd); return false; }
+    } else if (window && how == RENDER_SHOW) {
         if (!SDL_WaitAndAcquireGPUSwapchainTexture(cmd, window, &sw, &sw_w, &sw_h)) sw = NULL;
     }
     now_live = live; now_at = when; now_span = (float)SDL_clamp((double)(cur->vb - prv->vb), 1.0, 4.0);
@@ -913,11 +934,9 @@ void render_frame(double when, bool present) {
     SDL_SubmitGPUCommandBuffer(cmd);
     if (!window) SDL_WaitForGPUIdle(dev);                /* in tests no screen sets the pace, and undrawn frames would pile up */
     have_frame = true;
-    /* The game keeps polygons this far outside the picture; in-between frames need spare ones for turns. */
-    g_wide = (u32)SDL_ceilf(render_wide_margin()) + (g_render.smooth ? 72 : 0);
-    g_tall = g_render.smooth ? 48 : 0;
-    fb_w = nominal;
+    fb_w = nominal_width();
     if (out_w != g_render.width || out_h != g_render.height) { SDL_WaitForGPUIdle(dev); make_targets(); }
+    return true;
 }
 bool render_read(u32 *argb, int *w, int *h) {
     if (!dev || !have_frame) return false;

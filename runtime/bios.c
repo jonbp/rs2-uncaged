@@ -30,7 +30,7 @@ u32 guest_call(Cpu *c, u32 fn, u32 a0, u32 a1, u32 a2, u32 a3) {
 typedef struct { u32 cls, spec, mode, func, status; } Event;      /* status 0 free, 0x1000 off, 0x2000 on, 0x4000 ready */
 static Event evcb[32];
 
-void bios_deliver_event(Cpu *c, u32 cls, u32 spec) {
+static void bios_deliver_event(Cpu *c, u32 cls, u32 spec) {
     for (int i = 0; i < 32; i++) {
         Event *e = &evcb[i];
         if (e->status != 0x2000 || e->cls != cls || e->spec != spec) continue;
@@ -400,7 +400,7 @@ static void call_c(Cpu *c, u32 n) {
     default: unknown(c, 'C', n);
     }
 }
-void bios_call(Cpu *c) {
+static void bios_call(Cpu *c) {
     u32 t = c->pc & 0xFFFF, n = c->r[9] & 0xFF;
     if (t == 0xA0) call_a(c, n); else if (t == 0xB0) call_b(c, n); else call_c(c, n);
     c->pc = c->r[31];
