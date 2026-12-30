@@ -29,13 +29,13 @@ const Setting settings_table[] = {
     {"window", "Picture", "Show the game in", "F11 switches while you play.", C(window_), 0},
     {"size", "Picture", "Window size", "You can also drag the window to any size.", C(size_), 1},
     {"aspect", "Picture", "Picture shape", "Wider shapes show more of the track. Nothing is stretched.", C(aspect_), 0},
-    {"smooth", "Picture", "Smooth motion", "The game moves 25 times a second. This draws the frames in between.", C(on_off), 0},
+    {"smooth", "Picture", "Smooth motion", "The game moves 30 times a second, or 25 at PAL speed. This draws the frames in between.", C(on_off), 0},
     {"rate", "Picture", "Frame rate", "Matching the display looks smoothest. The others can tear.", C(rate_), 0},
     {"msaa", "Picture", "Smooth edges", "Higher is smoother and needs more from the graphics chip.", C(msaa_), 2},
     {"filter", "Picture", "Textures", "How the original textures are enlarged.", C(filter_), 0},
     {"precise", "Picture", "Steady textures", "Off brings back the PlayStation's wobble.", C(on_off), 0},
     {"distance", "Picture", "View distance", "Far and full detail also draw track that the original leaves out.", C(distance_), 1},
-    {"speed", "Game", "Speed", "PAL is this disc's own speed. NTSC is 20% faster and keeps the race clock true.", C(speed_), 0},
+    {"speed", "Game", "Speed", "NTSC is 20% faster than PAL, this disc's own speed, and keeps the race clock true.", C(speed_), 1},
     {"cpu", "Game", "Console processor", "A faster one removes slowdown. Races and menus keep their speed.", C(cpu_), 1},
     {"volume", "Game", "Volume", "M turns the sound off and on while you play.", C(volume_), 10},
 };
@@ -67,6 +67,30 @@ bool program_path(char *out, size_t n) {
     return true;
 #endif
 }
+const char *own_mods(void) {
+    static const char *const at[] = {"../Resources/mods", "mods", "../share/rs2-recomp/mods"};     /* a Mac app, a folder, install.sh */
+    static char out[1200]; static bool done;
+    char p[1024], *sl;
+    if (done) return out;
+    done = true;
+    if (!program_path(p, sizeof p) || !(sl = strrchr(p, '/'))) return out;
+    *sl = 0;
+    for (size_t i = 0; i < SDL_arraysize(at); i++) {
+        snprintf(out, sizeof out, "%s/%s", p, at[i]);
+        if (SDL_GetPathInfo(out, NULL)) return out;
+    }
+    out[0] = 0;
+    return out;
+}
+void console_init(void) {
+#ifdef _WIN32
+    HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);          /* there already is one if the output goes to a file or another program */
+    if (h && h != INVALID_HANDLE_VALUE && GetFileType(h) != FILE_TYPE_UNKNOWN) return;
+    if (!AttachConsole(ATTACH_PARENT_PROCESS)) return;
+    if (!freopen("CONOUT$", "w", stdout) || !freopen("CONOUT$", "w", stderr)) return;
+    setvbuf(stderr, NULL, _IONBF, 0);
+#endif
+}
 static bool there(const char *dir, const char *name) { char p[1200]; snprintf(p, sizeof p, "%s/%s", dir, name); return SDL_GetPathInfo(p, NULL); }
 /* 1. what the command line says; 2. a folder with portable.txt next to the program;
  * 3. the project's folder, if the program is still inside it; 4. the user's own. */
@@ -83,6 +107,9 @@ void data_init(const char *dir) {
         snprintf(data, sizeof data, "%s", u ? u : ".");
         SDL_free(u);
     }
+#ifdef _WIN32
+    for (char *s = data; *s; s++) if (*s == '\\') *s = '/';
+#endif
     size_t n = strlen(data);
     while (n > 1 && data[n - 1] == '/') data[--n] = 0;
     SDL_CreateDirectory(data);

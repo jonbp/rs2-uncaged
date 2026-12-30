@@ -18,7 +18,7 @@ static void usage(void) {
          "  --no-mods          play without mods\n"
          "  --mod-option M.O=V set option O of mod M\n"
          "  --card FILE        memory card image (default: rs2.mcd in the data folder)\n"
-         "  --speed pal|ntsc   game speed: pal as on the European disc (default), ntsc 20% faster, in step with the race clock\n"
+         "  --speed ntsc|pal   game speed: ntsc keeps the race clock true (default), pal is slower, as on the European disc\n"
          "  --cpu 1..8         speed of the emulated processor (default 2; 1 = PS1, may slow down)\n"
          "  --verbose          log runtime and game debug output\n"
          "  --fullscreen       start in fullscreen (F11 toggles)\n"
@@ -54,6 +54,7 @@ static void boot(void) {
 int main(int argc, char **argv) {
     const char *data = NULL;
     bool play = false, launcher = argc == 1;
+    console_init();
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--data") && i + 1 < argc) { data = argv[i + 1]; launcher |= argc == 3; }
         else if (!strcmp(argv[i], "--play")) play = true;
@@ -74,7 +75,7 @@ int main(int argc, char **argv) {
         argc = n; argv = all;
     }
     const char *disc = getenv("RS2_DISC"), *mods = data_path("mods"), *card = data_path("rs2.mcd");
-    bool headless = false; int cpu = 0;
+    bool headless = false; int cpu = 0, ntsc = -1;
     for (int i = 1; i < argc; i++) {
         const char *v = i + 1 < argc ? argv[i + 1] : NULL;
         if (!strcmp(argv[i], "--disc") && v) disc = v;
@@ -86,17 +87,14 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--distance") && v) { if (!view_option(v)) { fprintf(stderr, "--distance must be original, far or full\n"); return 2; } }
         else if (!strcmp(argv[i], "--speed") && v) {
             if (strcmp(v, "pal") && strcmp(v, "ntsc")) { fprintf(stderr, "--speed must be pal or ntsc\n"); return 2; }
-            g_ntsc_speed = !strcmp(v, "ntsc");
+            ntsc = !strcmp(v, "ntsc");
         }
         else if (!strcmp(argv[i], "--verbose")) g_verbose = true;
         else if (!strcmp(argv[i], "--headless")) headless = true;
     }
-    g_cpu_speed = cpu >= 1 && cpu <= 8 ? cpu : headless ? 1 : 2;
+    g_cpu_speed = cpu >= 1 && cpu <= 8 ? cpu : headless ? 1 : 2;      /* tests run as on a PlayStation with this disc */
+    g_ntsc_speed = ntsc < 0 ? !headless : ntsc;
     if (!disc) { usage(); return 2; }
-#ifdef RS2_CHECK_ONLY
-    fprintf(stderr, "This is a check-only build with no game code in it, so it cannot play the game.\n");
-    return 1;
-#endif
     if (!disc_open(disc)) { fprintf(stderr, "%s\n", disc_error()); return 1; }
 #ifndef RS2_WINDOW
     headless = true;

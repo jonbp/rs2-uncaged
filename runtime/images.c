@@ -1,4 +1,5 @@
-/* Tracks which recompiled code image occupies RAM and fills g_fn[] to match. */
+/* Tracks which part of the game's code occupies RAM and fills g_fn[] to match: with the
+ * translated functions, or with rs_play in a program that has none (standalone). */
 #include "runtime.h"
 #include "images.h"
 #include "mods.h"
@@ -6,6 +7,7 @@
 static const RecompImage *const all[] = { RECOMP_IMAGES };
 #define N_IMAGES (int)(sizeof all / sizeof *all)
 static bool resident[N_IMAGES];
+static bool standalone(const RecompImage *im) { return !im->n_entries; }
 
 static u32 fnv(u32 lo, u32 hi) {
     u32 h = 0x811C9DC5u, w;
@@ -27,8 +29,19 @@ bool images_is_entry(u32 pc) {
 }
 static void unmap(const RecompImage *im) {
     for (u32 a = im->text_lo; a < im->text_hi; a += 4) g_fn[FN_INDEX(a)] = rs_interp;
+    if (standalone(im)) play_unload(im);
 }
 static void map(const RecompImage *im, bool exact) {
+    if (standalone(im)) {
+        play_load(im);
+        for (u32 a = im->text_lo; a < im->text_hi; a += 4) g_fn[FN_INDEX(a)] = rs_play;
+        for (int i = 0; i < N_IMAGES; i++)               /* where another image starts, rs_interp must notice that it was loaded */
+            for (size_t k = 0; k < all[i]->n_image_entries; k++) {
+                u32 a = all[i]->image_entries[k];
+                if (all[i] != im && a >= im->text_lo && a < im->text_hi) g_fn[FN_INDEX(a)] = rs_interp;
+            }
+        return;
+    }
     for (size_t i = 0; i < im->n_entries; i++) g_fn[FN_INDEX(im->entries[i].addr)] = im->entries[i].fn;
     if (exact) return;
     /* Some code was patched in RAM: interpret just the functions that changed. */
@@ -42,6 +55,7 @@ static void map(const RecompImage *im, bool exact) {
 }
 /* A mod changed code between lo and hi: interpret the functions that are different now. */
 void images_modified(const RecompImage *im, u32 lo, u32 hi) {
+    if (standalone(im)) { play_load(im); return; }
     for (size_t i = 0; i < im->n_funcs; i++) {
         const RecompFunc *f = &im->funcs[i];
         if (f->hi <= lo || f->lo >= hi || fnv(f->lo, f->hi) == f->hash) continue;
@@ -69,7 +83,7 @@ void images_refresh(void) {
         const RecompImage *im = all[i];
         if (g_fn[FN_INDEX(im->image_entries[0])] != rs_interp) continue;   /* already mapped */
         bool exact = fnv(im->text_lo, im->text_hi) == im->text_hash;
-        rs_log("images: %s resident (%s), %zu functions\n", im->name, exact ? "unmodified" : "patched", im->n_funcs);
+        rs_log("images: %s resident (%s)%s\n", im->name, exact ? "unmodified" : "patched", standalone(im) ? ", from the disc" : "");
         map(im, exact);
         mods_image_event(im, true);
     }

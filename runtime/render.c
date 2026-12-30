@@ -911,6 +911,7 @@ void render_frame(double when, bool present) {
     if (sw) SDL_BlitGPUTexture(cmd, &(SDL_GPUBlitInfo){.source = {.texture = t_out, .w = (Uint32)out_w, .h = (Uint32)out_h}, .destination = {.texture = sw, .w = sw_w, .h = sw_h},
                                                        .load_op = SDL_GPU_LOADOP_DONT_CARE, .filter = SDL_GPU_FILTER_LINEAR});
     SDL_SubmitGPUCommandBuffer(cmd);
+    if (!window) SDL_WaitForGPUIdle(dev);                /* in tests no screen sets the pace, and undrawn frames would pile up */
     have_frame = true;
     /* The game keeps polygons this far outside the picture; in-between frames need spare ones for turns. */
     g_wide = (u32)SDL_ceilf(render_wide_margin()) + (g_render.smooth ? 72 : 0);

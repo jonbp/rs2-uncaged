@@ -13,6 +13,8 @@ extern const PadKey pad_keys[N_PAD_KEYS];
 void data_init(const char *dir);                       /* NULL: decide where */
 const char *data_path(const char *name);               /* a file in the data folder; "" for the folder. Good for 8 calls */
 bool program_path(char *out, size_t n);                /* this program's own file */
+const char *own_mods(void);                            /* the folder with the mods that came with the program; "" if there is none */
+void console_init(void);                               /* Windows: print to the terminal the program was started from, if any */
 
 void settings_load(void);
 bool settings_save(void);

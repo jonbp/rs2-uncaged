@@ -199,7 +199,7 @@ static void activate(Row *r) {
     case R_FOLDER: {
         char url[1300];
         SDL_CreateDirectory(data_path("mods"));
-        snprintf(url, sizeof url, "file://%s", data_path("mods"));
+        snprintf(url, sizeof url, "file://%s%s", *data_path("") == '/' ? "" : "/", data_path("mods"));      /* file:///C:/... on Windows */
         for (char *s; (s = strchr(url, ' '));) { memmove(s + 3, s + 1, strlen(s)); memcpy(s, "%20", 3); if (strlen(url) > sizeof url - 8) break; }
         if (win) SDL_OpenURL(url);
         break;
@@ -428,8 +428,9 @@ static void draw_button(SDL_FRect r, bool focus, const char *label, float size, 
 static void draw_play(void) {
     for (int i = 0; i < n_rows; i++) draw_button(row_rect(i), !in_nav && sel == i, rows[i].label, i ? 19 : 26, i ? black : orange, i ? white : black, 1 - side);
     if (*settings_disc() && art_ready()) {
-        const char *b = strrchr(settings_disc(), '/'); char t[300], s[300];
-        ui_fit(F_TEXT, 16, 440, b ? b + 1 : settings_disc(), t, sizeof t);
+        const char *b = settings_disc(); char t[300], s[300];
+        for (const char *p = b; *p; p++) if (*p == '/' || *p == '\\') b = p + 1;
+        ui_fit(F_TEXT, 16, 440, b, t, sizeof t);
         float y = *note ? H - 104 : H - 92;
         ui_text(F_TEXT, 16, NAV_X, y, fade(white, .85f), t);
         int on = 0, bad = 0, n = 0; ModInfo m;
@@ -556,6 +557,14 @@ static int run_script(const char *path, const char *dir, int w, int h, bool gpu)
     return 0;
 }
 
+static int no_window(void) {                             /* nobody sees a terminal when they double-click a program */
+    char why[600];
+    snprintf(why, sizeof why, "The launcher cannot open its window: %s", SDL_GetError());
+    fprintf(stderr, "%s\n", why);
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Rollcage Stage II", why, NULL);
+    return 1;
+}
+
 int launcher_main(int argc, char **argv) {
     const char *script = NULL, *dir = "."; int w = 1280, h = 720;
     for (int i = 1; i + 1 < argc; i++) {
@@ -571,9 +580,9 @@ int launcher_main(int argc, char **argv) {
         return run_script(script, dir, w, h, gpu);
     }
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
-    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) return no_window();
     ev_disc = SDL_RegisterEvents(1);
-    if (!SDL_CreateWindowAndRenderer("Rollcage Stage II", 1280, 720, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY, &win, &ren) || !ui_init(ren)) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
+    if (!SDL_CreateWindowAndRenderer("Rollcage Stage II", 1280, 720, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY, &win, &ren) || !ui_init(ren)) return no_window();
     window_icon(win);
     SDL_SetWindowMinimumSize(win, 800, 450);
     SDL_SetRenderVSync(ren, 1);

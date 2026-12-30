@@ -3,6 +3,7 @@
 #include "mods.h"
 #include "json.h"
 #include "runtime.h"
+#include "settings.h"
 #ifdef RS2_WINDOW
 #include "vectors.h"
 #endif
@@ -216,6 +217,13 @@ static bool option_on(const void *mod, const char *id) {
     return false;
 }
 #endif
+static char **list(const char *dir, const char *glob, int *n) {      /* SDL has \ between the names on Windows */
+    char **f = SDL_GlobDirectory(dir, glob, 0, n);
+#ifdef _WIN32
+    for (int i = 0; f && i < *n; i++) for (char *c = f[i]; *c; c++) if (*c == '\\') *c = '/';
+#endif
+    return f;
+}
 static void read_files(const Mod *m) {
 #ifdef RS2_WINDOW
     vectors_add(m->dir, m->id, option_on, m);
@@ -223,7 +231,7 @@ static void read_files(const Mod *m) {
     static const struct { const char *glob; bool music; } kinds[2] = {{"files/*", false}, {"music/*", true}};
     for (int k = 0; k < 2; k++) {
         int n = 0;
-        char **f = SDL_GlobDirectory(m->dir, kinds[k].glob, 0, &n);
+        char **f = list(m->dir, kinds[k].glob, &n);
         for (int i = 0; f && i < n; i++) {
             char path[2100], *e; const char *base = strrchr(f[i], '/') + 1;
             if (*base == '.') continue;                  /* .DS_Store and friends */
@@ -318,6 +326,16 @@ static void add_mod(const char *dir, const char *file) {
     m->version = json_str(m->json, "version", "");
     m->off = has("disabled", m->id);
 }
+static bool have(const char *dir, const char *file) {     /* a mod in the player's folder takes the place of one that came with the program */
+    char path[1200], err[128];
+    snprintf(path, sizeof path, "%s/%s", dir, file);
+    Json *j = read_json(path, err, sizeof err);
+    const char *id = json_str(j, "id", "");
+    bool found = false;
+    for (int i = 0; i < n_mods; i++) found |= !strcmp(mods[i].id, id);
+    json_free(j);
+    return found;
+}
 static void scan(const char *dir) {
     char path[1200], err[128];
     int n = 0;
@@ -326,9 +344,15 @@ static void scan(const char *dir) {
     n_mods = 0; settings = NULL;
     snprintf(path, sizeof path, "%s/mods.json", dir);
     if (SDL_GetPathInfo(path, NULL) && !(settings = read_json(path, err, sizeof err))) printf("mods: %s: %s\n", path, err);
-    char **f = SDL_GlobDirectory(dir, "*/mod.json", 0, &n);
+    char **f = list(dir, "*/mod.json", &n);
     for (int i = 0; f && i < n; i++) add_mod(dir, f[i]);
     SDL_free(f);
+    if (*own_mods() && strcmp(own_mods(), dir)) {
+        n = 0;
+        f = list(own_mods(), "*/mod.json", &n);
+        for (int i = 0; f && i < n; i++) if (!have(own_mods(), f[i])) add_mod(own_mods(), f[i]);
+        SDL_free(f);
+    }
     qsort(mods, (size_t)n_mods, sizeof *mods, by_order);
 }
 static const Json *missing(const Mod *m) {                /* first requirement that is not loaded */

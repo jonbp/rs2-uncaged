@@ -1,5 +1,5 @@
-# Builds everything except the game's own code, which can only be made from a disc.
-# The result cannot play the game, so nothing is uploaded.
+# Builds the program without translated code, as in the downloads, and checks that it starts.
+# There is no disc here, so it cannot play the game. Nothing is uploaded.
 name: Check
 
 on:
@@ -59,7 +59,7 @@ jobs:
 
       - name: Build
         run: |
-          cmake -S . -B build/check -G Ninja -DCMAKE_C_COMPILER=clang -DRS2_CHECK_ONLY=ON
+          cmake -S . -B build/check -G Ninja -DCMAKE_C_COMPILER=clang -DRS2_STANDALONE=ON
           cmake --build build/check
 
       - name: Check

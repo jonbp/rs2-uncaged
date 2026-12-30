@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Go from your own Rollcage Stage II disc image to a playable build.
+"""Go from your own Rollcage Stage II disc image to a build with the game's code translated and compiled in.
+
+This is only for working on the project, and a little faster than the downloads. Those run
+the code from the disc instead, and so does a build made with cmake -DRS2_STANDALONE=ON.
 
 usage: python3 tools/setup.py "/path/to/Rollcage Stage II.cue" [--no-build]
        python3 tools/setup.py --build-only      (the disc has been translated before)
@@ -9,20 +12,14 @@ generated/, then build build/release/rs2 with CMake. Needs Python 3.9+, CMake,
 Ninja, Clang, SDL3, glslc and a Vulkan driver. On macOS:
 
     brew install cmake ninja sdl3 shaderc molten-vk vulkan-loader
-
-A download from the Releases page has a prebuilt/ folder with everything except the
-game's code. Then only that code is compiled, and CMake, Ninja and glslc are not needed.
 """
-import glob
 import os
 import re
 import shutil
 import subprocess
 import sys
-from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
-KIT = os.path.join(ROOT, "prebuilt")
 
 
 def run(*cmd):
@@ -53,44 +50,7 @@ def translate(cue):
 def need(*tools):
     for tool in tools:
         if not shutil.which(tool):
-            sys.exit(f"{tool} is not installed; see \"What you need\" in README.md")
-
-
-def build_with_kit():
-    """Compile the game's code and link it with prebuilt/, which tools/make_kit.py made."""
-    need("clang")
-    out = os.path.join(ROOT, "build", "release")
-    objects = os.path.join(out, "game")
-    shutil.rmtree(objects, ignore_errors=True)
-    os.makedirs(objects)
-    sources = sorted(glob.glob(os.path.join(ROOT, "generated", "*.c")))
-    if not sources:
-        sys.exit('no translated code: run python3 tools/setup.py "/path/to/Rollcage Stage II.cue"')
-
-    def compile_one(source):
-        o = os.path.join(objects, os.path.basename(source)[:-2] + ".o")
-        subprocess.run(["clang", "-std=gnu11", "-O1", "-w", *([] if sys.platform == "win32" else ["-fPIC"]),
-                        "-I", os.path.join(ROOT, "runtime"), "-I", os.path.join(ROOT, "generated"), "-c", source, "-o", o], check=True)
-        return o
-
-    print(f"compiling the game's code, {len(sources)} files", flush=True)
-    with ThreadPoolExecutor(os.cpu_count()) as pool:
-        cmd = ["clang", *pool.map(compile_one, sources)]
-    runtime = os.path.join(KIT, "librs2_runtime.a")
-    if sys.platform == "darwin":                            # SDL is in the app, or in prebuilt/ without one
-        cmd += [runtime, os.path.join(KIT, "libSDL3.0.dylib")]
-        for path in ("@executable_path/../Frameworks", "@executable_path/../../prebuilt"):
-            cmd += ["-Xlinker", "-rpath", "-Xlinker", path]
-        program = "rs2"
-    else:                                                   # all of the archive: nothing refers to the Windows icon in it
-        cmd += ["-Wl,--whole-archive", runtime, "-Wl,--no-whole-archive"]
-        cmd += ["-l:libSDL3.dll.a", "-static", "-lpthread"] if sys.platform == "win32" else ["-l:libSDL3.so.0", "-lm", "-ldl"]
-        program = "rs2.exe" if sys.platform == "win32" else "rs2"
-    print("linking", flush=True)
-    subprocess.run([*cmd, "-o", os.path.join(out, program)], check=True)
-    if sys.platform == "win32":                             # so that it also starts outside the MSYS2 window
-        for dll in ("SDL3.dll", "libiconv-2.dll"):
-            shutil.copy(os.path.join(os.path.dirname(shutil.which("clang")), dll), out)
+            sys.exit(f"{tool} is not installed; see \"Build it yourself\" in README.md")
 
 
 def build():
@@ -110,10 +70,7 @@ def main():
         translate(os.path.abspath(args[0]))
     if "--no-build" in sys.argv:
         return
-    if os.path.isdir(KIT):
-        build_with_kit()
-    else:
-        build()
+    build()
     if sys.platform == "darwin":
         run(sys.executable, "tools/make_app.py")
         print('\nDone. Open "build/Rollcage Stage II.app", or run build/release/rs2')

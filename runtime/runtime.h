@@ -13,6 +13,9 @@ void rs_fatal(const char *fmt, ...) __attribute__((format(printf, 1, 2), noretur
 /* interpreter / dispatch */
 void rs_interp(Cpu *c);
 void rs_note_interp(u32 pc);
+void rs_play(Cpu *c);                          /* play.c: the same for a whole image, much faster */
+void play_load(const RecompImage *im);
+void play_unload(const RecompImage *im);
 void rs_run(Cpu *c);                           /* dispatch until g_quit */
 extern bool g_quit;
 extern u32 g_stop_pc;                          /* where the guest was when it was told to stop */

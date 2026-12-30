@@ -2,6 +2,12 @@
 """Static recompiler: PlayStation (R3000A + GTE) code images -> C.
 
 usage: recomp.py <config/images.json> <extracted disc dir> <output dir>
+       recomp.py --standalone <config/images.json> <extracted disc dir> <output dir>
+
+--standalone writes no code, only what runtime/play.c needs to run the game's code from
+the disc: addresses of functions and of the changes listed under SITES, and checksums to
+recognise each image. The result is part of the repository, in standalone/. Make it
+again after a change to config/images.json or to what is changed in the game's code.
 
 Execution model of the emitted code
 -----------------------------------
@@ -24,6 +30,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from rs2archive import Archive  # noqa: E402
 
 RA = 31
+SITES = ("LIMIT", "AND_S", "AND_T", "AND_ST", "VERTEX", "RING", "RING_LEFT", "PLACE_1", "PLACE_2")     # as in runtime/recomp.h
 
 
 def s16(x):
@@ -268,6 +275,7 @@ class WideCull:
 
     def __init__(self, im, f, order, limit):
         self.im, self.repl, self.odd, self.sites, self.loads = im, {}, [], 0, 0
+        self.kinds = {}
         for a in order:
             i = im.insn(a)
             if i.op == 35 and i.rt and i.simm == s16(limit & 0xFFFF):
@@ -283,6 +291,7 @@ class WideCull:
             if hi is None or (hi + i.simm) & 0xFFFFFFFF != limit:
                 del self.repl[a]
         self.loads = len(self.repl)
+        self.kinds = dict.fromkeys(self.repl, "LIMIT")
         wrap, chain = collections.defaultdict(set), set()
         for a in ands:
             i = im.insn(a)
@@ -296,9 +305,11 @@ class WideCull:
             if i.op == 0 and i.fn == 36:
                 v = [f"rs_wide_x({R(n)})" if n in wrap[a] else R(n) for n in (i.rs, i.rt)]
                 self.repl[a] = f"r[{i.rd}] = {v[0]} & {v[1]};"
+                self.kinds[a] = "AND_" + "S" * (i.rs in wrap[a]) + "T" * (i.rt in wrap[a])
             else:                                   # first vertex of an accumulating loop
                 w = i.writes()
                 self.repl[a] = f"{body(i)} r[{w}] = rs_wide_x(r[{w}]);"
+                self.kinds[a] = "VERTEX"
 
     def build_preds(self, f, order):
         """preds[a] = [(previous instruction, True if a call happened in between)]"""
@@ -411,6 +422,7 @@ class Image:
         self.warn = []
         self.view_limit = self.shock_wave = None
         self.track_places = []
+        self.changes = {}         # address -> one of SITES
         self.tags = False
         self.wide_sites = [0, 0]
         self.wide_odd = []
@@ -435,6 +447,7 @@ class Image:
         loop, left = first(0x27B500E0), first(0x30628000)       # addiu s5, sp, 0xe0; andi v0, v1, 0x8000
         if loop is None or left is None or left < loop:
             raise SystemExit(f"{self.name}: the shock wave at {f.start:#x} does not look as expected")
+        self.changes.update({loop: "RING", left: "RING_LEFT"})
         return {loop: body(self.insn(loop)) + " rs_ring(c);",
                 left: "r[2] = rs_ring_left(r[12], r[6], r[8], r[5], rd32(r[29] + 0x290u));"}
 
@@ -449,6 +462,7 @@ class Image:
             lw = next((p for p in (self.insn(a - 4), self.insn(a - 8)) if p.op == 35 and p.rt == i.rs), None)
             if lw is None or lw.rs == lw.rt:
                 raise SystemExit(f"{self.name}: no load for the packet number at {a:#x}")
+            self.changes[a] = "PLACE_1" if self.insn(a - 4) is lw else "PLACE_2"
             out[a] = f"r[{i.rt}] = rs_track_place(r[{lw.rs}] + {lw.simm & 0xFFFFFFFF:#x}u, r[{i.rs}] & {i.imm:#x}u);"
         if len(out) != 2:
             raise SystemExit(f"{self.name}: {len(out)} packet numbers in {f.start:#x}, not 2")
@@ -696,6 +710,7 @@ class Image:
         if self.view_limit is not None:
             wc = WideCull(self, f, order, self.view_limit)
             wide = wc.repl
+            self.changes.update(wc.kinds)
             self.wide_odd += wc.odd
             self.wide_sites[0] += wc.sites
             self.wide_sites[1] += wc.loads
@@ -1011,7 +1026,49 @@ def process(job):
     return im.name, log
 
 
+def standalone(im):
+    """What runtime/play.c cannot see for itself, as C."""
+    im.analyse()
+    for f in im.funcs.values():
+        im.emit(f)                                          # finds im.changes
+    funcs = []
+    for s in sorted(im.funcs):
+        lo, hi = im.funcs[s].span
+        funcs.append(f"{{{s:#x}, {lo:#x}, {hi:#x}, {fnv(im.W[(lo - im.base) >> 2:(hi - im.base) >> 2]):#x}, NULL}}")
+
+    def rows(items, per):
+        return "".join("    " + ", ".join(items[k:k + per]) + ",\n" for k in range(0, len(items), per))
+    n, text = im.name, fnv(im.W[(im.t0 - im.base) >> 2:(im.t1 - im.base) >> 2])
+    out = f"\nstatic const u32 {n}_entries[] = {{{', '.join(f'{e:#x}' for e in im.entries)}}};\n"
+    out += f"static const RecompFunc {n}_funcs[] = {{\n{rows(funcs, 3)}}};\n"
+    if im.changes:
+        out += f"static const RecompSite {n}_sites[] = {{\n{rows([f'{{{a:#x}, SITE_{k}}}' for a, k in sorted(im.changes.items())], 5)}}};\n"
+    out += (f"const RecompImage image_{n} = {{\n    .name = \"{n}\", .base = {im.base:#x}, .size = {len(im.data):#x}, .text_lo = {im.t0:#x}, .text_hi = {im.t1:#x}, .text_hash = {text:#x},\n"
+            f"    .funcs = {n}_funcs, .n_funcs = N({n}_funcs), .image_entries = {n}_entries, .n_image_entries = N({n}_entries),\n"
+            + (f"    .sites = {n}_sites, .n_sites = N({n}_sites),\n" if im.changes else "") + "};\n")
+    return out, f"{n:8s} {len(im.funcs):5d} functions, {len(im.changes)} changes"
+
+
+def main_standalone(cfg, disc, out):
+    os.makedirs(out, exist_ok=True)
+    images = list(load_images(json.load(open(cfg)), disc))
+    text = ("/* Made by: python3 recomp/recomp.py --standalone config/images.json disc standalone\n"
+            " *\n * Where things are in the four parts of the game's code, for runtime/play.c. There is no\n"
+            " * code from the game in here, only addresses and checksums. */\n"
+            '#include "images.h"\n\n#define N(a) (sizeof (a) / sizeof *(a))\n')
+    with concurrent.futures.ProcessPoolExecutor() as pool:
+        for t, log in pool.map(standalone, images):
+            text += t
+            print(log)
+    write_if_changed(os.path.join(out, "images.c"), text)
+    write_if_changed(os.path.join(out, "images.h"), "/* made by recomp.py --standalone */\n#pragma once\n#include \"recomp.h\"\n"
+                     f"extern const RecompImage {', '.join('image_' + im.name for im in images)};\n"
+                     f"#define RECOMP_IMAGES {', '.join('&image_' + im.name for im in images)}\n")
+
+
 def main():
+    if sys.argv[1:2] == ["--standalone"]:
+        return main_standalone(*sys.argv[2:5])
     cfg = json.load(open(sys.argv[1]))
     disc, out = sys.argv[2], sys.argv[3]
     os.makedirs(out, exist_ok=True)

@@ -29,12 +29,17 @@ typedef void (*GuestFn)(Cpu *c);
 
 typedef struct { u32 addr; GuestFn fn; } RecompEntry;
 typedef struct { u32 addr, lo, hi, hash; GuestFn fn; } RecompFunc;
+/* Where standalone code must differ from the disc's (play.c). Translated code has these changes in it. */
+enum { SITE_LIMIT, SITE_AND_S, SITE_AND_T, SITE_AND_ST, SITE_VERTEX, SITE_RING, SITE_RING_LEFT, SITE_PLACE_1, SITE_PLACE_2 };
+typedef struct { u32 addr, kind; } RecompSite;
 typedef struct RecompImage {
     const char *name;
     u32 base, size, text_lo, text_hi, text_hash;
     const RecompEntry *entries; size_t n_entries;  /* function starts and resume points */
     const RecompFunc *funcs;    size_t n_funcs;
     const u32 *image_entries;   size_t n_image_entries;
+    /* only in standalone/images.c, where entries is empty and funcs has no code */
+    const RecompSite *sites;    size_t n_sites;
 } RecompImage;
 
 #define RAM_SIZE 0x200000u

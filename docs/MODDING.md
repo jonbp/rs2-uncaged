@@ -1,7 +1,8 @@
 # Making mods
 
 A mod is a folder with a `mod.json` in it. Put it in the game's `mods` folder (the
-launcher's Mods page opens it) and it is loaded the next time you start. There are five things a mod can do, and one mod
+launcher's Mods page opens it) and it is loaded the next time you start. The commands
+below use the tools in this project's repository. There are five things a mod can do, and one mod
 can mix them freely:
 
 | What | How | Needs a compiler |
@@ -84,8 +85,8 @@ option, and code can read it. Players set options on the launcher's Mods page, o
 - `if` names a toggle that must be on.
 - `every_frame` writes the value again on every video frame. Data only, not code.
 
-Patched code still works: the functions it touches run in an interpreter instead of
-as recompiled C. That is slower, so for anything called very often use a hook.
+Patched code works like the game's own. Only in a build with translated code
+(`tools/setup.py`) do the functions it touches run in a slower interpreter.
 
 ### Texts
 
@@ -259,7 +260,7 @@ Addresses are for `game` unless noted.
 
 | Address | What it is |
 |---|---|
-| `0x800979F8` | One complete update of a race, 25 times a second (30 with `--speed ntsc`) |
+| `0x800979F8` | One complete update of a race, 30 times a second (25 with `--speed pal`) |
 | `0x80095730` | Draws the speed. `a0` = the number |
 | `0x800906A8` | Draws the whole race display |
 | `0x80096320` | Draws the display's labels |

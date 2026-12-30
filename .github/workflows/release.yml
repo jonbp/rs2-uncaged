@@ -1,8 +1,8 @@
 # Makes the downloads for macOS, Windows and Linux, and tries each one on a clean computer.
 # A tag such as v1.0.0 also puts them on the Releases page. Started by hand, it only tests.
 #
-# The downloads have no files from the game in them: tools/setup.py adds the game's code on
-# the player's computer, from their own disc. See tools/make_kit.py.
+# The downloads are ready to play, but have no files from the game in them: the program runs
+# the game's code from the player's own disc. See tools/make_download.py.
 name: Release
 
 on:
@@ -24,21 +24,17 @@ jobs:
         include:
           # the oldest systems that are supported, because the result also works on newer ones
           - {name: macOS, os: macos-15, shell: bash}
-          - {name: Linux, os: ubuntu-latest, container: 'debian:13', shell: bash}
+          - {name: Linux, os: ubuntu-latest, container: 'debian:12', shell: bash}
           - {name: Windows, os: windows-latest, shell: 'msys2 {0}'}
     defaults:
       run:
         shell: ${{ matrix.shell }}
     steps:
-      - name: Install tools (macOS)
-        if: runner.os == 'macOS'
-        run: brew install cmake ninja sdl3 shaderc molten-vk
-
-      - name: Install tools (Linux)
+      - name: Install Git (Linux)
         if: runner.os == 'Linux'
         run: |
           apt-get update
-          apt-get install -y git python3 clang cmake ninja-build libsdl3-dev glslc
+          apt-get install -y --no-install-recommends ca-certificates git
 
       - name: Install tools (Windows)
         if: runner.os == 'Windows'
@@ -57,21 +53,29 @@ jobs:
 
       - uses: actions/checkout@v7
 
+      - name: Install tools (macOS)
+        if: runner.os == 'macOS'
+        run: brew install cmake ninja sdl3 shaderc molten-vk
+
+      - name: Install tools (Linux)
+        if: runner.os == 'Linux'
+        run: tools/linux_tools.sh
+
       - name: Make the download
         env:
           VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'test' }}
         run: |
           git config --global --add safe.directory '*'     # the checkout belongs to another user in a container and in MSYS2
-          python3 tools/make_kit.py "$VERSION"
+          python3 tools/make_download.py "$VERSION"
 
       - uses: actions/upload-artifact@v7
         with:
-          name: kit-${{ matrix.name }}
+          name: download-${{ matrix.name }}
           path: build/rs2-recomp-*
           if-no-files-found: error
           retention-days: 7
 
-  # Only what the README tells players to install, on every system it names
+  # As a player would have it: without any developer tools, on every system that the README names
   test:
     name: Test (${{ matrix.name }})
     needs: build
@@ -82,45 +86,32 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: macOS 15, kit: macOS, os: macos-15, shell: bash}
-          - {name: macOS 26, kit: macOS, os: macos-26, shell: bash}
-          - {name: Debian 13, kit: Linux, os: ubuntu-latest, container: 'debian:13', shell: bash}
-          - {name: Ubuntu 26.04, kit: Linux, os: ubuntu-latest, container: 'ubuntu:26.04', shell: bash}
-          - {name: Windows, kit: Windows, os: windows-latest, shell: 'msys2 {0}'}
+          - {name: macOS 15, download: macOS, os: macos-15, python: /usr/bin/python3}
+          - {name: macOS 26, download: macOS, os: macos-26, python: /usr/bin/python3}
+          - {name: Debian 12, download: Linux, os: ubuntu-latest, container: 'debian:12', python: python3}
+          - {name: Debian 13, download: Linux, os: ubuntu-latest, container: 'debian:13', python: python3}
+          - {name: Ubuntu 24.04, download: Linux, os: ubuntu-latest, container: 'ubuntu:24.04', python: python3}
+          - {name: Ubuntu 26.04, download: Linux, os: ubuntu-latest, container: 'ubuntu:26.04', python: python3}
+          - {name: Windows, download: Windows, os: windows-latest, python: python}
     defaults:
       run:
-        shell: ${{ matrix.shell }}
+        shell: bash
     steps:
-      - name: Install tools (Linux)
+      - name: Install Python (Linux)          # for the test itself
         if: runner.os == 'Linux'
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends python3 clang libsdl3-0
-
-      - name: Install tools (Windows)
-        if: runner.os == 'Windows'
-        uses: msys2/setup-msys2@v2
-        with:
-          msystem: CLANG64
-          update: true
-          install: >-
-            mingw-w64-clang-x86_64-python
-            mingw-w64-clang-x86_64-clang
-            mingw-w64-clang-x86_64-sdl3
+          apt-get install -y --no-install-recommends python3
 
       - uses: actions/checkout@v7
 
       - uses: actions/download-artifact@v8
         with:
-          name: kit-${{ matrix.kit }}
+          name: download-${{ matrix.download }}
           path: download
 
-      - name: Build and start it as a player would
-        env:
-          PLAYER_PATH: ${{ runner.os == 'macOS' && '/usr/bin:/bin:/usr/sbin:/sbin' || '' }}
-        run: |
-          PATH="${PLAYER_PATH:-$PATH}"          # on a Mac, without Homebrew
-          python3 tools/check.py --kit download/rs2-recomp-*
+      - name: Unpack and start it
+        run: ${{ matrix.python }} tools/check.py --download download/rs2-recomp-*
 
   publish:
     name: Publish
@@ -135,7 +126,7 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          pattern: kit-*
+          pattern: download-*
           path: download
           merge-multiple: true
 

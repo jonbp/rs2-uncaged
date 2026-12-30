@@ -4,6 +4,31 @@ All notable changes to this project are listed here. The format is based on [Kee
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-30
+
+The downloads are now ready to play: open the program, drop in your disc image, and start. Nothing has to be installed or built first.
+
+### Added
+
+- A program that runs the game's code directly from your disc, so it can be shared without containing any of it. Races come out exactly as in a build with translated code, with the same picture, sound and timing.
+- Windows: a zip with `Rollcage Stage II.exe`. It opens without a console window, and works from folders with accented and other non-English letters in their names.
+- macOS: a disk image with the app.
+- Linux: a program that needs no packages, with `install.sh` to add it to your app menu. It now also works on Debian 12 and Ubuntu 24.04.
+- A message on the screen if the launcher cannot open its window.
+
+### Changed
+
+- The *Vector interface* mod is part of the program. A mod with the same id in your own mods folder takes its place.
+- Settings, saved games and mods are now in your user folder, not in the folder you unpacked. To go on with your saved games from 1.0.0, move `rs2.mcd`, `settings.json` and any mods you added there; the README says where it is.
+- The game runs at NTSC speed unless you choose PAL. It is 20% faster, updates 30 times a second instead of 25, and keeps the race clock true. To go back, choose *PAL* under *Game*, *Speed* in the launcher.
+- `tools/setup.py` is now only for building from the repository.
+
+### Fixed
+
+- Windows: mods work. Before, their drawings, code, files and music were looked for in the wrong folder, and a mod with files or music stopped the game.
+- Windows: the launcher shows only the name of your disc image, not its whole path.
+- `--headless --gpu`, used for tests, no longer runs out of memory mappings with a software graphics driver.
+
 ## [1.0.0] - 2026-12-30
 
 The first release. It has only been played on an Apple silicon Mac so far.
@@ -23,5 +48,6 @@ The first release. It has only been played on an Apple silicon Mac so far.
 - The *Vector interface* mod, which redraws the menus, loading screens and race display. It is on from the start.
 - Downloads for macOS (Apple silicon), Windows (x86-64) and Linux (x86-64), with everything except the game's code already compiled. `tools/setup.py` adds that from your own disc.
 
-[Unreleased]: https://github.com/jonbp/rs2-recomp/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/jonbp/rs2-recomp/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/jonbp/rs2-recomp/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/jonbp/rs2-recomp/releases/tag/v1.0.0

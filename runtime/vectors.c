@@ -372,7 +372,10 @@ static void start(int out_w, int out_h, float aspect) {
     work.running = true;
 }
 static const Cell *sorting(int i) { return &work.to.cell[i / 2][i % 2]; }
-static int by_height(const void *a, const void *b) { return sorting(*(const int *)b)->h - sorting(*(const int *)a)->h; }
+static int by_height(const void *a, const void *b) {      /* ties keep their order, so that every system packs them the same */
+    int i = *(const int *)a, j = *(const int *)b, d = sorting(j)->h - sorting(i)->h;
+    return d ? d : i - j;
+}
 static SDL_GPUTexture *make(SDL_GPUDevice *dev, int size, int layers, int levels) {
     SDL_GPUTexture *t = SDL_CreateGPUTexture(dev, &(SDL_GPUTextureCreateInfo){.type = SDL_GPU_TEXTURETYPE_2D_ARRAY, .format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
         .usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, .width = (Uint32)size, .height = (Uint32)size, .layer_count_or_depth = (Uint32)layers, .num_levels = (Uint32)levels});
