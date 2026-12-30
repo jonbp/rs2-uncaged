@@ -18,15 +18,23 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 NAME = "Rollcage Stage II"
 ID = "org.rs2-recomp.rs2"
+KIT = os.path.join(ROOT, "prebuilt")        # in a download from the Releases page, with its own SDL and driver
 
 
 def out(*cmd):
     return subprocess.run(cmd, check=True, capture_output=True, text=True).stdout
 
 
+def version():
+    try:
+        return open(os.path.join(KIT, "version.txt"), encoding="utf-8").read().strip().lstrip("v")
+    except OSError:
+        return "0.0.0"                      # built from the repository, not from a release
+
+
 def find_driver():
-    for prefix in ("/opt/homebrew", "/usr/local"):
-        path = f"{prefix}/lib/libMoltenVK.dylib"
+    for folder in (KIT, "/opt/homebrew/lib", "/usr/local/lib"):
+        path = f"{folder}/libMoltenVK.dylib"
         if os.path.isfile(path):
             return path
     sys.exit("MoltenVK is not installed: brew install molten-vk")
@@ -60,6 +68,8 @@ def main():
 
     # every library that is not part of macOS goes into the app
     libs = [m for m in re.findall(r"^\t(/\S+)", out("otool", "-L", program), re.M) if not m.startswith(("/usr/lib/", "/System/"))]
+    if os.path.isdir(KIT):
+        libs.append(os.path.join(KIT, "libSDL3.0.dylib"))
     signed = []
     for path in libs + [find_driver()]:
         name = "libMoltenVK.dylib" if "MoltenVK" in path else os.path.basename(path)
@@ -80,7 +90,7 @@ def main():
     with open(os.path.join(new, "Contents/Info.plist"), "wb") as f:
         plistlib.dump({
             "CFBundleName": NAME, "CFBundleDisplayName": NAME, "CFBundleIdentifier": ID, "CFBundleExecutable": "rs2",
-            "CFBundleIconFile": "icon", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": "0.1", "CFBundleVersion": "1",
+            "CFBundleIconFile": "icon", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": version(), "CFBundleVersion": "1",
             "CFBundleInfoDictionaryVersion": "6.0", "LSMinimumSystemVersion": minimum,
             "LSApplicationCategoryType": "public.app-category.racing-games", "LSSupportsGameMode": True,
             "NSHighResolutionCapable": True, "NSDocumentsFolderUsageDescription": why,

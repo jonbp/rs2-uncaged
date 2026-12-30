@@ -1,0 +1,151 @@
+# Makes the downloads for macOS, Windows and Linux, and tries each one on a clean computer.
+# A tag such as v1.0.0 also puts them on the Releases page. Started by hand, it only tests.
+#
+# The downloads have no files from the game in them: tools/setup.py adds the game's code on
+# the player's computer, from their own disc. See tools/make_kit.py.
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+-*']     # semantic versions only, such as v1.2.3 or v1.2.3-beta.1
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          # the oldest systems that are supported, because the result also works on newer ones
+          - {name: macOS, os: macos-15, shell: bash}
+          - {name: Linux, os: ubuntu-latest, container: 'debian:13', shell: bash}
+          - {name: Windows, os: windows-latest, shell: 'msys2 {0}'}
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - name: Install tools (macOS)
+        if: runner.os == 'macOS'
+        run: brew install cmake ninja sdl3 shaderc molten-vk
+
+      - name: Install tools (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          apt-get update
+          apt-get install -y git python3 clang cmake ninja-build libsdl3-dev glslc
+
+      - name: Install tools (Windows)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANG64
+          update: true
+          install: >-
+            git
+            mingw-w64-clang-x86_64-clang
+            mingw-w64-clang-x86_64-cmake
+            mingw-w64-clang-x86_64-ninja
+            mingw-w64-clang-x86_64-python
+            mingw-w64-clang-x86_64-sdl3
+            mingw-w64-clang-x86_64-shaderc
+
+      - uses: actions/checkout@v7
+
+      - name: Make the download
+        env:
+          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'test' }}
+        run: |
+          git config --global --add safe.directory '*'     # the checkout belongs to another user in a container and in MSYS2
+          python3 tools/make_kit.py "$VERSION"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kit-${{ matrix.name }}
+          path: build/rs2-recomp-*
+          if-no-files-found: error
+          retention-days: 7
+
+  # Only what the README tells players to install, on every system it names
+  test:
+    name: Test (${{ matrix.name }})
+    needs: build
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: macOS 15, kit: macOS, os: macos-15, shell: bash}
+          - {name: macOS 26, kit: macOS, os: macos-26, shell: bash}
+          - {name: Debian 13, kit: Linux, os: ubuntu-latest, container: 'debian:13', shell: bash}
+          - {name: Ubuntu 26.04, kit: Linux, os: ubuntu-latest, container: 'ubuntu:26.04', shell: bash}
+          - {name: Windows, kit: Windows, os: windows-latest, shell: 'msys2 {0}'}
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - name: Install tools (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3 clang libsdl3-0
+
+      - name: Install tools (Windows)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANG64
+          update: true
+          install: >-
+            mingw-w64-clang-x86_64-python
+            mingw-w64-clang-x86_64-clang
+            mingw-w64-clang-x86_64-sdl3
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: kit-${{ matrix.kit }}
+          path: download
+
+      - name: Build and start it as a player would
+        env:
+          PLAYER_PATH: ${{ runner.os == 'macOS' && '/usr/bin:/bin:/usr/sbin:/sbin' || '' }}
+        run: |
+          PATH="${PLAYER_PATH:-$PATH}"          # on a Mac, without Homebrew
+          python3 tools/check.py --kit download/rs2-recomp-*
+
+  publish:
+    name: Publish
+    if: github.ref_type == 'tag'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: kit-*
+          path: download
+          merge-multiple: true
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ contains(github.ref_name, '-') }}
+        run: |
+          # how to install it, then this version's part of CHANGELOG.md
+          awk -v head="## [${GITHUB_REF_NAME#v}]" 'index($0, "## [") == 1 || /^\[.*\]: / {on = index($0, head) == 1; next} on' CHANGELOG.md > changes.md
+          grep -q '[^[:space:]]' changes.md || echo "::warning::CHANGELOG.md has nothing about $GITHUB_REF_NAME"
+          { cat .github/release-notes.md; printf '\n## Changes\n'; cat changes.md; } > notes.md
+          gh release create "$GITHUB_REF_NAME" download/rs2-recomp-* --verify-tag --prerelease="$PRERELEASE" --title "rs2-recomp $GITHUB_REF_NAME" --notes-file notes.md

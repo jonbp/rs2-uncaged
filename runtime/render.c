@@ -393,9 +393,13 @@ bool render_init(SDL_Window *win, const char *driver) {
     window = win;
     dev = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, driver);
     if (!dev) { fprintf(stderr, "Vulkan: %s\n", SDL_GetError()); return false; }
+#if SDL_VERSION_ATLEAST(3, 4, 0)
     SDL_PropertiesID pr = SDL_GetGPUDeviceProperties(dev);
     printf("renderer: %s on %s (%s)\n", SDL_GetGPUDeviceDriver(dev), SDL_GetStringProperty(pr, SDL_PROP_GPU_DEVICE_NAME_STRING, "?"),
            SDL_GetStringProperty(pr, SDL_PROP_GPU_DEVICE_DRIVER_NAME_STRING, "?"));
+#else
+    printf("renderer: %s\n", SDL_GetGPUDeviceDriver(dev));
+#endif
     SDL_GPUTextureFormat sf = FMT;
     if (win) {
         if (!SDL_ClaimWindowForGPUDevice(dev, win)) { fprintf(stderr, "Vulkan: %s\n", SDL_GetError()); return false; }

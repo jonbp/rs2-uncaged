@@ -5,44 +5,28 @@
 
 # Rollcage Stage II, recompiled
 
-A native version of *Rollcage Stage II* (PlayStation, Europe, SCES-01922). The game's
-own machine code is translated to C from your disc and compiled for your computer,
-with a small runtime standing in for the console.
+A native version of *Rollcage Stage II* (PlayStation, Europe, SCES-01922). The game's own machine code is translated to C from your disc and compiled for your computer, with a small runtime standing in for the console.
 
-In short: widescreen, smooth motion at your display's rate, a sharp picture, a longer view
-of the track, PAL or NTSC speed, mods, and a launcher to set it all up.
+In short: widescreen, smooth motion at your display's rate, a sharp picture, a longer view of the track, PAL or NTSC speed, mods, and a launcher to set it all up.
 
-**You need your own copy of the disc.** No files from the game are in this project, and
-the code made from your disc (`generated/`, `disc/`, `build/`) must not be shared.
+**You need your own copy of the disc.** No files from the game are in this project, and the code made from your disc (`generated/`, `disc/`, `build/`) must not be shared.
 
 ## Features
 
 **Picture**
 
-- **Widescreen.** Any window shape works, or choose 4:3, 16:9 or 21:9. A wider shape shows
-  more of the track; nothing is stretched. With two players, each half fills the width too.
-  Menus keep their 4:3 layout.
-- **Smooth motion.** The race runs at its original 25 updates a second (30 at NTSC speed),
-  and the frames in between are drawn at your display's rate, up to a limit you choose, or
-  as fast as your computer can go.
-- **Full resolution.** Everything is drawn with Vulkan at the size of your window, with up
-  to 8× anti-aliasing and three ways to enlarge the original textures.
-- **Steady textures and shapes.** Corners are placed at their exact 3D positions, so the
-  picture does not have the PlayStation's wobble and bent textures. You can bring them back.
-- **View distance.** *Far* draws track that the console left out and keeps the detail more
-  than twice as far away. *Full detail* draws all of the track in view at its best. Or keep it
-  as on a PlayStation.
-- **Fewer gaps and holes.** Pieces of track with different levels of detail meet without
-  seams, and large pieces close to the camera are drawn where the console skipped them.
-- **Effects that use the last picture**, such as shock waves and the wet blur on rainy tracks,
-  work at full resolution and across the whole width.
+- **Widescreen.** Any window shape works, or choose 4:3, 16:9 or 21:9. A wider shape shows more of the track; nothing is stretched. With two players, each half fills the width too. Menus keep their 4:3 layout.
+- **Smooth motion.** The race runs at its original 25 updates a second (30 at NTSC speed), and the frames in between are drawn at your display's rate, up to a limit you choose, or as fast as your computer can go.
+- **Full resolution.** Everything is drawn with Vulkan at the size of your window, with up to 8× anti-aliasing and three ways to enlarge the original textures.
+- **Steady textures and shapes.** Corners are placed at their exact 3D positions, so the picture does not have the PlayStation's wobble and bent textures. You can bring them back.
+- **View distance.** *Far* draws track that the console left out and keeps the detail more than twice as far away. *Full detail* draws all of the track in view at its best. Or keep it as on a PlayStation.
+- **Fewer gaps and holes.** Pieces of track with different levels of detail meet without seams, and large pieces close to the camera are drawn where the console skipped them.
+- **Effects that use the last picture**, such as shock waves and the wet blur on rainy tracks, work at full resolution and across the whole width.
 
 **Game**
 
-- **PAL or NTSC speed**, whichever way you remember it. NTSC is 20% faster and keeps the
-  race clock true to real time.
-- **Less slowdown.** The emulated processor can be up to 8 times as fast as the console's.
-  Races and menus keep their normal speed.
+- **PAL or NTSC speed**, whichever way you remember it. NTSC is 20% faster and keeps the race clock true to real time.
+- **Less slowdown.** The emulated processor can be up to 8 times as fast as the console's. Races and menus keep their normal speed.
 - **One or two players**, with controller rumble.
 - **Saved games**, on a memory card file.
 - **Music from your disc**, or your own.
@@ -57,14 +41,24 @@ the code made from your disc (`generated/`, `disc/`, `build/`) must not be share
 
 - Replace pictures, cars, tracks, texts and music, or change values, without a compiler.
 - Run your own code in C when the game calls a function.
-- Mods can have settings, which players change in the launcher. See
-  [docs/MODDING.md](docs/MODDING.md).
+- Mods can have settings, which players change in the launcher. See [docs/MODDING.md](docs/MODDING.md).
 
 ## What you need
 
-- The game as a `.cue` file with its `.bin` files, European version. The music is on
-  tracks 2 to 13, so the image must include all 13.
-- Python 3.9 or newer, CMake, Ninja, Clang, SDL3, `glslc`, and a Vulkan driver.
+- The game as a `.cue` file with its `.bin` files, European version. The music is on tracks 2 to 13, so the image must include all 13.
+- A download from the [Releases page](https://github.com/jonbp/rs2-recomp/releases), or this repository. A download has everything except the game's code already compiled, so it needs fewer tools.
+
+### For a download
+
+| System | Install this first |
+|---|---|
+| Linux, x86-64 (Debian 13, Ubuntu 26.04 or newer) | `sudo apt install python3 clang libsdl3-0 mesa-vulkan-drivers` |
+| macOS 15 or newer, Apple silicon | `xcode-select --install` |
+| Windows, x86-64, in the CLANG64 window of [MSYS2](https://www.msys2.org) | `pacman -S mingw-w64-clang-x86_64-{python,clang,sdl3}` |
+
+### For this repository
+
+Python 3.9 or newer, CMake, Ninja, Clang, SDL3, `glslc`, and a Vulkan driver.
 
 **Linux** (Debian 13, Ubuntu 26.04 or newer):
 
@@ -79,17 +73,17 @@ xcode-select --install
 brew install cmake ninja sdl3 shaderc molten-vk vulkan-loader
 ```
 
-**Windows**, in the CLANG64 window of [MSYS2](https://www.msys2.org). The Vulkan driver comes
-with your graphics driver:
+**Windows**, in the CLANG64 window of [MSYS2](https://www.msys2.org). The Vulkan driver comes with your graphics driver:
 
 ```sh
 pacman -S mingw-w64-clang-x86_64-{python,clang,cmake,ninja,sdl3,shaderc}
 ```
 
-So far the game has only been played on an Apple silicon Mac. On Linux and Windows everything
-except the game's own code is known to build, so expect to fix something there.
+So far the game has only been played on an Apple silicon Mac. On Linux it has only been through a short automatic test without a window. On Windows only the parts without the game's own code are known to build and start, so expect to fix something there.
 
 ## Build
+
+In the folder of the download or of this repository:
 
 ```sh
 python3 tools/setup.py "/path/to/Rollcage Stage II.cue"
@@ -99,19 +93,15 @@ This unpacks the disc's data track, translates the code and builds the game:
 
 | System | What you get |
 |---|---|
-| Linux | `build/release/rs2`. `cmake --install build/release --prefix ~/.local` adds it to your app menu |
+| Linux | `build/release/rs2`. If you built it from this repository, `cmake --install build/release --prefix ~/.local` adds it to your app menu |
 | macOS | `build/Rollcage Stage II.app`, which contains everything it needs and can be moved to Applications |
-| Windows | `build/release/rs2.exe`. Start it from the MSYS2 window, where it finds SDL3 |
+| Windows | `build/release/rs2.exe`. If you built it from this repository, start it from the MSYS2 window, where it finds SDL3 |
 
-After changing the runtime, `cmake --build build/release` is enough. On macOS,
-`python3 tools/make_app.py` then makes the app again.
+After changing the runtime in this repository, `cmake --build build/release` is enough. On macOS, `python3 tools/make_app.py` then makes the app again.
 
 ## Play
 
-Start the program you built. In the launcher, drop your `.cue` file into the
-ring, then choose *Start game*. Picture, speed, keyboard and mod settings are on the other
-pages. The launcher works with mouse, keyboard or gamepad, and comes back when you close the
-game. If your system asks whether it can read the folder your disc is in, allow it.
+Start the program you built. In the launcher, drop your `.cue` file into the ring, then choose *Start game*. Picture, speed, keyboard and mod settings are on the other pages. The launcher works with mouse, keyboard or gamepad, and comes back when you close the game. If your system asks whether it can read the folder your disc is in, allow it.
 
 The usual controls, which you can change on the Controls page:
 
@@ -134,20 +124,17 @@ Player 1 uses the keyboard or the first gamepad. Player 2 needs a second gamepad
 
 ### Where your files are
 
-Settings, mods, the memory card (`rs2.mcd`) and the last run's log (`rs2.log`) are kept in
-one data folder:
+Settings, mods, the memory card (`rs2.mcd`) and the last run's log (`rs2.log`) are kept in one data folder:
 
 - this project's folder, while the program is still inside it;
-- otherwise `~/.local/share/rs2` on Linux, `~/Library/Application Support/rs2` on macOS, or
-  `%APPDATA%\rs2` on Windows;
+- otherwise `~/.local/share/rs2` on Linux, `~/Library/Application Support/rs2` on macOS, or `%APPDATA%\rs2` on Windows;
 - or the folder the program is in, if you put an empty file called `portable.txt` there.
 
 If you move the program out of the project later, move `rs2.mcd`, `settings.json` and `mods` too.
 
 ### Command line
 
-`rs2 --play` starts the game with the launcher's settings. `rs2 --disc game.cue` starts it
-with the defaults. Either can be followed by options:
+`rs2 --play` starts the game with the launcher's settings. `rs2 --disc game.cue` starts it with the defaults. Either can be followed by options:
 
 | Option | |
 |---|---|
@@ -171,20 +158,15 @@ with the defaults. Either can be followed by options:
 
 ## Mods
 
-Put each mod in its own folder inside `mods` in the data folder. The launcher's Mods page
-opens that folder, turns mods on and off, changes their order and their settings, and says
-what is wrong with any that cannot be used. To try the example, which shows your speed in km/h:
+Put each mod in its own folder inside `mods` in the data folder. The launcher's Mods page opens that folder, turns mods on and off, changes their order and their settings, and says what is wrong with any that cannot be used. To try the example, which shows your speed in km/h:
 
 ```sh
 python3 tools/build_mod.py examples/mods/kmh --install
 ```
 
-*Vector interface* redraws the menus, loading screens and race display as vector art with free
-fonts, so they are sharp at any window size. It is in `mods/vector-ui` and on from the start.
-Other mods you put in `mods/` are not part of this repository.
+*Vector interface* redraws the menus, loading screens and race display as vector art with free fonts, so they are sharp at any window size. It is in `mods/vector-ui` and on from the start. Other mods you put in `mods/` are not part of this repository.
 
-Mods with a `library` contain code that runs with the same access to your computer as any
-program. Only install those from people you trust.
+Mods with a `library` contain code that runs with the same access to your computer as any program. Only install those from people you trust.
 
 ## How it works
 
@@ -200,22 +182,14 @@ program. Only install those from people you trust.
 
 Four things are unusual:
 
-- **In-between frames.** The game sends each picture to be drawn a little before it shows
-  it. While one is on screen the next is already known, so every object is matched to where
-  it will be next and the picture is redrawn part of the way there.
-- **Longer view.** The console's memory has a fixed place for every piece of distant track it
-  can draw. The other pieces get places in extra memory that a PlayStation does not have.
-- **Two race programs.** The disc holds two builds of the race code, the second for mirrored
-  tracks. Both are translated.
+- **In-between frames.** The game sends each picture to be drawn a little before it shows it. While one is on screen the next is already known, so every object is matched to where it will be next and the picture is redrawn part of the way there.
+- **Longer view.** The console's memory has a fixed place for every piece of distant track it can draw. The other pieces get places in extra memory that a PlayStation does not have.
+- **Two race programs.** The disc holds two builds of the race code, the second for mirrored tracks. Both are translated.
 - **An interpreter** runs any code that was not translated, or that a mod has patched.
 
 ### Checks
 
-`.github/workflows/check.yml` runs on every push and pull request. It builds everything
-except the game's own code on macOS, Linux and Windows, then runs `tools/check.py`, which
-checks that no game files were committed, that the tools and the example mod build, and that
-the program starts and has its icon. It does not make a game you can play, and it uploads
-nothing. To run the same check yourself:
+`.github/workflows/check.yml` runs on every push and pull request. It builds everything except the game's own code on macOS, Linux and Windows, then runs `tools/check.py`, which checks that no game files were committed, that the tools and the example mod build, and that the program starts and has its icon. It does not make a game you can play, and it uploads nothing. To run the same check yourself:
 
 ```sh
 cmake -S . -B build/check -G Ninja -DCMAKE_C_COMPILER=clang -DRS2_CHECK_ONLY=ON
@@ -223,31 +197,35 @@ cmake --build build/check
 python3 tools/check.py build/check/rs2
 ```
 
+### Releases
+
+`.github/workflows/release.yml` makes the downloads. Pushing a tag such as `v1.0.0` builds them on macOS, Linux and Windows, then tries each one on clean computers that have only the tools listed above, and puts them on the Releases page if all of that worked. Started by hand from the Actions page, it does the same without publishing anything.
+
+A download is this repository plus a `prebuilt/` folder, made by `tools/make_kit.py`. It has no code from the game in it. `tools/setup.py` adds that on the player's computer.
+
+Versions follow [Semantic Versioning](https://semver.org). The tag is the only place where the version is set. Before making one, move the *Unreleased* part of [CHANGELOG.md](CHANGELOG.md) under the new version, which the release page then shows:
+
+- **Major** (`2.0.0`): mods, settings or saved games from the version before no longer work.
+- **Minor** (`1.1.0`): something new, and everything from before still works.
+- **Patch** (`1.0.1`): only fixes.
+
+A tag such as `v1.1.0-beta.1` is published as a pre-release.
+
 ## Known limits
 
-- **Only the European version works.** The translation and many of the improvements depend on
-  where things are in that version's code. Another version would need its own disc to work from.
-- **The longer view covers the track itself.** Trees, lamps and other objects still appear at
-  the distance the game chose. On foggy tracks there is little to gain, because the fog hides
-  what is far away.
-- **Not every track has been played to the end.** Each one has been through an automatic test,
-  but only of its first seconds.
+- **Only the European version works.** The translation and many of the improvements depend on where things are in that version's code. Another version would need its own disc to work from.
+- **The longer view covers the track itself.** Trees, lamps and other objects still appear at the distance the game chose. On foggy tracks there is little to gain, because the fog hides what is far away.
+- **Not every track has been played to the end.** Each one has been through an automatic test, but only of its first seconds.
 
 ## The game's content
 
-No files from the game may be in this repository. Never commit `disc/`, `generated/` or
-`build/`, and never attach them, or a finished app, to a workflow run or a release that other
-people can download. The launcher's pictures and logo come from your disc while it runs.
+No files from the game may be in this repository. Never commit `disc/`, `generated/` or `build/`, and never attach them, or a finished app, to a workflow run or a release that other people can download. The launcher's pictures and logo come from your disc while it runs.
 
 This project is not connected to the makers or publishers of the game.
 
 ## Credits and licence
 
 - Code, logo and icons: [MIT licence](LICENSE).
-- The drawings in `mods/vector-ui` are new, but they copy the game's designs. Those belong to the
-  game's owners and are not covered by the licence.
-- Fonts: Orbitron, Inter, Anton and Michroma, under the SIL Open Font License. The licence texts
-  are beside the fonts, and the mod's [CREDITS.md](mods/vector-ui/CREDITS.md) lists what its
-  lettering uses.
-- [stb_truetype](https://github.com/nothings/stb) (public domain) and
-  [nanosvg](https://github.com/memononen/nanosvg) (zlib licence), in `third_party/`.
+- The drawings in `mods/vector-ui` are new, but they copy the game's designs. Those belong to the game's owners and are not covered by the licence.
+- Fonts: Orbitron, Inter, Anton and Michroma, under the SIL Open Font License. The licence texts are beside the fonts, and the mod's [CREDITS.md](mods/vector-ui/CREDITS.md) lists what its lettering uses.
+- [stb_truetype](https://github.com/nothings/stb) (public domain) and [nanosvg](https://github.com/memononen/nanosvg) (zlib licence), in `third_party/`.

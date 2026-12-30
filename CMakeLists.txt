@@ -59,9 +59,18 @@ target_compile_options(rs2 PRIVATE -O2 -Wall -Wextra -Wno-parentheses)
 target_link_libraries(rs2 PRIVATE SDL3::SDL3 m ${CMAKE_DL_LIBS})
 set_target_properties(rs2 PROPERTIES ENABLE_EXPORTS ON)
 
+# Everything except the game's code, for the downloads that tools/make_kit.py makes
+add_library(rs2_runtime STATIC EXCLUDE_FROM_ALL ${RUNTIME} ${SPV})
+target_include_directories(rs2_runtime PRIVATE runtime ${GAME_DIR} ${CMAKE_BINARY_DIR}/shaders)
+target_compile_definitions(rs2_runtime PRIVATE RS2_WINDOW)
+target_compile_options(rs2_runtime PRIVATE -O2 -Wall -Wextra -Wno-parentheses)
+target_link_libraries(rs2_runtime PRIVATE SDL3::SDL3)
+set_target_properties(rs2_runtime PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 if(WIN32)
   enable_language(RC)
   target_sources(rs2 PRIVATE cmake/rs2.rc)
+  target_sources(rs2_runtime PRIVATE cmake/rs2.rc)
   set_source_files_properties(cmake/rs2.rc PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/assets OBJECT_DEPENDS ${CMAKE_SOURCE_DIR}/assets/icon.ico)
 elseif(NOT APPLE)
   # cmake --install <build folder> --prefix ~/.local puts the game in the app menu

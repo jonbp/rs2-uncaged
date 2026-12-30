@@ -2,15 +2,18 @@
 """Check a build made without the game's code. GitHub Actions runs this on every system.
 
 usage: python3 tools/check.py <the rs2 program>
+       python3 tools/check.py --kit <a download made by tools/make_kit.py>
 
 Looks for game files that were committed by mistake, then checks that the Python tools
 compile, that the example mod in docs/MODDING.md builds, and that the program starts
-and has its icon.
+and has its icon. --kit unpacks a download, looks for game files in it, and builds it the
+way a player would, with an empty stand-in for the code from the disc.
 """
 import glob
 import json
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -86,7 +89,44 @@ def icon(rs2):
     print("ok: the program has its icon")
 
 
+def kit(archive):
+    with tempfile.TemporaryDirectory() as d:
+        shutil.unpack_archive(archive, d)
+        root = os.path.join(d, os.listdir(d)[0])
+        bad = []
+        for folder, _, files in os.walk(root):
+            for f in files:
+                path = os.path.join(folder, f)
+                name = os.path.relpath(path, root).replace(os.sep, "/")
+                ours = name.startswith((OURS, "prebuilt/"))
+                if name.lower().startswith(FOLDERS) and not ours or name.lower().endswith(KINDS) and not name.startswith("prebuilt/") or open(path, "rb").read(8) == b"PS-X EXE":
+                    bad.append(name)
+        if bad:
+            sys.exit("These files must not be in the download:\n  " + "\n  ".join(bad))
+        print("ok: no game files in the download")
+
+        shutil.copytree(os.path.join(root, "cmake", "nogame"), os.path.join(root, "generated"))
+        subprocess.run([sys.executable, os.path.join(root, "tools", "setup.py"), "--build-only"], check=True, cwd=d)
+        rs2 = os.path.join(root, "build", "release", "rs2")
+        env = dict(os.environ)
+        if sys.platform == "win32":                         # as from the Start menu, where MSYS2's libraries are not found
+            rs2 += ".exe"
+            env["PATH"] = os.path.join(os.environ["SYSTEMROOT"], "System32")
+            icon(rs2)
+        elif sys.platform == "darwin":
+            rs2 = os.path.join(root, "build", "Rollcage Stage II.app", "Contents", "MacOS", "rs2")
+        r = subprocess.run([rs2, "--help"], capture_output=True, text=True, timeout=60, env=env)
+        if r.returncode or "--disc" not in r.stdout + r.stderr:
+            sys.exit(f"{rs2} --help failed ({r.returncode}):\n{r.stdout}{r.stderr}")
+        r = subprocess.run([rs2, "--headless", "--data", d, "--disc", "none.cue"], capture_output=True, text=True, timeout=60, env=env)
+        if r.returncode != 1 or "none.cue" not in r.stderr:
+            sys.exit(f"{rs2} did not say that there is no disc ({r.returncode}):\n{r.stdout}{r.stderr}")
+        print("ok: the download builds, and the program starts")
+
+
 def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "--kit":
+        return kit(os.path.abspath(sys.argv[2]))
     if len(sys.argv) != 2 or sys.argv[1].startswith("-"):
         sys.exit(__doc__)
     game_files()
