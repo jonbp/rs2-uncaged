@@ -1,0 +1,931 @@
+/* Vulkan renderer. Primitives are queued as the guest issues them and drawn at
+ * output resolution into one target per PS1 framebuffer. The software renderer
+ * keeps g_vram exact at the same time, so textures always sample correct data.
+ *
+ * In-between frames: the queue is split into Frames at each full-screen clear.
+ * The game hands a frame to the GPU two vblanks before showing it, so while one
+ * frame is on screen the next is already known. Vertices keep a link to the GTE
+ * record they came from, and each object's transform is matched to its transform
+ * in the next frame (match_frames). The frame on screen is then redrawn with
+ * everything moved towards where it will be. Moving forward from the older frame,
+ * rather than back from the newer one, means scenery that is leaving the view is
+ * still there to draw, and nothing appears earlier or later than it did on a PS1. */
+#include <math.h>
+#include <stddef.h>
+#include "render.h"
+#include "vectors.h"
+#include <stdlib.h>
+
+static const uint32_t prim_vert_spv[] =
+#include "prim.vert.h"
+;
+static const uint32_t prim_frag_spv[] =
+#include "prim.frag.h"
+;
+static const uint32_t blit_vert_spv[] =
+#include "blit.vert.h"
+;
+static const uint32_t blit_frag_spv[] =
+#include "blit.frag.h"
+;
+
+typedef struct { float x, y, w; u8 col[4]; float u, v; u32 tex, win; u8 lim[4]; } Vtx;
+enum { OP_DRAW, OP_VRAM, OP_BLIT, OP_CLEAR };
+typedef struct { u8 kind, surf, sub, screen, atlas; int x, y, w, h; u32 first, count, rgb; int clip[4]; } Op;
+
+/* Where a queued vertex gets its position from. */
+enum { V_FIXED, V_3D, V_POINT };                       /* as given; 3D vertex, maybe offset by some pixels; same, in a polygon that is partly unknown */
+typedef struct { u32 rec; float dx, dy, ox, oy; u8 mode; } VSrc;
+typedef struct { u32 at; VSrc a, b; } Line;
+typedef struct { u32 id, key, a, b; int g; s16 v[3]; float e[3], p0[3], p1[3], hx, hy, z; } FRec;    /* a, b: it belongs on the line between these; e: v before the game rounded it; view space: in this frame, in the next */
+typedef struct {
+    u32 id; ProvGroup m;
+    int same;                                            /* first group of the frame with this very transform */
+    int next, anchor;                                    /* same object in the next frame; the object it is carried by */
+    u32 n; bool spin, sure, moves;
+    float h, ox, oy, mr[9], mt[3];                       /* mr, mt: how it moves the space around it, if moves */
+} FGroup;
+typedef struct {
+    Op *o; u32 no, cap_o; Vtx *v; VSrc *s; u32 nv, cap_v, cap_s; Line *l; u32 nl, cap_l;
+    u16 *px; u32 npx, cap_px;                          /* texel data of queued VRAM updates */
+    FRec *r; u32 nr, cap_r; FGroup *g; u32 ng, cap_g;
+    u32 rmap[PROV_RECS], gmap[PROV_GROUPS];            /* record / group id -> index + 1 */
+    u32 *head, *next, cap_h, cap_n, hmask;             /* records by key */
+    u32 done_o, indexed, matched_nr; u64 vb; int surf;
+    bool cleared, cut;
+    float lens0, lens, near_z;                         /* projection distance of the main view, now and next */
+    u32 n_3d, n_point, n_fixed;
+    u32 copies, misfits;                                 /* objects matched by position; those that ended up over 40 units off */
+} Frame;
+static Frame frames[2], *cur = &frames[0], *prv = &frames[1];
+
+RenderConfig g_render = {.width = 1280, .height = 960, .msaa = 4, .filter = 2, .precise = true, .vsync = true, .smooth = true};
+static SDL_Window *window;
+static SDL_GPUDevice *dev;
+static SDL_GPUGraphicsPipeline *p_add, *p_sub, *p_blit, *p_show;
+static SDL_GPUTexture *t_vram, *t_ms[2], *t_surf[2], *t_copy, *t_out;
+static SDL_GPUSampler *s_near, *s_lin, *s_vec;
+static SDL_GPUBuffer *vbuf; static SDL_GPUTransferBuffer *tbuf, *tvram, *tread;
+static u32 vbuf_cap; static int out_w, out_h;
+static int fb_w = 320;
+static bool have_frame;
+static const SDL_GPUTextureFormat FMT = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+
+static float out_aspect(void) { return g_render.aspect > 0 ? g_render.aspect : (float)g_render.width / (float)g_render.height; }
+static float view_w(void) { float a = out_aspect(); return a > 4.f / 3 ? (float)fb_w * a * 0.75f : (float)fb_w; }
+float render_wide_margin(void) { return dev ? (view_w() - (float)fb_w) / 2 : 0; }
+
+/* ---- queue ----------------------------------------------------------- */
+static void *grow(void *p, u32 *cap, u32 need, size_t sz) {
+    if (need <= *cap) return p;
+    u32 c = *cap ? *cap : 4096;
+    while (c < need) c *= 2;
+    p = realloc(p, c * sz);
+    if (!p) rs_fatal("out of memory");
+    *cap = c;
+    return p;
+}
+static Op *push_op(int kind) { cur->o = grow(cur->o, &cur->cap_o, cur->no + 1, sizeof(Op)); Op *o = &cur->o[cur->no++]; memset(o, 0, sizeof *o); o->kind = (u8)kind; return o; }
+/* Whether something that starts at the left edge and ends before x1 is as wide as the picture. With two players each half stops two pixels short. */
+static bool whole_width(int x1) { return x1 >= fb_w || (x1 >= fb_w - 2 && render_wide_margin() > 0); }
+/* Framebuffer index for a VRAM row, or -1 when x lies outside both. */
+static int surface_at(int x, int y) { return x < fb_w ? (y & 511) >> 8 : -1; }
+
+/* Shields and shock waves bend the picture in one of the framebuffers. Vertex colours
+ * and blending are as usual, but the texels come from what was drawn, not from VRAM. */
+enum { TEX_SCREEN = 1 << 12, TEX_BLUR = 1 << 13, TEX_VECTOR = 1 << 14, TEX_EXACT = 1 << 15, OP_BLUR = 4 };
+/* Rainy tracks lay a half see-through copy of the last picture over each new one. With frames
+ * in between, that is the last picture shown (t_hist), and it fades by the time since then,
+ * so the trails are as long as in the original and do not flicker. */
+static SDL_GPUTexture *t_hist; static double hist_at = -1e9, now_at; static float now_span = 1; static bool now_live;
+static u8 atlas_slot;                                    /* which of the two sets of drawings (vectors.c) the next vertices use */
+static void draw_op(const GpuState *s, int sub, int screen, u32 first, u32 n) {
+    int sf = surface_at(s->clip_x0, s->clip_y0), c[4] = {s->clip_x0, s->clip_y0, s->clip_x1 + 1, s->clip_y1 + 1};
+    if (sf < 0) { cur->nv = first; return; }
+    Op *o = cur->no > cur->done_o ? &cur->o[cur->no - 1] : NULL;
+    if (o && o->kind == OP_DRAW && o->surf == sf && o->sub == sub && o->screen == screen && o->atlas == atlas_slot && o->first + o->count == first && !memcmp(o->clip, c, sizeof c)) { o->count += n; return; }
+    o = push_op(OP_DRAW);
+    o->surf = (u8)sf; o->sub = (u8)sub; o->screen = (u8)screen; o->atlas = atlas_slot; o->first = first; o->count = n; memcpy(o->clip, c, sizeof c);
+}
+static u32 frame_rec(u32 id) {
+    u32 k = cur->rmap[id % PROV_RECS];
+    if (k && k <= cur->nr && cur->r[k - 1].id == id) return k;
+    const ProvRec *r = prov_rec(id);
+    const ProvGroup *g = r ? prov_group(r->grp) : NULL;
+    if (!g) return 0;
+    u32 gi = cur->gmap[g->id % PROV_GROUPS];
+    if (!gi || gi > cur->ng || cur->g[gi - 1].id != g->id) {
+        cur->g = grow(cur->g, &cur->cap_g, cur->ng + 1, sizeof(FGroup));
+        cur->g[cur->ng++] = (FGroup){.id = g->id, .m = *g, .next = -1};
+        gi = cur->gmap[g->id % PROV_GROUPS] = cur->ng;
+    }
+    cur->r = grow(cur->r, &cur->cap_r, cur->nr + 1, sizeof(FRec));
+    cur->r[cur->nr++] = (FRec){.id = id, .key = r->key, .g = (int)gi - 1, .v = {r->v[0], r->v[1], r->v[2]}, .e = {r->v[0], r->v[1], r->v[2]}};
+    cur->g[gi - 1].n++;
+    return cur->rmap[id % PROV_RECS] = cur->nr;
+}
+/* Where a detailed piece of track meets a plainer one, the game moves every other corner
+ * of the detailed edge to the middle of its neighbours, in whole pixels. The three were
+ * projected one after another, and the result carries the tag of the first. Returns the
+ * corner itself; close_gaps then puts it on the line between the other two. */
+static u32 stitched(const GpuVertex *g) {
+    const ProvRec *a = prov_rec(g->rec), *r = prov_rec(g->rec + 1), *b = prov_rec(g->rec + 2);
+    if (!r || !a || !b || a->grp != r->grp || b->grp != r->grp || a->key >> 31) return 0;
+    int x = 2 * g->dx + (s16)a->sxy - (s16)b->sxy, y = 2 * g->dy + (s16)(a->sxy >> 16) - (s16)(b->sxy >> 16);
+    if (x < -4 || x > 4 || y < -4 || y > 4) return 0;
+    u32 k = frame_rec(g->rec + 1), ka = frame_rec(g->rec), kb = frame_rec(g->rec + 2);
+    if (!k || !ka || !kb) return 0;
+    cur->r[k - 1].a = ka; cur->r[k - 1].b = kb;
+    return k;
+}
+static void add_vertex(const Vtx *v, const VSrc *s) {
+    cur->v = grow(cur->v, &cur->cap_v, cur->nv + 1, sizeof(Vtx));
+    cur->s = grow(cur->s, &cur->cap_s, cur->nv + 1, sizeof(VSrc));
+    cur->v[cur->nv] = *v; cur->s[cur->nv++] = *s;
+}
+static bool too_big(const GpuVertex *a, const GpuVertex *b) { return abs(a->x - b->x) > 1023 || abs(a->y - b->y) > 511; }
+static void q_vram(int x, int y, int w, int h);
+static void add_triangles(const GpuPrim *p, const Vtx *v, const VSrc *src, bool any_size) {
+    static const u8 k[6] = {0, 1, 2, 1, 3, 2};
+    for (int t = 0; t < p->n - 2; t++) {
+        const u8 *q = k + t * 3; const GpuVertex *a = &p->v[q[0]], *b = &p->v[q[1]], *e = &p->v[q[2]];
+        /* The PlayStation skips triangles this big. Solid shapes at exact positions need no such limit: without them there are holes beside the car. */
+        if (!any_size && (too_big(a, b) || too_big(b, e) || too_big(e, a))) continue;
+        for (int i = 0; i < 3; i++) add_vertex(&v[q[i]], &src[q[i]]);
+    }
+}
+/* Points a vertex at a drawing. u, v: texels; lim: the texels it may show, first and last. */
+static void use_drawing(Vtx *v, const VecPart *d, u32 tex, const u8 lim[4]) {
+    v->u = d->x + v->u * d->sx; v->v = d->y + v->v * d->sy;
+    /* whole atlas pixels inside the box only: one that straddles its edge shows some of the picture next to it */
+    u32 x0 = (u32)ceilf(d->x + (float)lim[0] * d->sx - .02f), y0 = (u32)ceilf(d->y + (float)lim[1] * d->sy - .02f);
+    u32 x1 = (u32)(d->x + (float)(lim[2] + 1) * d->sx + .02f), y1 = (u32)(d->y + (float)(lim[3] + 1) * d->sy + .02f);
+    v->tex = (tex & 0xFFFu) | 1u << 7 | TEX_VECTOR | (u32)d->layer << 16; v->win = x0 | y0 << 16;
+    v->lim[0] = (u8)x1; v->lim[1] = (u8)(x1 >> 8); v->lim[2] = (u8)y1; v->lim[3] = (u8)(y1 >> 8);
+}
+static void q_prim(const GpuPrim *p, const GpuState *s) {
+    Vtx v[4];
+    if (gpu_wipes_vram(p, s)) {
+        int x0 = p->v[0].x > s->clip_x0 ? p->v[0].x : s->clip_x0, x1 = p->v[3].x <= s->clip_x1 ? p->v[3].x : s->clip_x1 + 1;
+        int y0 = p->v[0].y > s->clip_y0 ? p->v[0].y : s->clip_y0, y1 = p->v[3].y <= s->clip_y1 ? p->v[3].y : s->clip_y1 + 1;
+        if (x0 < x1 && y0 < y1) q_vram(x0, y0, x1 - x0, y1 - y0);
+    }
+    int sf = surface_at(s->clip_x0, s->clip_y0);
+    if (sf < 0) return;
+    float oy = (float)(sf * 256);
+    u32 tex = (u32)(s->tp.x / 64) | (u32)(s->tp.y / 256) << 4 | (u32)s->tp.depth << 5 | (u32)p->textured << 7 | (u32)p->raw << 8 |
+              (u32)p->semi << 9 | (u32)s->tp.blend << 10 | (u32)(s->clut_x / 16) << 16 | (u32)s->clut_y << 22;
+    u32 win = (u32)s->tw_mx | (u32)s->tw_my << 8 | (u32)s->tw_ox << 16 | (u32)s->tw_oy << 24;
+    int u0 = 255, v0 = 255, u1 = 0, v1 = 0, xmin = 9999, xmax = -9999, ymin = 9999, ymax = -9999;
+    VSrc src[4];
+    bool persp = g_render.precise && p->kind != PRIM_LINE;
+    u32 known = 0; bool offset = false;
+    bool solid = false;                                 /* corners are different points, unlike a sprite's */
+    if (p->kind == PRIM_POLY) {
+        int points = 0;
+        for (int i = 0; i < p->n; i++) { bool again = !p->v[i].rec; for (int j = 0; j < i; j++) again |= p->v[j].rec == p->v[i].rec; points += !again; }
+        solid = points >= 3;
+    }
+    for (int i = 0; i < p->n; i++) {
+        const GpuVertex *g = &p->v[i];
+        if (g->u < u0) u0 = g->u;
+        if (g->u > u1) u1 = g->u;
+        if (g->v < v0) v0 = g->v;
+        if (g->v > v1) v1 = g->v;
+        if (g->x < xmin) xmin = g->x;
+        if (g->x > xmax) xmax = g->x;
+        if (g->y < ymin) ymin = g->y;
+        if (g->y > ymax) ymax = g->y;
+        src[i] = (VSrc){g_render.precise && g->rec ? frame_rec(g->rec) : 0, g->dx, g->dy, g->ox, (float)g->oy - oy, V_POINT};
+        if (solid && src[i].rec && (g->dx || g->dy)) {
+            u32 k = stitched(g);
+            if (k) src[i].rec = k;
+            /* Corners of split polygons are pushed out to hide seams and holes, by a pixel or, very close, by 210. Exact ones need neither. */
+            if (k || prov_rec(g->rec)->key >> 31 || (abs(g->dx) <= 1 && abs(g->dy) <= 1)) src[i].dx = src[i].dy = 0;
+        }
+        if (!src[i].rec) src[i].mode = V_FIXED; else known++;
+        if (!src[i].rec) persp = false;
+        else if (src[i].dx != 0 || src[i].dy != 0) offset = true;
+    }
+    int screen = p->textured && s->tp.depth == 2 && (p->exact || s->tp.x + u0 < fb_w) ? 1 + (s->tp.y >> 8) : 0;
+    if (screen) { tex |= TEX_SCREEN; persp = false; }     /* its texture is flat on the screen, whatever its shape */
+    if (p->exact) tex |= TEX_EXACT;                       /* it may show the wide margins */
+    bool blur = screen == 2 - sf && p->kind == PRIM_RECT && p->semi && s->tp.blend == 0 && xmax - xmin >= 64 && s->tp.x + u0 == xmin && v0 == ymin - sf * 256;
+    if (blur) { tex |= TEX_BLUR; screen |= OP_BLUR; }
+    /* A flat overlay across the whole picture (fades, flashes, backdrops) also covers the wide margins. */
+    if (persp) for (int i = 0; i < p->n; i++) src[i].mode = V_3D;
+    if (persp && !offset) cur->n_3d++; else if (known) cur->n_point++; else cur->n_fixed++;
+    bool cover = !p->exact && xmin <= 0 && whole_width(xmax) && !persp && p->kind != PRIM_LINE && (!p->textured || ymax - ymin >= 128);
+    if (cover && known) for (int i = 0; i < p->n; i++) src[i].mode = V_FIXED;    /* its height follows the horizon, its width does not */
+    float m = render_wide_margin();
+    for (int i = 0; i < p->n; i++) {
+        const GpuVertex *g = &p->v[i];
+        v[i] = (Vtx){(float)g->x, (float)g->y - oy, 1.f, {g->r, g->g, g->b, 255}, g->u, g->v, tex, win, {0, 0, 255, 255}};
+        if (cover) { if (g->x <= 0) v[i].x -= m; else if (whole_width(g->x)) v[i].x += m + (float)(g->x < fb_w ? fb_w - g->x : 0); }
+        if (p->kind == PRIM_RECT) {
+            if (blur && g->x <= 0) { v[i].x -= m; v[i].u -= m; }        /* over the wide margins too */
+            if (blur && whole_width(g->x)) { v[i].x += m; v[i].u += m; }
+            if (s->flip_x) v[i].u += 1;
+            if (s->flip_y) v[i].v += 1;
+        }
+    }
+    if (p->textured) {
+        /* keep filtering inside the texels this primitive covers */
+        if (p->kind == PRIM_RECT) { u1--; v1--; if (s->flip_x) { u0++; u1++; } if (s->flip_y) { v0++; v1++; } }
+        u8 L[4] = {(u8)(u0 < 0 ? 0 : u0), (u8)(v0 < 0 ? 0 : v0), (u8)(u1 < u0 ? u0 : u1 > 255 ? 255 : u1), (u8)(v1 < v0 ? v0 : v1 > 255 ? 255 : v1)};
+        if (p->exact) { L[1] = (u8)p->row0; L[3] = (u8)(p->row1 > 255 ? 255 : p->row1); }
+        for (int i = 0; i < p->n; i++) memcpy(v[i].lim, L, 4);
+    }
+    VecPart part[2]; u8 lim[4]; memcpy(lim, v[0].lim, sizeof lim);
+    int parts = p->textured && !screen ? vectors_use(s, lim[0], lim[1], lim[2], lim[3], part) : 0;
+    bool last_u = true, last_v = true;                  /* polygons name the last texel, not the one after */
+    if (!parts && p->textured && !screen && p->kind == PRIM_POLY && !solid) {   /* some flipped ones do name the one after: they are exactly that big on the screen */
+        bool u = u1 > u0 && xmax - xmin == u1 - u0, w = v1 > v0 && ymax - ymin == v1 - v0;
+        if (u || w) { lim[2] = (u8)(lim[2] - u); lim[3] = (u8)(lim[3] - w); parts = vectors_use(s, lim[0], lim[1], lim[2], lim[3], part); last_u = !u; last_v = !w; }
+    }
+    if (parts) {
+        for (int k = 0; k < parts; k++) {
+            Vtx d[4]; memcpy(d, v, sizeof d);
+            bool only = parts == 1 && !part[k].glass && !part[k].solid, glass = p->semi && (part[k].glass || only);      /* unless the drawing says which parts are, all of it is see-through when the game says so */
+            for (int i = 0; i < p->n; i++) {
+                if (p->kind == PRIM_POLY) { d[i].u += last_u && p->v[i].u == u1 && u1 > u0; d[i].v += last_v && p->v[i].v == v1 && v1 > v0; }
+                use_drawing(&d[i], &part[k], (tex & ~(1u << 9)) | (u32)glass << 9, lim);
+            }
+            u32 at = cur->nv;
+            add_triangles(p, d, src, persp && solid);
+            atlas_slot = part[k].slot;
+            if (cur->nv > at) draw_op(s, glass && s->tp.blend == 2, screen, at, cur->nv - at);
+            atlas_slot = 0;
+        }
+        return;
+    }
+    u32 first = cur->nv;
+    if (p->kind == PRIM_LINE) {                         /* one-pixel-wide quad, placed by place_line */
+        if (too_big(&p->v[0], &p->v[1])) return;
+        cur->l = grow(cur->l, &cur->cap_l, cur->nl + 1, sizeof(Line));
+        cur->l[cur->nl++] = (Line){first, src[0], src[1]};
+        VSrc none = {0};
+        static const u8 k[6] = {0, 0, 1, 0, 1, 1};
+        for (int i = 0; i < 6; i++) { VSrc e = none; e.dx = v[k[i]].x; e.dy = v[k[i]].y; add_vertex(&v[k[i]], &e); }
+    } else add_triangles(p, v, src, (persp && solid) || p->exact);
+    u32 n = cur->nv - first;
+    if (!n) return;
+    bool sub = p->semi && s->tp.blend == 2;
+    if (sub && p->textured) {                           /* opaque texels first, then the subtractive ones */
+        draw_op(s, 0, screen, first, n);
+        u32 f2 = cur->nv;
+        for (u32 i = 0; i < n; i++) { Vtx a = cur->v[first + i]; VSrc b = cur->s[first + i]; add_vertex(&a, &b); }
+        draw_op(s, 1, screen, f2, n);
+    } else draw_op(s, sub, screen, first, n);
+}
+static void q_vram(int x, int y, int w, int h) {
+    if (x + w > 1024) { q_vram(x, y, 1024 - x, h); q_vram(0, y, x + w - 1024, h); return; }
+    if (y + h > 512) { q_vram(x, y, w, 512 - y); q_vram(x, 0, w, y + h - 512); return; }
+    vectors_touched(x, y, w, h);
+    Op *o = push_op(OP_VRAM);
+    o->x = x; o->y = y; o->w = w; o->h = h; o->first = cur->npx;
+    cur->px = grow(cur->px, &cur->cap_px, cur->npx + (u32)(w * h), sizeof(u16));
+    for (int j = 0; j < h; j++) memcpy(cur->px + cur->npx + j * w, &g_vram[y + j][x], (size_t)w * 2);
+    cur->npx += (u32)(w * h);
+}
+static void q_upload(int x, int y, int w, int h) {
+    bool wrap = x + w > 1024 || y + h > 512;
+    q_vram(x, y, w, h);
+    if (x == 0 && w > fb_w && w <= 512) fb_w = 512;     /* the loading screen after a race arrives while the race's narrower mode is still on */
+    if (wrap || x >= fb_w || gs.mode & 16) return;
+    if (h == 1) return;                                 /* a palette, kept in the row below the picture */
+    for (int s = 0; s < 2; s++) {
+        int y0 = y > s * 256 ? y : s * 256, y1 = y + h < s * 256 + 256 ? y + h : s * 256 + 256;
+        if (y0 >= y1) continue;
+        Op *o = push_op(OP_BLIT);
+        o->surf = (u8)s; o->x = x; o->y = y0; o->w = x + w > fb_w ? fb_w - x : w; o->h = y1 - y0;
+    }
+    VecPart part[2]; int parts = y >> 8 == (y + h - 1) >> 8 && x + w <= fb_w ? vectors_screen(x, y, w, h, part) : 0;
+    for (int k = 0; k < parts; k++) {                   /* a drawing over (parts of) the picture */
+        const u32 first = cur->nv; const VSrc none = {0};
+        for (int i = 0; i < 6; i++) {
+            static const u8 q[6] = {0, 1, 2, 1, 3, 2};
+            float px = q[i] & 1 ? (float)w : 0, py = q[i] & 2 ? (float)h : 0;
+            Vtx v = {(float)x + px, (float)(y & 255) + py, 1, {255, 255, 255, 255}, part[k].x + px * part[k].sx, part[k].y + py * part[k].sy, 0, 0, {0}};
+            u32 x1 = (u32)(part[k].x + (float)w * part[k].sx + .5f), y1 = (u32)(part[k].y + (float)h * part[k].sy + .5f);
+            v.tex = 1u << 7 | 1u << 8 | TEX_VECTOR | (u32)part[k].layer << 16; v.win = (u32)part[k].x | (u32)part[k].y << 16;
+            v.lim[0] = (u8)x1; v.lim[1] = (u8)(x1 >> 8); v.lim[2] = (u8)y1; v.lim[3] = (u8)(y1 >> 8);
+            add_vertex(&v, &none);
+        }
+        GpuState st = {.clip_x0 = x, .clip_y0 = y, .clip_x1 = x + w - 1, .clip_y1 = y + h - 1};
+        atlas_slot = part[k].slot; draw_op(&st, 0, 0, first, 6); atlas_slot = 0;
+    }
+}
+static void q_copy(int sx, int sy, int dx, int dy, int w, int h) { (void)sx; (void)sy; if (dx < fb_w && w * h < 16) return; q_upload(dx, dy, w, h); }
+static void next_frame(int surf);
+static void q_fill(int x, int y, int w, int h, u32 rgb) {
+    if (x >= fb_w) { q_vram(x, y, w, h); return; }
+    if (x == 0 && w >= fb_w && h >= 200) next_frame(y >> 8 & 1);
+    Op *o = push_op(OP_CLEAR);
+    o->surf = (u8)(y >> 8 & 1); o->x = x; o->y = y; o->w = w; o->h = h; o->rgb = rgb;
+    if (gs.mode & 16) q_vram(x, y, w, h);
+}
+static void q_readback(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; }
+static void q_flip(int x, int y) { (void)x; (void)y; }
+static const GpuBackend backend = {q_prim, q_fill, q_copy, q_upload, q_readback, q_flip};
+
+/* ---- device objects --------------------------------------------------- */
+static SDL_GPUShader *shader(const uint32_t *code, size_t n, SDL_GPUShaderStage st, u32 samplers, u32 ubo) {
+    SDL_GPUShaderCreateInfo i = {.code = (const Uint8 *)code, .code_size = n, .entrypoint = "main", .format = SDL_GPU_SHADERFORMAT_SPIRV,
+                                 .stage = st, .num_samplers = samplers, .num_uniform_buffers = ubo};
+    SDL_GPUShader *s = SDL_CreateGPUShader(dev, &i);
+    if (!s) rs_fatal("shader: %s", SDL_GetError());
+    return s;
+}
+static SDL_GPUSampleCount samples(void) {
+    SDL_GPUSampleCount c = g_render.msaa >= 8 ? SDL_GPU_SAMPLECOUNT_8 : g_render.msaa >= 4 ? SDL_GPU_SAMPLECOUNT_4 : g_render.msaa >= 2 ? SDL_GPU_SAMPLECOUNT_2 : SDL_GPU_SAMPLECOUNT_1;
+    while (c > SDL_GPU_SAMPLECOUNT_1 && !SDL_GPUTextureSupportsSampleCount(dev, FMT, c)) c--;
+    return c;
+}
+static SDL_GPUGraphicsPipeline *pipeline(SDL_GPUShader *v, SDL_GPUShader *f, bool prim, bool sub, SDL_GPUSampleCount sc, SDL_GPUTextureFormat fmt) {
+    static const SDL_GPUVertexAttribute at[] = {
+        {0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, 0}, {1, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, 12}, {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, 16},
+        {3, 0, SDL_GPU_VERTEXELEMENTFORMAT_UINT2, 24}, {4, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4, 32}};
+    SDL_GPUVertexBufferDescription vb = {.slot = 0, .pitch = sizeof(Vtx), .input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX};
+    SDL_GPUColorTargetDescription ct = {.format = fmt};
+    if (prim) ct.blend_state = (SDL_GPUColorTargetBlendState){
+        .enable_blend = true, .color_blend_op = sub ? SDL_GPU_BLENDOP_REVERSE_SUBTRACT : SDL_GPU_BLENDOP_ADD,
+        .src_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE, .dst_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA,
+        .alpha_blend_op = SDL_GPU_BLENDOP_ADD, .src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO, .dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE};
+    SDL_GPUGraphicsPipelineCreateInfo i = {
+        .vertex_shader = v, .fragment_shader = f, .primitive_type = prim ? SDL_GPU_PRIMITIVETYPE_TRIANGLELIST : SDL_GPU_PRIMITIVETYPE_TRIANGLESTRIP,
+        .rasterizer_state = {.enable_depth_clip = true}, .multisample_state = {.sample_count = sc}, .target_info = {.color_target_descriptions = &ct, .num_color_targets = 1}};
+    if (prim) i.vertex_input_state = (SDL_GPUVertexInputState){&vb, 1, at, SDL_arraysize(at)};
+    SDL_GPUGraphicsPipeline *p = SDL_CreateGPUGraphicsPipeline(dev, &i);
+    if (!p) rs_fatal("pipeline: %s", SDL_GetError());
+    return p;
+}
+static SDL_GPUTexture *texture(SDL_GPUTextureFormat f, int w, int h, SDL_GPUTextureUsageFlags us, SDL_GPUSampleCount sc) {
+    SDL_GPUTextureCreateInfo i = {.type = SDL_GPU_TEXTURETYPE_2D, .format = f, .usage = us, .width = (Uint32)w, .height = (Uint32)h, .layer_count_or_depth = 1, .num_levels = 1, .sample_count = sc};
+    SDL_GPUTexture *t = SDL_CreateGPUTexture(dev, &i);
+    if (!t) rs_fatal("texture: %s", SDL_GetError());
+    return t;
+}
+static void make_targets(void) {
+    out_w = g_render.width; out_h = g_render.height;
+    SDL_GPUSampleCount sc = samples();
+    for (int i = 0; i < 2; i++) {
+        SDL_ReleaseGPUTexture(dev, t_ms[i]); SDL_ReleaseGPUTexture(dev, t_surf[i]);
+        t_ms[i] = sc > SDL_GPU_SAMPLECOUNT_1 ? texture(FMT, out_w, out_h, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, sc) : NULL;
+        t_surf[i] = texture(FMT, out_w, out_h, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER, SDL_GPU_SAMPLECOUNT_1);
+    }
+    SDL_ReleaseGPUTexture(dev, t_copy); SDL_ReleaseGPUTexture(dev, t_hist); t_copy = t_hist = NULL;
+    SDL_ReleaseGPUTexture(dev, t_out);
+    t_out = texture(FMT, out_w, out_h, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER, SDL_GPU_SAMPLECOUNT_1);
+    SDL_ReleaseGPUTransferBuffer(dev, tread);
+    tread = SDL_CreateGPUTransferBuffer(dev, &(SDL_GPUTransferBufferCreateInfo){.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, .size = (Uint32)(out_w * out_h * 4)});
+    /* fresh targets start black */
+    SDL_GPUCommandBuffer *cb = SDL_AcquireGPUCommandBuffer(dev);
+    for (int i = 0; i < 2; i++) {
+        SDL_GPUColorTargetInfo t = {.texture = t_ms[i] ? t_ms[i] : t_surf[i], .load_op = SDL_GPU_LOADOP_CLEAR, .store_op = SDL_GPU_STOREOP_STORE, .clear_color = {0, 0, 0, 1}};
+        SDL_EndGPURenderPass(SDL_BeginGPURenderPass(cb, &t, 1, NULL));
+        t.texture = t_surf[i];
+        SDL_EndGPURenderPass(SDL_BeginGPURenderPass(cb, &t, 1, NULL));
+    }
+    SDL_SubmitGPUCommandBuffer(cb);
+}
+bool render_init(SDL_Window *win, const char *driver) {
+    window = win;
+    dev = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, driver);
+    if (!dev) { fprintf(stderr, "Vulkan: %s\n", SDL_GetError()); return false; }
+    SDL_PropertiesID pr = SDL_GetGPUDeviceProperties(dev);
+    printf("renderer: %s on %s (%s)\n", SDL_GetGPUDeviceDriver(dev), SDL_GetStringProperty(pr, SDL_PROP_GPU_DEVICE_NAME_STRING, "?"),
+           SDL_GetStringProperty(pr, SDL_PROP_GPU_DEVICE_DRIVER_NAME_STRING, "?"));
+    SDL_GPUTextureFormat sf = FMT;
+    if (win) {
+        if (!SDL_ClaimWindowForGPUDevice(dev, win)) { fprintf(stderr, "Vulkan: %s\n", SDL_GetError()); return false; }
+        SDL_GPUPresentMode pm = SDL_GPU_PRESENTMODE_VSYNC;
+        if (!g_render.vsync) pm = SDL_WindowSupportsGPUPresentMode(dev, win, SDL_GPU_PRESENTMODE_MAILBOX) ? SDL_GPU_PRESENTMODE_MAILBOX :
+                                  SDL_WindowSupportsGPUPresentMode(dev, win, SDL_GPU_PRESENTMODE_IMMEDIATE) ? SDL_GPU_PRESENTMODE_IMMEDIATE : pm;
+        SDL_SetGPUSwapchainParameters(dev, win, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, pm);
+        sf = SDL_GetGPUSwapchainTextureFormat(dev, win);
+    }
+    SDL_GPUShader *pv = shader(prim_vert_spv, sizeof prim_vert_spv, SDL_GPU_SHADERSTAGE_VERTEX, 0, 1),
+                  *pf = shader(prim_frag_spv, sizeof prim_frag_spv, SDL_GPU_SHADERSTAGE_FRAGMENT, 3, 1),
+                  *bv = shader(blit_vert_spv, sizeof blit_vert_spv, SDL_GPU_SHADERSTAGE_VERTEX, 0, 1),
+                  *bf = shader(blit_frag_spv, sizeof blit_frag_spv, SDL_GPU_SHADERSTAGE_FRAGMENT, 2, 1);
+    p_add = pipeline(pv, pf, true, false, samples(), FMT);
+    p_sub = pipeline(pv, pf, true, true, samples(), FMT);
+    p_blit = pipeline(bv, bf, false, false, samples(), FMT);
+    p_show = pipeline(bv, bf, false, false, SDL_GPU_SAMPLECOUNT_1, FMT);
+    (void)sf;
+    SDL_ReleaseGPUShader(dev, pv); SDL_ReleaseGPUShader(dev, pf); SDL_ReleaseGPUShader(dev, bv); SDL_ReleaseGPUShader(dev, bf);
+    SDL_GPUSamplerCreateInfo si = {.min_filter = SDL_GPU_FILTER_NEAREST, .mag_filter = SDL_GPU_FILTER_NEAREST, .mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST,
+        .address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE, .address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE, .address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE};
+    s_near = SDL_CreateGPUSampler(dev, &si);
+    si.min_filter = si.mag_filter = SDL_GPU_FILTER_LINEAR;
+    s_lin = SDL_CreateGPUSampler(dev, &si);
+    si.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_LINEAR; si.mip_lod_bias = -0.5f; si.max_lod = 3;
+    s_vec = SDL_CreateGPUSampler(dev, &si);
+    t_vram = texture(SDL_GPU_TEXTUREFORMAT_R16_UINT, 1024, 512, SDL_GPU_TEXTUREUSAGE_SAMPLER, SDL_GPU_SAMPLECOUNT_1);
+    make_targets();
+    gpu_set_backend(&backend);
+    q_vram(0, 0, 1024, 512);
+    return true;
+}
+void render_size(int *w, int *h) { *w = out_w; *h = out_h; }
+void render_resize(int w, int h) { if (w > 0 && h > 0) { g_render.width = w; g_render.height = h; } }
+void render_quit(void) { if (!dev) return; gpu_set_backend(NULL); SDL_WaitForGPUIdle(dev); if (window) SDL_ReleaseWindowFromGPUDevice(dev, window); SDL_DestroyGPUDevice(dev); dev = NULL; }
+
+/* ---- drawing ---------------------------------------------------------- */
+static SDL_GPURenderPass *rp; static int rp_surf;
+static SDL_GPUCommandBuffer *cmd;
+static void end_pass(void) { if (rp) { SDL_EndGPURenderPass(rp); rp = NULL; } }
+static void begin_pass(int s) {
+    if (rp && rp_surf == s) return;
+    end_pass();
+    SDL_GPUColorTargetInfo t = {.texture = t_surf[s], .load_op = SDL_GPU_LOADOP_LOAD, .store_op = SDL_GPU_STOREOP_STORE};
+    if (t_ms[s]) { t.texture = t_ms[s]; t.resolve_texture = t_surf[s]; t.store_op = SDL_GPU_STOREOP_RESOLVE_AND_STORE; }
+    rp = SDL_BeginGPURenderPass(cmd, &t, 1, NULL);
+    rp_surf = s;
+}
+/* framebuffer pixels -> output pixels; also maps the wide margins */
+static float sx, sy, ox;
+static void set_scissor(const int c[4], int s, bool clear) {
+    /* The 512-wide menus are flat 4:3 pages that park spare tiles just off screen: only a race uses the margins. */
+    bool full = c[0] <= 0 && whole_width(c[2]) && (clear || fb_w == 320);
+    float x0 = full ? 0 : ((float)c[0] + ox) * sx, x1 = full ? (float)out_w : ((float)c[2] + ox) * sx;
+    float y0 = (float)(c[1] - s * 256) * sy, y1 = (float)(c[3] - s * 256) * sy;
+    x0 = SDL_clamp(x0, 0, (float)out_w); x1 = SDL_clamp(x1, x0, (float)out_w); y0 = SDL_clamp(y0, 0, (float)out_h); y1 = SDL_clamp(y1, y0, (float)out_h);
+    SDL_Rect r = {(int)(x0 + .5f), (int)(y0 + .5f), 0, 0};
+    r.w = (int)(x1 + .5f) - r.x; r.h = (int)(y1 + .5f) - r.y;
+    SDL_SetGPUScissor(rp, &r);
+}
+static void blit(SDL_GPUGraphicsPipeline *p, float x0, float y0, float x1, float y1, const float src[4], int mode, int sxp, int syp, SDL_GPUTexture *tx) {
+    float vu[8] = {x0 / (float)out_w * 2 - 1, 1 - y0 / (float)out_h * 2, x1 / (float)out_w * 2 - 1, 1 - y1 / (float)out_h * 2, src[0], src[1], src[2], src[3]};
+    int fu[4] = {mode, sxp, syp, 0};
+    SDL_GPUTextureSamplerBinding b[2] = {{t_vram, s_near}, {tx, s_lin}};
+    SDL_BindGPUGraphicsPipeline(rp, p);
+    SDL_BindGPUFragmentSamplers(rp, 0, b, 2);
+    SDL_PushGPUVertexUniformData(cmd, 0, vu, sizeof vu);
+    SDL_PushGPUFragmentUniformData(cmd, 0, fu, sizeof fu);
+    SDL_DrawGPUPrimitives(rp, 4, 1, 0, 0);
+}
+static void reset_frame(Frame *f) { f->no = f->nv = f->nl = f->npx = f->nr = f->ng = f->done_o = f->indexed = f->matched_nr = 0; f->n_3d = f->n_point = f->n_fixed = 0; f->cleared = f->cut = false; f->lens = 0; }
+
+/* ---- motion between frames -------------------------------------------- */
+static void to_view(const float r[9], const float t[3], const float v[3], float out[3]) {
+    for (int i = 0; i < 3; i++) out[i] = r[i * 3] * v[0] + r[i * 3 + 1] * v[1] + r[i * 3 + 2] * v[2] + t[i];
+}
+static float turn_cos(const float a[9], const float b[9]) {      /* cosine of the largest turn of any axis */
+    float m = 1;
+    for (int i = 0; i < 3; i++) {
+        const float *p = a + i * 3, *q = b + i * 3;
+        float d = p[0] * q[0] + p[1] * q[1] + p[2] * q[2], n = SDL_sqrtf((p[0] * p[0] + p[1] * p[1] + p[2] * p[2]) * (q[0] * q[0] + q[1] * q[1] + q[2] * q[2]));
+        if (n > 1e-6f && d / n < m) m = d / n;
+    }
+    return m;
+}
+static bool invert(const float m[9], float o[9]) {
+    float a = m[4] * m[8] - m[5] * m[7], b = m[5] * m[6] - m[3] * m[8], c = m[3] * m[7] - m[4] * m[6], d = m[0] * a + m[1] * b + m[2] * c;
+    if (d > -1e-6f && d < 1e-6f) return false;
+    float k = 1 / d;
+    o[0] = a * k; o[1] = (m[2] * m[7] - m[1] * m[8]) * k; o[2] = (m[1] * m[5] - m[2] * m[4]) * k;
+    o[3] = b * k; o[4] = (m[0] * m[8] - m[2] * m[6]) * k; o[5] = (m[2] * m[3] - m[0] * m[5]) * k;
+    o[6] = c * k; o[7] = (m[1] * m[6] - m[0] * m[7]) * k; o[8] = (m[0] * m[4] - m[1] * m[3]) * k;
+    return true;
+}
+static u32 key_hash(u32 k) { return (k * 0x9E3779B1u) >> 8; }
+/* The game splits large polygons near the camera and rounds the new corners to whole
+ * units. A neighbour that was not split still has the straight edge, so a sliver opens
+ * between them: under a pixel on a PS1, several at our size. Put such a corner back in
+ * the exact middle of the edge. Corners of corners need another round. */
+static void close_gaps(Frame *f) {
+    if (!g_render.precise) return;
+    for (int round = 0; round < 3; round++) for (u32 i = 0; i + 2 < f->nv; i += 3) {
+        const VSrc *s = &f->s[i];
+        if (s[0].mode != V_3D) continue;
+        for (int k = 0; k < 3; k++) {
+            const VSrc *sa = &s[k], *sb = &s[(k + 1) % 3];
+            const FRec *a = &f->r[sa->rec - 1], *b = &f->r[sb->rec - 1];
+            if (sa->dx || sa->dy || sb->dx || sb->dy || a->g != b->g) continue;
+            int m[3] = {(a->v[0] + b->v[0]) / 2, (a->v[1] + b->v[1]) / 2, (a->v[2] + b->v[2]) / 2};
+            u32 key = prov_key(m[0], m[1], m[2]);
+            for (u32 j = f->head[key_hash(key) & f->hmask]; j; j = f->next[j - 1]) {
+                FRec *r = &f->r[j - 1];
+                if (r->key != key || f->g[r->g].same != f->g[a->g].same || r->v[0] != m[0] || r->v[1] != m[1] || r->v[2] != m[2] || r == a || r == b) continue;
+                for (int c = 0; c < 3; c++) r->e[c] = (a->e[c] + b->e[c]) / 2;
+            }
+        }
+    }
+    for (u32 i = 0; i < f->nr; i++) {
+        FRec *r = &f->r[i];
+        if (!r->a) continue;
+        const float *a = f->r[r->a - 1].e, *b = f->r[r->b - 1].e;
+        float d[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]}, l2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+        float s = l2 > 0 ? (((float)r->v[0] - a[0]) * d[0] + ((float)r->v[1] - a[1]) * d[1] + ((float)r->v[2] - a[2]) * d[2]) / l2 : 0;
+        s = SDL_clamp(s, 0.f, 1.f);
+        for (int c = 0; c < 3; c++) r->e[c] = a[c] + d[c] * s;
+    }
+}
+static void index_keys(Frame *f) {                      /* also places every vertex in this frame's own view */
+    if (f->indexed == f->nr && f->nr) return;
+    f->indexed = f->nr;
+    for (u32 i = 0; i < f->ng; i++) {                    /* one transform is often loaded several times */
+        FGroup *g = &f->g[i]; g->same = (int)i;
+        for (u32 j = i; j-- > 0 && i - j < 512;)
+            if (!memcmp(f->g[j].m.r, g->m.r, sizeof(ProvGroup) - offsetof(ProvGroup, r))) { g->same = f->g[j].same; break; }
+    }
+    u32 n = 1024;
+    while (n < f->nr * 2) n *= 2;
+    f->head = grow(f->head, &f->cap_h, n, sizeof(u32)); f->next = grow(f->next, &f->cap_n, f->nr + 1, sizeof(u32));
+    memset(f->head, 0, n * sizeof(u32)); f->hmask = n - 1;
+    for (u32 i = 0; i < f->nr; i++) { u32 h = key_hash(f->r[i].key) & f->hmask; f->next[i] = f->head[h]; f->head[h] = i + 1; }
+    close_gaps(f);
+    for (u32 i = 0; i < f->nr; i++) { FRec *r = &f->r[i]; to_view(f->g[r->g].m.r, f->g[r->g].m.t, r->e, r->p0); memcpy(r->p1, r->p0, sizeof r->p1); }
+}
+static float dist2(const float a[3], const float b[3]) { float x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2]; return x * x + y * y + z * z; }
+
+/* The rigid motion of one object between the two frames, usable for things attached to it. */
+static void learn_motion(FGroup *g, const ProvGroup *b) {
+    float inv[9];
+    if (g->spin || !invert(g->m.r, inv)) return;
+    for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++)
+        g->mr[i * 3 + j] = b->r[i * 3] * inv[j] + b->r[i * 3 + 1] * inv[3 + j] + b->r[i * 3 + 2] * inv[6 + j];
+    for (int i = 0; i < 3; i++) g->mt[i] = b->t[i] - (g->mr[i * 3] * g->m.t[0] + g->mr[i * 3 + 1] * g->m.t[1] + g->mr[i * 3 + 2] * g->m.t[2]);
+    g->moves = true;
+}
+static void carry(const FGroup *g, const float p[3], float o[3]) {
+    for (int i = 0; i < 3; i++) o[i] = g->mr[i * 3] * p[0] + g->mr[i * 3 + 1] * p[1] + g->mr[i * 3 + 2] * p[2] + g->mt[i];
+}
+static void settle(Frame *f, const Frame *n, int i, int next) {
+    FGroup *g = &f->g[i];
+    g->next = next;
+    g->spin = turn_cos(g->m.r, n->g[next].m.r) < 0.82f;                         /* over ~35 degrees: a wheel, not a turn */
+    learn_motion(g, &n->g[next].m);
+}
+/* Finds each object of f in the next frame, n. Most have a model of their own. Copies
+ * of one model (every wheel of every car) are told apart by where they should be:
+ * carried along by the nearest object already found, normally the car they are on.
+ * Returns the group that stands for the world and camera, or -1. */
+enum { CAND = 32, VOTES = 16 };
+typedef struct { int g[CAND]; u16 n[CAND]; u16 votes; } Tally;
+typedef struct { float cost; int i, j; } Pair;
+static int by_cost(const void *a, const void *b) { float x = ((const Pair *)a)->cost, y = ((const Pair *)b)->cost; return (x > y) - (x < y); }
+static int match_objects(Frame *f, Frame *n) {
+    static Tally *tl; static int *owner; static Pair *pr; static u32 cap_t, cap_o, cap_p;
+    tl = grow(tl, &cap_t, f->ng + 1, sizeof *tl); memset(tl, 0, f->ng * sizeof *tl);
+    owner = grow(owner, &cap_o, n->ng + 1, sizeof *owner); for (u32 i = 0; i < n->ng; i++) owner[i] = -1;
+    for (u32 i = 0; i < f->ng; i++) { FGroup *g = &f->g[i]; g->next = g->anchor = -1; g->spin = g->sure = g->moves = false; }
+    /* Which objects of the next frame are made of the same vertices? */
+    for (u32 i = 0; i < f->nr; i++) {
+        const FRec *r = &f->r[i]; Tally *t = &tl[f->g[r->g].same];
+        if (t->votes >= VOTES) continue;
+        bool hit = false;
+        for (u32 k = n->head[key_hash(r->key) & n->hmask]; k; k = n->next[k - 1]) {
+            const FRec *q = &n->r[k - 1];
+            if (q->key != r->key) continue;
+            hit = true;
+            int g = n->g[q->g].same, c = 0;
+            while (c < CAND && t->n[c] && t->g[c] != g) c++;
+            if (c < CAND) { t->g[c] = g; t->n[c]++; }
+        }
+        t->votes += hit;                                 /* vertices that left the view have no say */
+    }
+    enum { SHARED = -2 };
+    for (u32 i = 0; i < f->ng; i++) {
+        Tally *t = &tl[i]; u16 best = 0; int m = 0;
+        for (int c = 0; c < CAND && t->n[c]; c++) best = SDL_max(best, t->n[c]);
+        for (int c = 0; c < CAND && t->n[c]; c++) if (t->n[c] * 4 >= best) { t->g[m] = t->g[c]; t->n[m++] = t->n[c]; }
+        if (m < CAND) t->n[m] = 0;
+        t->votes = (u16)m;                               /* from here on: number of candidates */
+        for (int c = 0; c < m; c++) owner[t->g[c]] = owner[t->g[c]] == -1 ? (int)i : SHARED;
+    }
+    int cam = -1;
+    for (u32 i = 0; i < f->ng; i++) f->g[i].sure = tl[i].votes == 1 && owner[tl[i].g[0]] == (int)i;
+    for (u32 i = 0; i < f->ng; i++) {
+        FGroup *g = &f->g[i];
+        if (!g->sure) continue;
+        settle(f, n, (int)i, tl[i].g[0]);
+        if (g->moves && (cam < 0 || g->n > f->g[cam].n)) cam = (int)i;
+    }
+    if (cam < 0) return -1;
+    for (u32 i = 0; i < n->ng; i++) if (owner[i] == SHARED || (owner[i] >= 0 && !f->g[owner[i]].sure)) owner[i] = -1;
+    for (int level = 1; level <= CAND; level++) {        /* the least common models first: they carry the rest */
+        u32 np = 0;
+        for (u32 i = 0; i < f->ng; i++) {
+            FGroup *g = &f->g[i];
+            if (g->sure || tl[i].votes != level) continue;
+            float near = 300 * 300, at[3];
+            g->anchor = cam;
+            for (u32 a = 0; a < f->ng; a++) {
+                if (!f->g[a].moves) continue;
+                float d = dist2(f->g[a].m.t, g->m.t);
+                if (d < near) { near = d; g->anchor = (int)a; }
+            }
+            carry(&f->g[g->anchor], g->m.t, at);
+            for (int c = 0; c < level; c++) {
+                float d = dist2(at, n->g[tl[i].g[c]].m.t);
+                if (d > 500 * 500 || owner[tl[i].g[c]] >= 0) continue;
+                pr = grow(pr, &cap_p, np + 1, sizeof *pr);
+                pr[np++] = (Pair){d, (int)i, tl[i].g[c]};
+            }
+        }
+        qsort(pr, np, sizeof *pr, by_cost);
+        for (u32 k = 0; k < np; k++) {
+            if (f->g[pr[k].i].next >= 0 || owner[pr[k].j] >= 0) continue;
+            owner[pr[k].j] = pr[k].i;
+            settle(f, n, pr[k].i, pr[k].j);
+            f->copies++; if (pr[k].cost > 40 * 40) f->misfits++;
+        }
+    }
+    for (u32 i = 0; i < f->ng; i++) {
+        FGroup *g = &f->g[i];
+        if (g->next < 0 && g->anchor < 0) g->anchor = cam;                      /* gone from the next frame: moves with the world */
+        if (g->same != (int)i) { const FGroup *q = &f->g[g->same]; g->next = q->next; g->anchor = q->anchor; g->spin = q->spin; }
+    }
+    return cam;
+}
+/* Works out where every vertex of f will be in the next frame, n. */
+static void match_frames(Frame *f, Frame *n) {
+    index_keys(f); index_keys(n);
+    f->matched_nr = n->nr;
+    for (u32 i = 0; i < f->nr; i++) memcpy(f->r[i].p1, f->r[i].p0, sizeof f->r[i].p1);
+    f->cut = true; f->lens = 0; f->copies = f->misfits = 0;
+    if (!f->nr || !n->nr || !f->cleared || n->vb - f->vb > 6) return;
+    int cam = match_objects(f, n);
+    u32 found = 0;
+    for (u32 i = 0; i < f->ng; i++) if (f->g[i].next >= 0) found += f->g[i].n;
+    if (cam < 0 || found * 5 < f->nr) return;                                    /* a different view altogether */
+    f->cut = false;
+    f->lens0 = f->g[cam].m.h; f->lens = n->g[f->g[cam].next].m.h;
+    for (u32 i = 0; i < f->nr; i++) {
+        FRec *r = &f->r[i]; const FGroup *g = &f->g[r->g];
+        if (g->next < 0) { carry(&f->g[g->anchor], r->p0, r->p1); continue; }
+        const ProvGroup *m1 = &n->g[g->next].m;
+        if (g->spin) {                                   /* keep its rotation, relative to what it is attached to */
+            const FGroup *a = g->anchor >= 0 ? &f->g[g->anchor] : NULL;
+            float d[3] = {r->p0[0] - g->m.t[0], r->p0[1] - g->m.t[1], r->p0[2] - g->m.t[2]};
+            for (int k = 0; k < 3; k++) r->p1[k] = m1->t[k] + (a ? a->mr[k * 3] * d[0] + a->mr[k * 3 + 1] * d[1] + a->mr[k * 3 + 2] * d[2] : d[k]);
+            continue;
+        }
+        const float *v1 = r->e;                            /* the vertex itself may move (particles, ripples) */
+        if (!(r->key >> 31) && !r->a) for (u32 k = n->head[key_hash(r->key) & n->hmask]; k; k = n->next[k - 1])
+            if (n->r[k - 1].key == r->key && n->g[n->r[k - 1].g].same == g->next) { if (memcmp(n->r[k - 1].v, r->v, sizeof r->v)) v1 = n->r[k - 1].e; break; }
+        to_view(m1->r, m1->t, v1, r->p1);
+        if (v1 != r->e) {
+            float still[3], far = r->p0[2] * 0.5f + 200;
+            to_view(m1->r, m1->t, r->e, still);
+            if (dist2(still, r->p1) > far * far) memcpy(r->p1, still, sizeof still);                          /* slot reused by a new particle */
+        }
+    }
+}
+/* Positions of all queued vertices at moment t: 0 = as the game drew them, 1 = next frame. */
+static void place_vertex(Vtx *v, const VSrc *s, const Frame *f) {
+    if (s->mode == V_FIXED) return;
+    const FRec *r = &f->r[s->rec - 1];
+    if (s->mode == V_3D) {                               /* a pixel offset is a fixed distance in the world */
+        v->x = r->hx + s->dx * r->p0[2] + s->ox * r->z; v->y = r->hy + s->dy * r->p0[2] + s->oy * r->z; v->w = r->z;
+        return;
+    }
+    if (r->p0[2] < 1) return;
+    float hx = r->hx, hy = r->hy, z = r->z;
+    if (z < f->near_z) {                                 /* as the GTE does: no closer than this. Shapes that are entirely past it are dropped below */
+        const FGroup *g = &f->g[r->g];
+        hx += g->ox * (f->near_z - z); hy += g->oy * (f->near_z - z); z = f->near_z;
+    }
+    float k = r->p0[2] / z;                              /* sprites grow as they approach */
+    v->x = hx / z + s->ox + s->dx * k; v->y = hy / z + s->oy + s->dy * k; v->w = 1;
+}
+static bool passed(const Frame *f, const VSrc *s) { return s->rec && f->r[s->rec - 1].z < f->near_z; }
+static void place_all(Frame *f, float t) {
+    float h = 0; u32 most = 0;
+    for (u32 i = 0; i < f->ng; i++) {                    /* the lens zooms with speed: blend it too */
+        FGroup *g = &f->g[i];
+        g->h = g->m.h; g->ox = g->m.ox; g->oy = g->m.oy;
+        if (f->lens > 0 && g->m.h == f->lens0) g->h += (f->lens - f->lens0) * t;
+        if (g->n > most) { most = g->n; h = g->h; }
+    }
+    f->near_z = h / 2;                                   /* the GTE cannot project anything closer */
+    for (u32 i = 0; i < f->nr; i++) {
+        FRec *r = &f->r[i]; const FGroup *m = &f->g[r->g];
+        float x = r->p0[0] + (r->p1[0] - r->p0[0]) * t, y = r->p0[1] + (r->p1[1] - r->p0[1]) * t;
+        r->z = r->p0[2] + (r->p1[2] - r->p0[2]) * t;
+        r->hx = x * m->h + m->ox * r->z; r->hy = y * m->h + m->oy * r->z;
+    }
+    for (u32 i = 0; i < f->nv; i++) place_vertex(&f->v[i], &f->s[i], f);
+    for (u32 i = 0; i + 2 < f->nv; i += 3) {             /* sprites would fill the screen as they pass the camera; solid shapes the GPU cuts off properly */
+        const VSrc *q = &f->s[i]; Vtx *v = &f->v[i];
+        if (q[0].mode == V_POINT && q[1].mode == V_POINT && q[2].mode == V_POINT && passed(f, &q[0]) && passed(f, &q[1]) && passed(f, &q[2])) for (int k = 0; k < 3; k++) v[k].x = v[k].y = v[k].w = 0;
+        if (q[0].mode != V_3D || (q[0].dx == 0 && q[0].dy == 0 && q[1].dx == 0 && q[1].dy == 0 && q[2].dx == 0 && q[2].dy == 0)) continue;
+        if (v[0].w + v[1].w + v[2].w < f->near_z * 3) for (int k = 0; k < 3; k++) v[k].x = v[k].y = v[k].w = 0;
+    }
+    for (u32 i = 0; i < f->nl; i++) {
+        const Line *l = &f->l[i]; Vtx *v = &f->v[l->at], a = v[0], b = v[2];
+        a.x = f->s[l->at].dx; a.y = f->s[l->at].dy; b.x = f->s[l->at + 2].dx; b.y = f->s[l->at + 2].dy;
+        VSrc sa = l->a, sb = l->b;
+        if (sa.mode) sa.mode = V_POINT;
+        if (sb.mode) sb.mode = V_POINT;
+        bool pa = passed(f, &sa), pb = passed(f, &sb);
+        if (pa && pb) { for (int j = 0; j < 6; j++) v[j].x = v[j].y = v[j].w = 0; continue; }
+        place_vertex(&a, &sa, f); place_vertex(&b, &sb, f);
+        if ((pa && sb.rec) || (pb && sa.rec)) {          /* a spark flying past: cut it off where it passes */
+            const FRec *n = &f->r[(pa ? sa : sb).rec - 1], *m = &f->r[(pa ? sb : sa).rec - 1];
+            const Vtx in = pa ? b : a; Vtx *o = pa ? &a : &b;
+            float k = (f->near_z - m->z) / (n->z - m->z);
+            o->x = (m->hx + (n->hx - m->hx) * k) / f->near_z + (pa ? sa : sb).ox; o->y = (m->hy + (n->hy - m->hy) * k) / f->near_z + (pa ? sa : sb).oy;
+            for (int j = 0; j < 3; j++) o->col[j] = (u8)((float)in.col[j] + ((float)o->col[j] - (float)in.col[j]) * k);
+        }
+        float dx = b.x - a.x, dy = b.y - a.y, len = SDL_sqrtf(dx * dx + dy * dy);
+        if (len < 0.01f) { dx = 1; dy = 0; len = 1; }
+        float nx = -dy / len * 0.5f, ny = dx / len * 0.5f, ex = dx / len * 0.5f, ey = dy / len * 0.5f;
+        Vtx q[4] = {a, a, b, b};
+        for (int k = 0; k < 4; k++) {
+            float sgn = k & 1 ? -1.f : 1.f, e = k < 2 ? -1.f : 1.f;
+            q[k].x += 0.5f + nx * sgn + ex * e; q[k].y += 0.5f + ny * sgn + ey * e; q[k].w = 1;
+        }
+        static const u8 k[6] = {0, 1, 2, 1, 3, 2};
+        for (int j = 0; j < 6; j++) v[j] = q[k[j]];
+    }
+}
+
+/* Draws ops from `first` on. VRAM updates are applied once, however often a frame is redrawn. */
+static void copy_surface(int s, SDL_GPUTexture **to) {
+    end_pass();
+    if (!*to) *to = texture(FMT, out_w, out_h, SDL_GPU_TEXTUREUSAGE_SAMPLER, SDL_GPU_SAMPLECOUNT_1);
+    SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cmd);
+    SDL_CopyGPUTextureToTexture(cp, &(SDL_GPUTextureLocation){.texture = t_surf[s]}, &(SDL_GPUTextureLocation){.texture = *to}, (Uint32)out_w, (Uint32)out_h, 1, false);
+    SDL_EndGPUCopyPass(cp);
+}
+static void run_ops(Frame *f, u32 first) {
+    float since = (float)(now_at - hist_at) / now_span; bool blurred = false;
+    sx = (float)out_w / view_w(); ox = render_wide_margin();
+    GpuDisplay d = gpu_display();
+    sy = (float)out_h / (float)(d.h < 200 || d.h > 256 ? 256 : d.h);
+    if (f->nv) {
+        u32 need = f->nv * (u32)sizeof(Vtx);
+        if (need > vbuf_cap) {
+            vbuf_cap = need * 2 > 1u << 20 ? need * 2 : 1u << 20;
+            SDL_ReleaseGPUBuffer(dev, vbuf); SDL_ReleaseGPUTransferBuffer(dev, tbuf);
+            vbuf = SDL_CreateGPUBuffer(dev, &(SDL_GPUBufferCreateInfo){.usage = SDL_GPU_BUFFERUSAGE_VERTEX, .size = vbuf_cap});
+            tbuf = SDL_CreateGPUTransferBuffer(dev, &(SDL_GPUTransferBufferCreateInfo){.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, .size = vbuf_cap});
+            if (!vbuf || !tbuf) rs_fatal("vertex buffer: %s", SDL_GetError());
+        }
+        memcpy(SDL_MapGPUTransferBuffer(dev, tbuf, true), f->v, need);
+        SDL_UnmapGPUTransferBuffer(dev, tbuf);
+        SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cmd);
+        SDL_UploadToGPUBuffer(cp, &(SDL_GPUTransferBufferLocation){tbuf, 0}, &(SDL_GPUBufferRegion){vbuf, 0, need}, true);
+        SDL_EndGPUCopyPass(cp);
+    }
+    if (f->npx) {
+        static u32 cap;
+        u32 need = f->npx * 2;
+        if (need > cap) { cap = need > 1u << 21 ? need : 1u << 21; SDL_ReleaseGPUTransferBuffer(dev, tvram); tvram = SDL_CreateGPUTransferBuffer(dev, &(SDL_GPUTransferBufferCreateInfo){.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, .size = cap}); }
+        memcpy(SDL_MapGPUTransferBuffer(dev, tvram, true), f->px, need);
+        SDL_UnmapGPUTransferBuffer(dev, tvram);
+    }
+    enum { NEAREST = 4 };                                /* where the GPU cuts shapes off: well inside near_z, or beams and cars passing the camera lose pieces */
+    float xf[8] = {2 * sx / (float)out_w, -2 * sy / (float)out_h, ox * 2 * sx / (float)out_w - 1, 1, NEAREST};
+    for (u32 i = first; i < f->no; i++) {
+        Op *o = &f->o[i];
+        switch (o->kind) {
+        case OP_VRAM: {
+            if (i < f->done_o) break;
+            end_pass();
+            SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cmd);
+            for (; i < f->no && f->o[i].kind == OP_VRAM; i++) {
+                o = &f->o[i];
+                SDL_UploadToGPUTexture(cp, &(SDL_GPUTextureTransferInfo){.transfer_buffer = tvram, .offset = o->first * 2, .pixels_per_row = (Uint32)o->w, .rows_per_layer = (Uint32)o->h},
+                                       &(SDL_GPUTextureRegion){.texture = t_vram, .x = (Uint32)o->x, .y = (Uint32)o->y, .w = (Uint32)o->w, .h = (Uint32)o->h, .d = 1}, false);
+            }
+            i--;
+            SDL_EndGPUCopyPass(cp);
+            break;
+        }
+        case OP_DRAW: {
+            SDL_GPUTexture *seen = t_surf[o->surf ^ 1];
+            if (o->screen == o->surf + 1) {              /* reads the picture it is drawn into */
+                copy_surface(o->surf, &t_copy);
+                seen = t_copy;
+            }
+            float step = 1;
+            if (o->screen & OP_BLUR) {
+                blurred = true;
+                if (now_live && t_hist && since >= 0 && since < 4) { seen = t_hist; step = since; }
+            }
+            begin_pass(o->surf);
+            struct { int sub, filter; float step, pad; float screen[4]; } fu = {o->sub, g_render.filter, step, 0, {sx / (float)out_w, ox * sx / (float)out_w, sy / (float)out_h, (float)fb_w}};
+            SDL_BindGPUGraphicsPipeline(rp, o->sub ? p_sub : p_add);
+            SDL_BindGPUVertexBuffers(rp, 0, &(SDL_GPUBufferBinding){vbuf, 0}, 1);
+            SDL_BindGPUFragmentSamplers(rp, 0, (SDL_GPUTextureSamplerBinding[]){{t_vram, s_near}, {seen, s_lin}, {vectors_atlas(o->atlas), s_vec}}, 3);
+            SDL_PushGPUVertexUniformData(cmd, 0, xf, sizeof xf);
+            SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof fu);
+            set_scissor(o->clip, o->surf, false);
+            SDL_DrawGPUPrimitives(rp, o->count, 1, o->first, 0);
+            break;
+        }
+        case OP_BLIT: case OP_CLEAR: {
+            begin_pass(o->surf);
+            int c[4] = {o->x, o->y, o->x + o->w, o->y + o->h};
+            set_scissor(c, o->surf, true);
+            float y0 = (float)(o->y - o->surf * 256) * sy, y1 = y0 + (float)o->h * sy;
+            bool full = o->x <= 0 && o->w >= fb_w;
+            if (o->kind == OP_CLEAR || full) {           /* a full-width picture gets black margins, a clear covers them */
+                float s0[4] = {0};
+                blit(p_blit, full ? 0 : ((float)o->x + ox) * sx, y0, full ? (float)out_w : ((float)(o->x + o->w) + ox) * sx, y1, s0, 3 + (o->kind == OP_CLEAR ? (int)o->rgb << 2 : 0), 0, 0, t_out);
+                if (o->kind == OP_CLEAR) break;
+            }
+            float s[4] = {(float)o->x, (float)o->y, (float)(o->x + o->w), (float)(o->y + o->h)};
+            blit(p_blit, ((float)o->x + ox) * sx, y0, ((float)(o->x + o->w) + ox) * sx, y1, s, 0, 0, 0, t_out);
+            break;
+        }
+        }
+    }
+    end_pass();
+    if (blurred && now_live && (!t_hist || since < 0 || since >= 0.2f)) { copy_surface(f->surf, &t_hist); hist_at = now_at; }     /* not more often: tiny steps would be lost to rounding */
+    f->done_o = f->no; f->npx = 0;
+}
+static bool is_scene(const Frame *f) { return f->cleared && f->n_3d >= 20 && fb_w == 320 && !(gs.mode & 16); }
+/* Draws whatever f has not drawn yet, exactly as the game placed it. */
+static void finish(Frame *f) {
+    if (f->done_o == f->no) return;
+    index_keys(f);
+    place_all(f, 0);
+    run_ops(f, f->done_o);
+}
+/* A full-screen clear begins the next picture. */
+static void next_frame(int surf) {
+    if (prv->done_o < prv->no) {                        /* never shown: its VRAM updates and drawing still count */
+        cmd = SDL_AcquireGPUCommandBuffer(dev);
+        finish(prv);
+        SDL_SubmitGPUCommandBuffer(cmd);
+    }
+    Frame *t = prv; prv = cur; cur = t;
+    reset_frame(cur);
+    cur->cleared = true; cur->surf = surf; cur->vb = g_frame;
+}
+void render_frame(double when, bool present) {
+    if (!dev) return;
+    vectors_prepare(dev, out_w, out_h, out_aspect(), !window);
+    GpuDisplay d = gpu_display();
+    int nominal = d.rgb24 ? 320 : (gs.mode & 3) == 2 ? 512 : 320;
+    bool live = false;
+    float t = 0;
+    if (g_render.smooth && is_scene(cur) && is_scene(prv) && when - (double)cur->vb < 8) {
+        if (prv->matched_nr != cur->nr) {
+            match_frames(prv, cur);
+            if (g_render.stats) {
+                u32 g = 0, spin = 0;
+                for (u32 i = 0; i < prv->ng; i++) { g += prv->g[i].next >= 0; spin += prv->g[i].spin; }
+                printf("frame %llu: %u 3D, %u point, %u flat; %u vertices; %u/%u transforms matched, %u spinning, %u copies, %u misfits%s\n", (unsigned long long)prv->vb,
+                       prv->n_3d, prv->n_point, prv->n_fixed, prv->nr, g, prv->ng, spin, prv->copies, prv->misfits, prv->cut ? ", CUT" : "");
+            }
+        }
+        double span = (double)(cur->vb - prv->vb);
+        live = !prv->cut;
+        t = (float)SDL_clamp((when - (double)cur->vb) / (span < 1 ? 1 : span > 4 ? 4 : span), 0.0, 1.0);
+    }
+    cmd = SDL_AcquireGPUCommandBuffer(dev);
+    if (!cmd) return;
+    SDL_GPUTexture *sw = NULL; Uint32 sw_w = 0, sw_h = 0;
+    if (window && present) {
+        if (!SDL_WaitAndAcquireGPUSwapchainTexture(cmd, window, &sw, &sw_w, &sw_h)) sw = NULL;
+    }
+    now_live = live; now_at = when; now_span = (float)SDL_clamp((double)(cur->vb - prv->vb), 1.0, 4.0);
+    if (live) { place_all(prv, t); run_ops(prv, 0); }
+    else { finish(prv); finish(cur); }
+    int shown = live ? prv->surf : d.y >> 8 & 1;
+    if (!cur->cleared || when - (double)cur->vb >= 8) reset_frame(cur);                 /* movies and loading screens draw piecemeal */
+    /* show the framebuffer the guest is displaying */
+    SDL_GPUColorTargetInfo ct = {.texture = t_out, .load_op = SDL_GPU_LOADOP_CLEAR, .store_op = SDL_GPU_STOREOP_STORE, .clear_color = {0, 0, 0, 1}};
+    rp = SDL_BeginGPURenderPass(cmd, &ct, 1, NULL);
+    if (d.enabled) {
+        if (d.rgb24) {
+            float w = (float)out_h * 4 / 3, x = ((float)out_w - w) / 2, s[4] = {0, 0, (float)d.w, (float)d.h};
+            blit(p_show, x, 0, x + w, (float)out_h, s, 2, d.x, d.y, t_out == t_surf[0] ? t_surf[1] : t_surf[0]);
+        } else {
+            float s[4] = {0, 0, 1, 1};
+            blit(p_show, 0, 0, (float)out_w, (float)out_h, s, 1, 0, 0, t_surf[shown]);
+        }
+    }
+    SDL_EndGPURenderPass(rp); rp = NULL;
+    if (sw) SDL_BlitGPUTexture(cmd, &(SDL_GPUBlitInfo){.source = {.texture = t_out, .w = (Uint32)out_w, .h = (Uint32)out_h}, .destination = {.texture = sw, .w = sw_w, .h = sw_h},
+                                                       .load_op = SDL_GPU_LOADOP_DONT_CARE, .filter = SDL_GPU_FILTER_LINEAR});
+    SDL_SubmitGPUCommandBuffer(cmd);
+    have_frame = true;
+    /* The game keeps polygons this far outside the picture; in-between frames need spare ones for turns. */
+    g_wide = (u32)SDL_ceilf(render_wide_margin()) + (g_render.smooth ? 72 : 0);
+    g_tall = g_render.smooth ? 48 : 0;
+    fb_w = nominal;
+    if (out_w != g_render.width || out_h != g_render.height) { SDL_WaitForGPUIdle(dev); make_targets(); }
+}
+bool render_read(u32 *argb, int *w, int *h) {
+    if (!dev || !have_frame) return false;
+    SDL_GPUCommandBuffer *cb = SDL_AcquireGPUCommandBuffer(dev);
+    SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cb);
+    SDL_DownloadFromGPUTexture(cp, &(SDL_GPUTextureRegion){.texture = t_out, .w = (Uint32)out_w, .h = (Uint32)out_h, .d = 1}, &(SDL_GPUTextureTransferInfo){.transfer_buffer = tread, .pixels_per_row = (Uint32)out_w});
+    SDL_EndGPUCopyPass(cp);
+    SDL_GPUFence *f = SDL_SubmitGPUCommandBufferAndAcquireFence(cb);
+    SDL_WaitForGPUFences(dev, true, &f, 1);
+    SDL_ReleaseGPUFence(dev, f);
+    const u8 *p = SDL_MapGPUTransferBuffer(dev, tread, false);
+    for (int i = 0; i < out_w * out_h; i++) argb[i] = 0xFF000000u | (u32)p[i * 4] << 16 | (u32)p[i * 4 + 1] << 8 | p[i * 4 + 2];
+    SDL_UnmapGPUTransferBuffer(dev, tread);
+    *w = out_w; *h = out_h;
+    return true;
+}

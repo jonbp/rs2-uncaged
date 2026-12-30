@@ -1,0 +1,222 @@
+/* Desktop host: SDL3 window, audio, gamepad and keyboard input, frame pacing. */
+#include "host.h"
+#include "render.h"
+#include "settings.h"
+#include <stdlib.h>
+
+#if !defined(__APPLE__) && !defined(_WIN32)
+#include "window_icon.h"
+void window_icon(SDL_Window *w) {
+    SDL_Surface *s = SDL_LoadBMP_IO(SDL_IOFromConstMem(window_icon_bmp, sizeof window_icon_bmp), true);
+    if (s) SDL_SetWindowIcon(w, s);
+    SDL_DestroySurface(s);
+}
+#else
+void window_icon(SDL_Window *w) { (void)w; }            /* macOS takes it from the app, Windows from the program file */
+#endif
+
+static SDL_Window *win;
+static SDL_AudioStream *aud;
+static SDL_Gamepad *pads[2];
+static bool turbo, muted;
+static u64 next_ns;
+static u64 max_frames, fast_until;                      /* --frames / --fast-until, for tests */
+static struct { u64 n, late, sum, worst, worst_at, last, render, starved; } pace;
+
+static SDL_Scancode keys[N_PAD_KEYS]; static float volume = 1;
+static const struct { SDL_GamepadButton g; u16 b; } gpb[] = {
+    {SDL_GAMEPAD_BUTTON_DPAD_UP, 0x10}, {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, 0x20}, {SDL_GAMEPAD_BUTTON_DPAD_DOWN, 0x40}, {SDL_GAMEPAD_BUTTON_DPAD_LEFT, 0x80},
+    {SDL_GAMEPAD_BUTTON_SOUTH, 0x4000}, {SDL_GAMEPAD_BUTTON_EAST, 0x2000}, {SDL_GAMEPAD_BUTTON_WEST, 0x8000}, {SDL_GAMEPAD_BUTTON_NORTH, 0x1000},
+    {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, 0x400}, {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, 0x800}, {SDL_GAMEPAD_BUTTON_START, 8}, {SDL_GAMEPAD_BUTTON_BACK, 1},
+    {SDL_GAMEPAD_BUTTON_LEFT_STICK, 2}, {SDL_GAMEPAD_BUTTON_RIGHT_STICK, 4}};
+
+static void update_pad(int i) {
+    PadState *p = &g_pad[i];
+    u16 b = 0;
+    p->lx = p->ly = p->rx = p->ry = 0x80;
+    if (i == 0) {
+        const bool *ks = SDL_GetKeyboardState(NULL);
+        for (int k = 0; k < N_PAD_KEYS; k++) if (ks[keys[k]]) b |= pad_keys[k].bit;
+    }
+    if (pads[i]) {
+        for (size_t k = 0; k < SDL_arraysize(gpb); k++) if (SDL_GetGamepadButton(pads[i], gpb[k].g)) b |= gpb[k].b;
+        if (SDL_GetGamepadAxis(pads[i], SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 8000) b |= 0x100;
+        if (SDL_GetGamepadAxis(pads[i], SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 8000) b |= 0x200;
+        p->lx = (u8)((SDL_GetGamepadAxis(pads[i], SDL_GAMEPAD_AXIS_LEFTX) + 32768) >> 8);
+        p->ly = (u8)((SDL_GetGamepadAxis(pads[i], SDL_GAMEPAD_AXIS_LEFTY) + 32768) >> 8);
+        p->rx = (u8)((SDL_GetGamepadAxis(pads[i], SDL_GAMEPAD_AXIS_RIGHTX) + 32768) >> 8);
+        p->ry = (u8)((SDL_GetGamepadAxis(pads[i], SDL_GAMEPAD_AXIS_RIGHTY) + 32768) >> 8);
+        SDL_RumbleGamepad(pads[i], (Uint16)(p->rumble_big * 257), (Uint16)(p->rumble_small * 257), 100);
+    }
+    b |= script_buttons(i);
+    p->analog = pads[i] != NULL;
+    p->connected = pads[i] || script_has_pad(i);
+    p->buttons = b;
+}
+static void screenshot(const char *dir) {
+    static u32 *px;
+    int w, h; char path[1200];
+    render_size(&w, &h);
+    px = realloc(px, (size_t)w * (size_t)h * 4);
+    if (!px || !render_read(px, &w, &h)) return;
+    snprintf(path, sizeof path, "%s/rs2-%06llu.png", dir, (unsigned long long)g_frame);
+    write_png(path, px, w, h);
+}
+static void events(void) {
+    SDL_Event e;
+    while (SDL_PollEvent(&e)) switch (e.type) {
+    case SDL_EVENT_QUIT: g_quit = true; break;
+    case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: render_resize(e.window.data1, e.window.data2); break;
+    case SDL_EVENT_GAMEPAD_ADDED:
+        for (int i = 0; i < 2; i++) if (!pads[i]) { pads[i] = SDL_OpenGamepad(e.gdevice.which); break; }
+        break;
+    case SDL_EVENT_GAMEPAD_REMOVED:
+        for (int i = 0; i < 2; i++) if (pads[i] && SDL_GetGamepadID(pads[i]) == e.gdevice.which) { SDL_CloseGamepad(pads[i]); pads[i] = NULL; }
+        break;
+    case SDL_EVENT_KEY_DOWN:
+        if (e.key.repeat) break;
+        if (e.key.scancode == SDL_SCANCODE_F11 || (e.key.scancode == SDL_SCANCODE_RETURN && e.key.mod & SDL_KMOD_ALT)) SDL_SetWindowFullscreen(win, !(SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN));
+        else if (e.key.scancode == SDL_SCANCODE_TAB) turbo = true;
+        else if (e.key.scancode == SDL_SCANCODE_F12) screenshot(data_path(""));
+        else if (e.key.scancode == SDL_SCANCODE_M) muted = !muted;
+        break;
+    case SDL_EVENT_KEY_UP: if (e.key.scancode == SDL_SCANCODE_TAB) turbo = false; break;
+    }
+}
+/* Shows the game at the display's own rate. Each displayed picture stands for a
+ * moment of game time; that moment advances by one refresh at a time and is only
+ * nudged towards the clock, so scheduling noise never becomes visible judder. */
+static u64 refresh_ns(void) {
+    const SDL_DisplayMode *m = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(win));
+    float hz = m && m->refresh_rate > 10 ? m->refresh_rate : 60;
+    return (u64)(1e9f / hz);
+}
+static void note_picture(u64 now, u64 expect) {
+    if (pace.last) {
+        u64 d = now - pace.last;
+        pace.n++; pace.sum += d;
+        if (d > pace.worst) { pace.worst = d; pace.worst_at = g_frame; }
+        if (d > expect * 3 / 2) pace.late++;
+        if (aud && !muted && SDL_GetAudioStreamQueued(aud) == 0) pace.starved++;
+    }
+    pace.last = now;
+}
+static void show_until(u64 start, u64 end, u64 period) {
+    static u64 at; static u64 prev;                     /* moment the next picture stands for; last picture's time */
+    u64 now = SDL_GetTicksNS(), step = refresh_ns();
+    if (!at || at + 100000000 < now || at > now + 100000000) at = now > start ? now : start;
+    while (at < end && !g_quit) {
+        double f = at > start ? (double)(at - start) / (double)period : 0;
+        u64 t0 = SDL_GetTicksNS();
+        render_frame((double)(g_frame - 1) + f, true);
+        now = SDL_GetTicksNS();
+        pace.render += now - t0;
+        u64 least = g_render.vsync ? step * 6 / 10 : g_render.max_fps > 0 ? (u64)(1e9 / g_render.max_fps) : 0;
+        if (now < prev + least) { SDL_DelayPrecise(prev + (g_render.vsync ? step : least) - now); now = SDL_GetTicksNS(); }   /* hidden window, or a frame cap */
+        note_picture(now, g_render.vsync ? step : 1000000000);
+        if (g_render.vsync) {
+            at += step;
+            s64 err = (s64)(now - at);
+            at = err > (s64)step || err < -(s64)step ? now : (u64)((s64)at + err / 16);
+        } else at = now;
+        prev = now;
+    }
+}
+static void vblank(void) {
+    events();
+    update_pad(0); update_pad(1);
+    bool fast = turbo || g_frame < fast_until;
+    u64 now = SDL_GetTicksNS(), period = vblank_ns();
+    if (max_frames && g_frame >= max_frames) g_quit = true;
+    if (fast) {
+        if (g_frame % 8 == 0 || script_shot()) render_frame((double)g_frame, g_frame % 64 == 0);
+        next_ns = 0; pace.last = 0;
+    } else {
+        if (now > next_ns + 200000000 || !next_ns) next_ns = now;
+        if (g_render.smooth) show_until(next_ns, next_ns + period, period);
+        else {
+            render_frame((double)g_frame, true);
+            pace.render += SDL_GetTicksNS() - now;
+            now = SDL_GetTicksNS();
+            if (next_ns + period > now) SDL_DelayPrecise(next_ns + period - now);
+            note_picture(SDL_GetTicksNS(), period);
+        }
+        next_ns += period;
+    }
+    if (script_shot()) screenshot(script_shot_dir());
+}
+void window_report(void) {
+    if (!pace.n) return;
+    double n = (double)pace.n;
+    printf("window: %dx%d, %llu pictures at %.2f per second (display %.2f Hz), worst gap %.1f ms at frame %llu, late %llu, audio empty %llu\n",
+           g_render.width, g_render.height, (unsigned long long)pace.n, 1e9 * n / (double)pace.sum, 1e9 / (double)refresh_ns(),
+           (double)pace.worst / 1e6, (unsigned long long)pace.worst_at, (unsigned long long)pace.late, (unsigned long long)pace.starved);
+}
+static void audio(const s16 *s, int n) {
+    if (!aud || turbo || muted || g_frame < fast_until) return;
+    static const s16 quiet[2 * 44100 / 20];              /* 50 ms cushion whenever the queue has run dry */
+    int queued = SDL_GetAudioStreamQueued(aud);
+    if (queued == 0) SDL_PutAudioStreamData(aud, quiet, sizeof quiet);
+    if (queued < 44100 * 4 / 5) SDL_PutAudioStreamData(aud, s, n * 4);
+}
+static const HostApi api = {vblank, audio};
+
+void render_parse_args(int argc, char **argv) {
+    for (int i = 1; i + 1 < argc; i++) {
+        const char *v = argv[i + 1]; float a, b;
+        if (!strcmp(argv[i], "--size")) sscanf(v, "%dx%d", &g_render.width, &g_render.height);
+        else if (!strcmp(argv[i], "--aspect")) g_render.aspect = sscanf(v, "%f:%f", &a, &b) == 2 && b > 0 ? a / b : 0;
+        else if (!strcmp(argv[i], "--msaa")) g_render.msaa = atoi(v);
+        else if (!strcmp(argv[i], "--filter")) g_render.filter = !strcmp(v, "nearest") ? 0 : !strcmp(v, "bilinear") ? 1 : 2;
+        else if (!strcmp(argv[i], "--precise")) g_render.precise = strcmp(v, "off") != 0;
+        else if (!strcmp(argv[i], "--smooth")) g_render.smooth = strcmp(v, "off") != 0;
+        else if (!strcmp(argv[i], "--max-fps")) g_render.max_fps = atoi(v);
+        else if (!strcmp(argv[i], "--stats")) g_render.stats = strcmp(v, "off") != 0;
+        else if (!strcmp(argv[i], "--vsync")) g_render.vsync = strcmp(v, "off") != 0;
+    }
+}
+const char *find_vulkan(void) {
+#ifdef __APPLE__
+    /* The app has its own driver; otherwise Homebrew's, which macOS apps do not look for. */
+    static char own[1200];
+    static const char *const p[] = {own, "/opt/homebrew/lib/libvulkan.1.dylib", "/usr/local/lib/libvulkan.1.dylib", "/opt/homebrew/lib/libMoltenVK.dylib"};
+    char *sl;
+    if (program_path(own, sizeof own - 40) && (sl = strrchr(own, '/'))) strcpy(sl, "/../Frameworks/libMoltenVK.dylib");
+    for (size_t i = 0; i < SDL_arraysize(p); i++) if (*p[i] && SDL_GetPathInfo(p[i], NULL)) return p[i];
+#endif
+    return NULL;
+}
+const HostApi *window_init(int argc, char **argv) {
+    bool full = false;
+    g_render.width = 1280; g_render.height = 720;
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--fullscreen")) full = true;
+        else if (!strcmp(argv[i], "--mute")) muted = true;
+        else if (i + 1 < argc && !strcmp(argv[i], "--frames")) max_frames = strtoull(argv[i + 1], NULL, 10);
+        else if (i + 1 < argc && !strcmp(argv[i], "--fast-until")) fast_until = strtoull(argv[i + 1], NULL, 10);
+    }
+    for (int k = 0; k < N_PAD_KEYS; k++) keys[k] = pad_keys[k].def;
+    for (int i = 1; i + 1 < argc; i++) {
+        if (!strcmp(argv[i], "--volume")) volume = (float)SDL_clamp(atoi(argv[i + 1]), 0, 100) / 100;
+        else if (!strcmp(argv[i], "--key")) {
+            const char *eq = strchr(argv[i + 1], '='); bool ok = false;
+            for (int k = 0; eq && k < N_PAD_KEYS; k++) if (strlen(pad_keys[k].id) == (size_t)(eq - argv[i + 1]) && !strncmp(pad_keys[k].id, argv[i + 1], strlen(pad_keys[k].id))) { SDL_Scancode c = SDL_GetScancodeFromName(eq + 1); if (c) { keys[k] = c; ok = true; } }
+            if (!ok) fprintf(stderr, "--key %s: use a button (cross, l1, start...) and a key name (Space, A...)\n", argv[i + 1]);
+        }
+    }
+    script_parse_args(argc, argv);
+    render_parse_args(argc, argv);
+    if (find_vulkan()) SDL_SetHint(SDL_HINT_VULKAN_LIBRARY, find_vulkan());
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return NULL; }
+    win = SDL_CreateWindow("Rollcage Stage II", g_render.width, g_render.height, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (full ? SDL_WINDOW_FULLSCREEN : 0));
+    if (!win) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return NULL; }
+    window_icon(win);
+    SDL_GetWindowSizeInPixels(win, &g_render.width, &g_render.height);
+    if (!render_init(win, "vulkan")) return NULL;
+    SDL_AudioSpec sp = {SDL_AUDIO_S16, 2, 44100};
+    aud = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &sp, NULL, NULL);
+    if (aud) { SDL_SetAudioStreamGain(aud, volume); SDL_ResumeAudioStreamDevice(aud); }
+    return &api;
+}
+void window_quit(void) { render_quit(); SDL_Quit(); }

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 86">
+  <defs>
+    <clipPath id="edge"><path d="M11.4 0.4H116.6A11 10 0 0 1 127.6 10.4V75.6A11 10 0 0 1 116.6 85.6H11.4A11 10 0 0 1 0.4 75.6V10.4A11 10 0 0 1 11.4 0.4Z"/></clipPath>
+  </defs>
+  <g clip-path="url(#edge)">
+  <rect x="0" y="0" width="43" height="86" fill="#0008de"/>
+  <rect x="43" y="0" width="43.5" height="86" fill="#fff"/>
+  <rect x="86.5" y="0" width="42" height="86" fill="#e70018"/>
+  </g>
+</svg>

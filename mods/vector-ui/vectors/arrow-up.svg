@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 58 12">
+  <g transform="matrix(1.099 0 0 1.0729 -2.822 -1.002)">
+  <g id="glass">
+  <path d="M3 10.1L28.5 2L54 10.1Z" fill="#636363"/>
+  </g>
+  <path d="M3 10.1L28.5 2L54 10.1Z" fill="none" stroke="#fff" stroke-width="1.7" stroke-linejoin="miter"/>
+  </g>
+</svg>

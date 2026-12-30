@@ -1,0 +1,611 @@
+/* The launcher: choose the disc, change settings and mods, start the game.
+ *
+ * Each page is laid out like one of the game's loading screens, with that screen's
+ * colour and photo read from the player's disc. The game runs as a separate process
+ * (this program with --play), so nothing it does can take the launcher down. */
+#include "art.h"
+#include "host.h"
+#include "json.h"
+#include "mods.h"
+#include "settings.h"
+#include "ui.h"
+#include <math.h>
+#include <stdlib.h>
+
+enum { PLAY, PICTURE, GAME, CONTROLS, MODS, N_PAGES };
+static const struct { const char *name; int art; } pages[N_PAGES] = {{"Play", 7}, {"Picture", 14}, {"Game", 18}, {"Controls", 13}, {"Mods", 9}};
+typedef enum { R_START, R_CHOOSE, R_SETTING, R_KEY, R_RESET_KEYS, R_MOD, R_OPTION, R_FOLDER } Kind;
+typedef struct { Kind kind; int i; char label[96], value[96], help[400], key[140]; const Json *def; } Row;      /* key: which mod and option */
+
+static SDL_Window *win; static SDL_Renderer *ren;
+static float W = 1280, H = 720, px = 1;                  /* layout size, pixels per unit */
+static int page; static bool in_nav; static int sel;     /* focus: the page list, or a row */
+static bool at_exit;                                    /* in the page list: on Exit, below the pages */
+static Row rows[600]; static int n_rows; static bool stale = true;
+static float scroll, side;                               /* side: 0 on the Play page, 1 on the others, in between while moving */
+static SDL_FColor field;
+static int capture = -1;                                 /* control waiting for a key */
+static char note[1500], key_note[200]; static bool note_bad;
+static bool quit; static SDL_Process *game;
+static float mouse_x = -1, mouse_y = -1;
+static u64 clock_ms, last_ms;
+
+static const SDL_FColor white = {1, 1, 1, 1}, black = {0, 0, 0, 1}, orange = {.973f, .608f, 0, 1};
+static SDL_FColor fade(SDL_FColor c, float a) { c.a *= a; return c; }
+
+/* ---- what is on the page -------------------------------------------------- */
+static Row *add(Kind k, int i, const char *label) {
+    if (n_rows == (int)SDL_arraysize(rows)) n_rows--;
+    Row *r = &rows[n_rows++];
+    *r = (Row){.kind = k, .i = i};
+    SDL_strlcpy(r->label, label, sizeof r->label);
+    return r;
+}
+static void number_text(double v, char *o, size_t n) { snprintf(o, n, "%.6g", v); }
+static void build(void) {
+    char was[140] = "";                                  /* the list of mods can change: stay on the same one */
+    if (page == MODS && sel < n_rows) SDL_strlcpy(was, rows[sel].key, sizeof was);
+    n_rows = 0; stale = false;
+    if (page == PLAY) {
+        if (art_ready() || (*settings_disc() && !note_bad)) add(R_START, 0, "Start game");
+        add(R_CHOOSE, 0, n_rows ? "Change disc" : "Choose disc");
+    } else if (page == CONTROLS) {
+        for (int i = 0; i < N_PAD_KEYS; i++) {
+            Row *r = add(R_KEY, i, pad_keys[i].label);
+            snprintf(r->value, sizeof r->value, "%s", capture == i ? "Press a key" : SDL_GetScancodeName(settings_key(i)));
+            snprintf(r->help, sizeof r->help, "%s", capture == i ? "Esc keeps the old key." : "Press Enter, then the key you want. Gamepads work without any setup.");
+        }
+        add(R_RESET_KEYS, 0, "Put the original keys back");
+    } else if (page == MODS) {
+        int n = mods_list(data_path("mods"));
+        for (int i = 0; i < n; i++) {
+            ModInfo m;
+            mods_info(i, &m);
+            Row *r = add(R_MOD, i, m.name);
+            snprintf(r->key, sizeof r->key, "%s", m.id);
+            snprintf(r->value, sizeof r->value, "%s", *m.problem ? "Not working" : m.on ? "On" : "Off");
+            int k = 0;
+            if (*m.problem) k = snprintf(r->help, sizeof r->help, "Cannot be used: %s.", m.problem);
+            else k = snprintf(r->help, sizeof r->help, "%s%s%s%s%s", m.about, *m.about ? " " : "", *m.version ? "Version " : "", m.version, *m.version ? "." : "");
+            if (*m.author && k < (int)sizeof r->help) k += snprintf(r->help + k, sizeof r->help - (size_t)k, " By %s.", m.author);
+            if (n > 1 && k < (int)sizeof r->help) snprintf(r->help + k, sizeof r->help - (size_t)k, "\nShift with up or down moves it. The lower mod wins.");
+            if (m.on && !*m.problem) for (const Json *o = m.options ? m.options->child : NULL; o; o = o->next) {
+                const char *id = json_str(o, "id", ""), *type = json_str(o, "type", "toggle");
+                if (!*id) continue;
+                Row *q = add(R_OPTION, i, json_str(o, "name", id));
+                double v = mods_get_option(i, id);
+                q->def = o;
+                snprintf(q->key, sizeof q->key, "%s/%s", m.id, id);
+                if (!strcmp(type, "toggle")) SDL_strlcpy(q->value, v ? "On" : "Off", sizeof q->value);
+                else if (!strcmp(type, "choice")) {
+                    const Json *c = json_find(o, "choices", J_ARR); int at = (int)v;
+                    for (c = c ? c->child : NULL; c && at; c = c->next) at--;
+                    SDL_strlcpy(q->value, c && c->kind == J_STR ? c->str : "?", sizeof q->value);
+                } else number_text(v, q->value, sizeof q->value);
+                SDL_strlcpy(q->help, json_str(o, "description", ""), sizeof q->help);
+            }
+        }
+        add(R_FOLDER, 0, "Open the mods folder");
+    } else for (int i = 0; i < n_settings; i++) {
+        const Setting *s = &settings_table[i];
+        if (strcmp(s->page, pages[page].name)) continue;
+        Row *r = add(R_SETTING, i, s->label);
+        SDL_strlcpy(r->value, s->choice[settings_get(i)].label, sizeof r->value);
+        SDL_strlcpy(r->help, s->help, sizeof r->help);
+    }
+    if (*was) for (int k = 0; k < n_rows; k++) if (!strcmp(rows[k].key, was)) sel = k;
+    if (sel >= n_rows) sel = n_rows - 1;
+    if (sel < 0) sel = 0;
+}
+static void save(void) {
+    if (!settings_save()) { snprintf(note, sizeof note, "Your settings cannot be saved in %s.", data_path("")); note_bad = false; }
+    stale = true;
+}
+static void go(int p) {
+    if (p < 0 || p >= N_PAGES || p == page) return;
+    page = p; at_exit = false; sel = n_rows = 0; scroll = 0; capture = -1; key_note[0] = 0; stale = true;
+}
+
+/* ---- the disc ----------------------------------------------------------------- */
+static void use_disc(const char *cue, bool keep) {
+    char why[1400];
+    bool ok = art_open(cue, why, sizeof why);
+    snprintf(note, sizeof note, "%s", why);
+    note_bad = !ok;
+    if (ok && keep) { settings_set_disc(cue); save(); sel = 0; in_nav = false; }
+    stale = true;
+}
+static Uint32 ev_disc;
+static void SDLCALL picked(void *user, const char *const *files, int filter) {     /* may be another thread */
+    (void)user; (void)filter;
+    if (!files || !files[0]) return;
+    SDL_Event e = {.type = ev_disc};
+    e.user.data1 = SDL_strdup(files[0]);
+    SDL_PushEvent(&e);
+}
+static void choose_disc(void) {
+    static const SDL_DialogFileFilter f[] = {{"Disc image", "cue"}};
+    if (win) SDL_ShowOpenFileDialog(picked, NULL, win, f, 1, NULL, false);
+}
+
+/* ---- running the game ------------------------------------------------------------ */
+static void start_game(void) {
+    static char self[1024];
+    if (game || !*settings_disc() || !program_path(self, sizeof self)) return;
+    const char *args[] = {self, "--play", "--data", data_path(""), NULL};
+    SDL_IOStream *log = SDL_IOFromFile(data_path("rs2.log"), "w");
+    SDL_PropertiesID p = SDL_CreateProperties();
+    SDL_SetPointerProperty(p, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, (void *)args);
+    if (log) {
+        SDL_SetNumberProperty(p, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, SDL_PROCESS_STDIO_REDIRECT);
+        SDL_SetPointerProperty(p, SDL_PROP_PROCESS_CREATE_STDOUT_POINTER, log);
+        SDL_SetBooleanProperty(p, SDL_PROP_PROCESS_CREATE_STDERR_TO_STDOUT_BOOLEAN, true);
+    }
+    game = SDL_CreateProcessWithProperties(p);
+    SDL_DestroyProperties(p);
+    if (log) SDL_CloseIO(log);
+    if (!game) { snprintf(note, sizeof note, "The game could not be started: %s", SDL_GetError()); return; }
+    note[0] = 0;
+    if (win) SDL_HideWindow(win);
+}
+static void game_ended(int code) {
+    SDL_DestroyProcess(game); game = NULL;
+    if (win) { SDL_ShowWindow(win); SDL_RaiseWindow(win); }
+    stale = true;
+    if (!code) return;
+    char *t = SDL_LoadFile(data_path("rs2.log"), NULL), last[400] = "";
+    for (char *save_ = NULL, *l = t ? SDL_strtok_r(t, "\r\n", &save_) : NULL; l; l = SDL_strtok_r(NULL, "\r\n", &save_)) if (*l != ' ') SDL_strlcpy(last, l, sizeof last);
+    SDL_free(t);
+    int on = 0, n = mods_list(data_path("mods"));
+    for (int i = 0; i < n; i++) { ModInfo m; mods_info(i, &m); on += m.on; }
+    snprintf(note, sizeof note, "The game stopped because of an error: %s.%s\nFull report: %s", *last ? last : "no details", on ? " Try it with your mods off." : "", data_path("rs2.log"));
+}
+
+/* ---- what the player does ----------------------------------------------------------- */
+static void change(Row *r, int by, bool wrap) {
+    if (r->kind == R_SETTING) {
+        const Setting *s = &settings_table[r->i];
+        int c = settings_get(r->i) + by;
+        if (wrap || s->n == 2) c = (c + s->n) % s->n;
+        if (c < 0 || c >= s->n) return;
+        settings_set(r->i, c); save();
+    } else if (r->kind == R_MOD) {
+        ModInfo m;
+        mods_info(r->i, &m);
+        mods_enable(r->i, !m.on); mods_save(data_path("mods")); stale = true;
+    } else if (r->kind == R_OPTION) {
+        const char *id = json_str(r->def, "id", ""), *type = json_str(r->def, "type", "toggle");
+        double v = mods_get_option(r->i, id);
+        if (!strcmp(type, "toggle")) v = !v;
+        else if (!strcmp(type, "choice")) {
+            const Json *c = json_find(r->def, "choices", J_ARR); int n = 0;
+            for (c = c ? c->child : NULL; c; c = c->next) n++;
+            if (n) v = ((int)v + by + n) % n;
+        } else {
+            const Json *lo = json_find(r->def, "min", J_NUM), *hi = json_find(r->def, "max", J_NUM), *st = json_find(r->def, "step", J_NUM);
+            v += by * (st && st->num > 0 ? st->num : 1);
+            if (lo && v < lo->num) v = lo->num;
+            if (hi && v > hi->num) v = hi->num;
+        }
+        mods_set_option(r->i, id, v); mods_save(data_path("mods")); stale = true;
+    }
+}
+static void activate(Row *r) {
+    switch (r->kind) {
+    case R_START: start_game(); break;
+    case R_CHOOSE: choose_disc(); break;
+    case R_KEY: capture = r->i; key_note[0] = 0; stale = true; break;
+    case R_RESET_KEYS: settings_reset_keys(); key_note[0] = 0; save(); break;
+    case R_FOLDER: {
+        char url[1300];
+        SDL_CreateDirectory(data_path("mods"));
+        snprintf(url, sizeof url, "file://%s", data_path("mods"));
+        for (char *s; (s = strchr(url, ' '));) { memmove(s + 3, s + 1, strlen(s)); memcpy(s, "%20", 3); if (strlen(url) > sizeof url - 8) break; }
+        if (win) SDL_OpenURL(url);
+        break;
+    }
+    default: change(r, 1, true);
+    }
+}
+static void move_mod(int by) {
+    if (in_nav || rows[sel].kind != R_MOD) return;
+    if (!mods_move(rows[sel].i, by)) return;
+    mods_save(data_path("mods"));
+    build();
+}
+enum { UP, DOWN, LEFT, RIGHT, YES, BACK };
+static void press(int what) {
+    if (stale) build();
+    if (in_nav) {
+        if (at_exit) { if (what == UP) at_exit = false; else if (what == YES) quit = true; return; }
+        if (what == UP) go(page - 1);
+        else if (what == DOWN) { if (page == N_PAGES - 1) at_exit = true; else go(page + 1); }
+        else if (what == RIGHT || what == YES) { in_nav = false; if (what == YES && page == PLAY) { build(); activate(&rows[0]); } }
+        return;
+    }
+    Row *r = &rows[sel];
+    bool steps = r->kind == R_SETTING || r->kind == R_MOD || r->kind == R_OPTION;
+    if (what == UP && sel) sel--;
+    else if (what == DOWN && sel < n_rows - 1) sel++;
+    else if (what == LEFT && steps) change(r, -1, false);
+    else if (what == RIGHT && steps) change(r, 1, false);
+    else if (what == LEFT || what == BACK) { in_nav = true; at_exit = false; }
+    else if (what == YES) activate(r);
+}
+static void take_key(SDL_Scancode k) {
+    int i = capture;
+    static const SDL_Scancode reserved[] = {SDL_SCANCODE_F11, SDL_SCANCODE_F12, SDL_SCANCODE_TAB, SDL_SCANCODE_M};
+    if (k == SDL_SCANCODE_ESCAPE) { capture = -1; key_note[0] = 0; stale = true; return; }
+    if (!*SDL_GetScancodeName(k)) return;
+    for (size_t n = 0; n < SDL_arraysize(reserved); n++) if (k == reserved[n]) { snprintf(key_note, sizeof key_note, "%s already does something else while you play. Choose another key.", SDL_GetScancodeName(k)); return; }
+    key_note[0] = 0;
+    for (int n = 0; n < N_PAD_KEYS; n++) if (n != i && settings_key(n) == k) {      /* the two controls trade keys */
+        settings_set_key(n, settings_key(i));
+        snprintf(key_note, sizeof key_note, "%s now uses %s.", pad_keys[n].label, SDL_GetScancodeName(settings_key(n)));
+    }
+    settings_set_key(i, k);
+    capture = -1;
+    save();
+}
+
+/* ---- where things are ------------------------------------------------------------------ */
+#define NAV_X 84.f
+#define NAV_Y 112.f
+#define NAV_STEP 58.f
+#define EXIT_Y (NAV_Y + NAV_STEP * N_PAGES + 24)
+#define LIST_X 290.f
+#define LIST_W 500.f
+#define ROW_H 46.f
+#define LIST_Y 74.f
+static float list_h(void) { return ROW_H * floorf((H - LIST_Y - 110) / ROW_H); }      /* whole rows */
+static void ring(float *x, float *y, float *r) {
+    float t = side * side * (3 - 2 * side);
+    *r = 430 + (400 - 430) * t;
+    *x = W - 350 + (306 * t); *y = 250 + (H - 720) / 2 + 60 * t;
+}
+static SDL_FRect row_rect(int i) {
+    if (page == PLAY) {                                              /* in the ring, under the logo */
+        float x, y, r;
+        ring(&x, &y, &r);
+        return i ? (SDL_FRect){x - 108, y + 252, 216, 44} : (SDL_FRect){x - 145, y + 160, 290, 62};
+    }
+    return (SDL_FRect){LIST_X, LIST_Y + ROW_H * (float)i - scroll, LIST_W, ROW_H};
+}
+static bool inside(SDL_FRect r, float x, float y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
+static int nav_at(float x, float y) {                                   /* N_PAGES: Exit */
+    int i = (int)floorf((y - NAV_Y + 40) / NAV_STEP);
+    if (x <= 30 || x >= LIST_X - 30) return -1;
+    return i >= 0 && i < N_PAGES ? i : y > EXIT_Y - 40 && y < EXIT_Y + 18 ? N_PAGES : -1;
+}
+static int row_at(float x, float y) {
+    if (page != PLAY && (y < LIST_Y || y >= LIST_Y + list_h())) return -1;
+    for (int i = 0; i < n_rows; i++) if (inside(row_rect(i), x, y)) return i;
+    return -1;
+}
+static bool has_arrows(const Row *r) { return r->kind == R_SETTING || r->kind == R_OPTION; }
+static float value_left(const Row *r) { return LIST_X + LIST_W - 44 - ui_width(F_TEXT, 18, r->value); }     /* start of the value */
+static SDL_FRect mover(int i, int which) { SDL_FRect r = row_rect(i); return (SDL_FRect){LIST_X - 34, r.y + (which ? 23.f : 1.f), 30, 22}; }     /* the mod's up and down arrows */
+static void click(float x, float y) {
+    if (stale) build();
+    int n = nav_at(x, y), i = row_at(x, y);
+    capture = -1; stale = true;
+    if (n == N_PAGES) { quit = true; return; }
+    if (n >= 0) { go(n); in_nav = true; at_exit = false; return; }
+    if (page == MODS && !in_nav && rows[sel].kind == R_MOD) for (int w = 0; w < 2; w++) if (inside(mover(sel, w), x, y)) { move_mod(w ? 1 : -1); return; }
+    if (i >= 0) {
+        in_nav = false; sel = i;
+        if (has_arrows(&rows[i])) change(&rows[i], x < value_left(&rows[i]) - 4 && x > value_left(&rows[i]) - 40 ? -1 : 1, x < value_left(&rows[i]) - 40);
+        else activate(&rows[i]);
+        return;
+    }
+    float rx, ry, rr;
+    ring(&rx, &ry, &rr);
+    if (page == PLAY && !art_ready() && hypotf(x - rx, y - ry) < rr) choose_disc();
+}
+
+/* ---- events -------------------------------------------------------------------------------- */
+static SDL_Gamepad *pads[4]; static int held = -1; static u64 repeat_at;
+static void hold(int what) { held = what; repeat_at = clock_ms + 380; press(what); }
+static void event(const SDL_Event *e) {
+    if (e->type == ev_disc) { use_disc(e->user.data1, true); SDL_free(e->user.data1); return; }
+    switch (e->type) {
+    case SDL_EVENT_QUIT: quit = true; break;
+    case SDL_EVENT_WINDOW_FOCUS_GAINED: stale = true; break;             /* the mods folder may have changed */
+    case SDL_EVENT_DROP_FILE: go(PLAY); use_disc(e->drop.data, true); break;
+    case SDL_EVENT_KEY_DOWN:
+        if (capture >= 0) { if (!e->key.repeat) take_key(e->key.scancode); break; }
+        switch (e->key.scancode) {
+        case SDL_SCANCODE_UP: if (e->key.mod & SDL_KMOD_SHIFT) move_mod(-1); else press(UP); break;
+        case SDL_SCANCODE_DOWN: if (e->key.mod & SDL_KMOD_SHIFT) move_mod(1); else press(DOWN); break;
+        case SDL_SCANCODE_LEFT: press(LEFT); break;
+        case SDL_SCANCODE_RIGHT: press(RIGHT); break;
+        case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: case SDL_SCANCODE_SPACE: if (!e->key.repeat) press(YES); break;
+        case SDL_SCANCODE_ESCAPE: press(BACK); break;
+        case SDL_SCANCODE_TAB: go((page + (e->key.mod & SDL_KMOD_SHIFT ? N_PAGES - 1 : 1)) % N_PAGES); break;
+        default: break;
+        }
+        break;
+    case SDL_EVENT_MOUSE_MOTION: {
+        mouse_x = e->motion.x; mouse_y = e->motion.y;
+        if (stale) build();
+        int i = capture < 0 ? row_at(mouse_x, mouse_y) : -1;
+        if (i >= 0) { sel = i; in_nav = false; }
+        break;
+    }
+    case SDL_EVENT_MOUSE_BUTTON_DOWN: if (e->button.button == SDL_BUTTON_LEFT) click(e->button.x, e->button.y); break;
+    case SDL_EVENT_MOUSE_WHEEL:
+        scroll = SDL_clamp(scroll - e->wheel.y * 40, 0, fmaxf(0, ROW_H * (float)n_rows - list_h()));
+        if (page != PLAY) {                                          /* the focus stays on screen */
+            int first = (int)ceilf(scroll / ROW_H), last = (int)((scroll + list_h()) / ROW_H) - 1;
+            sel = SDL_clamp(sel, SDL_min(first, n_rows - 1), SDL_max(SDL_min(last, n_rows - 1), 0));
+        }
+        break;
+    case SDL_EVENT_GAMEPAD_ADDED: for (int i = 0; i < 4; i++) if (!pads[i]) { pads[i] = SDL_OpenGamepad(e->gdevice.which); break; } break;
+    case SDL_EVENT_GAMEPAD_REMOVED: for (int i = 0; i < 4; i++) if (pads[i] && SDL_GetGamepadID(pads[i]) == e->gdevice.which) { SDL_CloseGamepad(pads[i]); pads[i] = NULL; } break;
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+        if (capture >= 0) { if (e->gbutton.button == SDL_GAMEPAD_BUTTON_EAST) take_key(SDL_SCANCODE_ESCAPE); break; }
+        switch (e->gbutton.button) {
+        case SDL_GAMEPAD_BUTTON_DPAD_UP: hold(UP); break;
+        case SDL_GAMEPAD_BUTTON_DPAD_DOWN: hold(DOWN); break;
+        case SDL_GAMEPAD_BUTTON_DPAD_LEFT: hold(LEFT); break;
+        case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: hold(RIGHT); break;
+        case SDL_GAMEPAD_BUTTON_SOUTH: case SDL_GAMEPAD_BUTTON_START: press(YES); break;
+        case SDL_GAMEPAD_BUTTON_EAST: press(BACK); break;
+        case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: go(page - 1); break;
+        case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: go(page + 1); break;
+        default: break;
+        }
+        break;
+    case SDL_EVENT_GAMEPAD_BUTTON_UP: held = -1; break;
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
+        static int leaning = -1;
+        if (e->gaxis.axis != SDL_GAMEPAD_AXIS_LEFTX && e->gaxis.axis != SDL_GAMEPAD_AXIS_LEFTY) break;
+        bool x = e->gaxis.axis == SDL_GAMEPAD_AXIS_LEFTX; int v = e->gaxis.value, dir = x ? (v < 0 ? LEFT : RIGHT) : v < 0 ? UP : DOWN;
+        if (abs(v) > 20000 && leaning != dir && capture < 0) { leaning = dir; hold(dir); }
+        else if (abs(v) < 12000 && leaning >= 0 && (leaning >= LEFT) == x) { leaning = held = -1; }
+        break;
+    }
+    }
+}
+
+/* ---- drawing --------------------------------------------------------------------------------- */
+static void triangle(float x, float y, float r, float dir, SDL_FColor c) {      /* dir: 0 right, 1 down, 2 left, 3 up */
+    float a = dir * SDL_PI_F / 2; SDL_FPoint p[3];
+    for (int i = 0; i < 3; i++) p[i] = (SDL_FPoint){x + r * cosf(a + (float)i * 2 * SDL_PI_F / 3), y + r * sinf(a + (float)i * 2 * SDL_PI_F / 3)};
+    ui_poly(p, 3, c);
+}
+static void pad_symbol(const char *id, float x, float y) {                      /* the shapes on the PlayStation's buttons */
+    float r = 7.5f, w = 2.4f;
+    if (!strcmp(id, "cross")) { ui_line(x - 6, y - 6, x + 6, y + 6, w, white); ui_line(x - 6, y + 6, x + 6, y - 6, w, white); }
+    else if (!strcmp(id, "circle")) for (int i = 0; i < 24; i++) { float a = (float)i * SDL_PI_F / 12, b = (float)(i + 1) * SDL_PI_F / 12; ui_line(x + r * cosf(a), y + r * sinf(a), x + r * cosf(b), y + r * sinf(b), w, white); }
+    else if (!strcmp(id, "square")) { ui_line(x - 7.2f, y - 6, x + 7.2f, y - 6, w, white); ui_line(x - 7.2f, y + 6, x + 7.2f, y + 6, w, white); ui_line(x - 6, y - 6, x - 6, y + 6, w, white); ui_line(x + 6, y - 6, x + 6, y + 6, w, white); }
+    else if (!strcmp(id, "triangle")) { ui_line(x, y - 7.5f, x + 8, y + 6, w, white); ui_line(x, y - 7.5f, x - 8, y + 6, w, white); ui_line(x - 9, y + 6, x + 9, y + 6, w, white); }
+}
+static void draw_ring(void) {
+    static SDL_Texture *photo[32], *logo; static int size[32], logo_w;
+    float x, y, r;
+    ring(&x, &y, &r);
+    int art = pages[page].art;
+    ui_disc(x, y, r + 14, black);
+    ui_disc(x, y, r + 3, white);
+    ui_disc(x, y, r - 8, black);
+    if (art_ready()) {
+        int d = SDL_min((int)(2 * (430 - 8) * px), 4096);
+        if (size[art] != d) {
+            SDL_Texture *t = art_photo(ren, art, d, 6 * px, page == PLAY);
+            if (t) { SDL_DestroyTexture(photo[art]); photo[art] = t; }
+            size[art] = d;
+        }
+        if (photo[art]) SDL_RenderTexture(ren, photo[art], NULL, &(SDL_FRect){(x - r + 8) * px, (y - r + 8) * px, 2 * (r - 8) * px, 2 * (r - 8) * px});
+        int w = (int)(ART_LOGO_W * 430 * px);
+        if (logo_w != w) { SDL_DestroyTexture(logo); logo = art_logo(ren, w); logo_w = w; }
+        if (logo && side < 1) {
+            SDL_SetTextureAlphaModFloat(logo, 1 - side);
+            SDL_RenderTexture(ren, logo, NULL, &(SDL_FRect){(x + ART_LOGO_X * r) * px, (y + ART_LOGO_Y * r) * px, ART_LOGO_W * r * px, ART_LOGO_H * r * px});
+        }
+    } else if (page == PLAY) {
+        static const char *const l[] = {"Drop your disc image here", "The .cue file of Rollcage Stage II, European version.", "Keep its .bin files in the same folder."};
+        ui_text(F_TITLE, 30, x - ui_width(F_TITLE, 30, l[0]) / 2, y + 6, white, l[0]);
+        for (int i = 1; i < 3; i++) ui_text(F_TEXT, 18, x - ui_width(F_TEXT, 18, l[i]) / 2, y + 18 + 26 * (float)i, fade(white, .85f), l[i]);
+    }
+}
+static void draw_nav(void) {
+    for (int i = 0; i <= N_PAGES; i++) {
+        float y = i < N_PAGES ? NAV_Y + NAV_STEP * (float)i : EXIT_Y;
+        const char *name = i < N_PAGES ? pages[i].name : "Exit";
+        bool here = i == page, focus = in_nav && i == (at_exit ? N_PAGES : page), over = nav_at(mouse_x, mouse_y) == i;
+        if (focus) ui_slant(NAV_X - 66, y - 36, ui_width(F_TITLE, 33, name) + 100, 48, black);
+        if (here) { ui_slant(NAV_X - 49, y - 24, 26.4f, 24, orange); ui_slant(NAV_X - 30, y - 24, 26.4f, 24, orange); }      /* as tall as the capitals */
+        ui_text(F_TITLE, 33, NAV_X, y, fade(white, here || focus || over ? 1 : .72f), name);
+    }
+}
+static void draw_button(SDL_FRect r, bool focus, const char *label, float size, SDL_FColor face, SDL_FColor ink, float a) {
+    if (focus) { ui_slant(r.x - 15, r.y - 8, r.w + 30, r.h + 16, fade(black, a)); ui_slant(r.x - 8.5f, r.y - 4.5f, r.w + 17, r.h + 9, fade(white, a)); }
+    else ui_slant(r.x - 8.5f, r.y - 4.5f, r.w + 17, r.h + 9, fade(black, a));
+    ui_slant(r.x, r.y, r.w, r.h, fade(face, a));
+    ui_text(F_TITLE, size, r.x + (r.w - ui_width(F_TITLE, size, label)) / 2 - size * .16f, r.y + r.h / 2 + size * .36f, fade(ink, a), label);
+}
+static void draw_play(void) {
+    for (int i = 0; i < n_rows; i++) draw_button(row_rect(i), !in_nav && sel == i, rows[i].label, i ? 19 : 26, i ? black : orange, i ? white : black, 1 - side);
+    if (*settings_disc() && art_ready()) {
+        const char *b = strrchr(settings_disc(), '/'); char t[300], s[300];
+        ui_fit(F_TEXT, 16, 440, b ? b + 1 : settings_disc(), t, sizeof t);
+        float y = *note ? H - 104 : H - 92;
+        ui_text(F_TEXT, 16, NAV_X, y, fade(white, .85f), t);
+        int on = 0, bad = 0, n = 0; ModInfo m;
+        static int counted_on, counted_bad; static bool counted; static u64 at;
+        if (!counted || clock_ms - at > 1000) {
+            n = mods_list(data_path("mods"));
+            for (int i = 0; i < n; i++) { mods_info(i, &m); on += m.on && !*m.problem; bad += (*m.problem != 0); }
+            counted_on = on; counted_bad = bad; counted = true; at = clock_ms;
+        }
+        int sp = 0; while (strcmp(settings_table[sp].key, "speed")) sp++;
+        int k = snprintf(s, sizeof s, "%s speed", settings_table[sp].choice[settings_get(sp)].label);
+        if (counted_on) k += snprintf(s + k, sizeof s - (size_t)k, ", %d mod%s on", counted_on, counted_on == 1 ? "" : "s");
+        if (counted_bad) snprintf(s + k, sizeof s - (size_t)k, ", %d not working", counted_bad);
+        ui_text(F_TEXT, 16, NAV_X, y + (*note ? 23 : 26), fade(white, .85f), s);
+    }
+    if (*note) {                                                         /* over the ring's lower edge, where there is room */
+        float w = W - 2 * NAV_X, h = ui_width(F_TEXT, 16, note) > w ? 68 : 44;
+        ui_rect(0, H - h, W, h, black);
+        ui_wrap(F_TEXT, 16, NAV_X, H - h + 28, w, 24, 2, white, note);
+    }
+}
+static void draw_rows(void) {
+    float h = list_h(), all = ROW_H * (float)n_rows;
+    scroll = SDL_clamp(scroll, 0, fmaxf(0, all - h));
+    ui_clip(LIST_X - 40, LIST_Y, LIST_W + 80, h);
+    for (int i = 0; i < n_rows; i++) {
+        const Row *r = &rows[i];
+        SDL_FRect b = row_rect(i);
+        if (b.y + b.h < LIST_Y || b.y > LIST_Y + h) continue;
+        bool focus = !in_nav && sel == i, lone = r->kind == R_FOLDER || r->kind == R_RESET_KEYS;
+        float x = LIST_X + 18 + (r->kind == R_OPTION ? 26.f : 0), base = b.y + 30, right = LIST_X + LIST_W - 44;
+        if (focus) ui_slant(LIST_X - 12, b.y, LIST_W + 24, b.h, black);
+        if (r->kind == R_KEY && r->i >= 4 && r->i < 8) { pad_symbol(pad_keys[r->i].id, x + 8, b.y + 23); x += 28; }
+        if (r->kind == R_MOD && focus && n_rows > 2) for (int w = 0; w < 2; w++) { SDL_FRect m = mover(i, w); triangle(m.x + 12, m.y + 11, 7, w ? 1 : 3, white); }
+        float vw = lone ? 0 : ui_width(F_TEXT, 18, r->value), room = right - vw - 40 - x;
+        char t[200];
+        ui_fit(F_TEXT, 18, lone ? LIST_W - 40 : room, r->label, t, sizeof t);
+        ui_text(F_TEXT, 18, x, base, white, t);
+        if (lone) continue;
+        ui_text(F_TEXT, 18, right - vw, base, r->kind == R_KEY && capture == r->i ? orange : white, r->value);
+        if (focus && has_arrows(r)) { triangle(right - vw - 18, b.y + 23, 7, 2, white); triangle(right + 18, b.y + 23, 7, 0, white); }
+    }
+    ui_clip(0, 0, 0, 0);
+    if (all > h) {
+        float len = h * h / all;
+        ui_rect(LIST_X + LIST_W + 14, LIST_Y + (h - len) * scroll / (all - h), 4, len, fade(white, .7f));
+    }
+    const char *help = *key_note && page == CONTROLS ? key_note : page == MODS && n_rows == 1 ? "No mods yet. Put each one in its own folder inside the mods folder, then come back." : in_nav ? "" : rows[sel].help;
+    ui_wrap(F_TEXT, 16, LIST_X + 18, H - 84, LIST_W + 30, 24, 3, white, help);
+}
+static bool step(float dt) {                                             /* true while something moves */
+    float to = page == PLAY ? 0.f : 1.f, d = dt / 0.22f;
+    SDL_FColor c = art_colour(pages[page].art);
+    bool moving = side != to;
+    side = side < to ? fminf(to, side + d) : fmaxf(to, side - d);
+    float k = fminf(1, dt / 0.06f), dr = c.r - field.r, dg = c.g - field.g, db = c.b - field.b;
+    if (fabsf(dr) + fabsf(dg) + fabsf(db) < .01f) field = c;
+    else { field.r += dr * k; field.g += dg * k; field.b += db * k; moving = true; }
+    if (held >= 0) { moving = true; if (clock_ms >= repeat_at) { repeat_at = clock_ms + 110; press(held); } }
+    return moving;
+}
+static void draw(int w, int h) {
+    px = fmaxf(.4f, fminf((float)w / 1280, (float)h / 720));
+    W = (float)w / px; H = (float)h / px;
+    if (stale) build();
+    if (page != PLAY && !in_nav) {                                       /* keep the focus in view */
+        float top = ROW_H * (float)sel;
+        if (top < scroll) scroll = top;
+        if (top + ROW_H > scroll + list_h()) scroll = top + ROW_H - list_h();
+    }
+    ui_frame(px);
+    SDL_SetRenderDrawColorFloat(ren, field.r, field.g, field.b, 1);
+    SDL_RenderClear(ren);
+    draw_ring();
+    draw_nav();
+    if (page == PLAY) draw_play(); else draw_rows();
+}
+
+/* ---- tests: draw into memory and follow a script ------------------------------------------------ */
+static int run_script(const char *path, const char *dir, int w, int h, bool gpu) {
+    char *t = SDL_LoadFile(path, NULL);
+    SDL_Surface *s = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_ARGB8888);
+    if (gpu) SDL_CreateWindowAndRenderer("rs2 test", 640, 360, SDL_WINDOW_HIDDEN, &win, &ren);
+    else if (s) ren = SDL_CreateSoftwareRenderer(s);
+    SDL_Texture *target = gpu && ren ? SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, w, h) : NULL;
+    if (target) SDL_SetRenderTarget(ren, target);
+    win = NULL;                                          /* no dialogs, and it stays hidden */
+    if (!t || !s || !ren || !ui_init(ren)) { fprintf(stderr, "ui script: %s\n", SDL_GetError()); return 1; }
+    if (*settings_disc()) use_disc(settings_disc(), false);
+    field = art_colour(pages[page].art);
+    draw(w, h);
+    for (char *sv = NULL, *l = SDL_strtok_r(t, "\r\n", &sv); l; l = SDL_strtok_r(NULL, "\r\n", &sv)) {
+        char a[1100]; float x, y; SDL_Event e = {0};
+        if (sscanf(l, "key %1099[^\n]", a) == 1) {
+            char *k = a; e.type = SDL_EVENT_KEY_DOWN;
+            if (!strncmp(a, "Shift+", 6)) { k += 6; e.key.mod = SDL_KMOD_LSHIFT; }
+            e.key.scancode = SDL_GetScancodeFromName(k);
+            if (!e.key.scancode) { fprintf(stderr, "ui script: no key %s\n", k); return 1; }
+        } else if (sscanf(l, "move %f %f", &x, &y) == 2) { e.type = SDL_EVENT_MOUSE_MOTION; e.motion.x = x; e.motion.y = y; }
+        else if (sscanf(l, "click %f %f", &x, &y) == 2) { e.type = SDL_EVENT_MOUSE_BUTTON_DOWN; e.button.button = SDL_BUTTON_LEFT; e.button.x = x; e.button.y = y; }
+        else if (sscanf(l, "wheel %f", &y) == 1) { e.type = SDL_EVENT_MOUSE_WHEEL; e.wheel.y = y; }
+        else if (sscanf(l, "drop %1099[^\n]", a) == 1) { e.type = SDL_EVENT_DROP_FILE; e.drop.data = a; }
+        else if (sscanf(l, "shot %1000s", a) == 1) {
+            char p[2200];
+            for (int i = 0; i < 40; i++) { clock_ms += 16; step(.016f); }
+            draw(w, h); SDL_FlushRenderer(ren);
+            snprintf(p, sizeof p, "%s/%s.png", dir, a);
+            SDL_Surface *g = gpu ? SDL_RenderReadPixels(ren, NULL) : NULL, *c = g ? SDL_ConvertSurface(g, SDL_PIXELFORMAT_ARGB8888) : NULL;
+            write_png(p, c ? c->pixels : s->pixels, w, h);
+            SDL_DestroySurface(g); SDL_DestroySurface(c);
+            continue;
+        } else if (sscanf(l, "wait %f", &x) == 1) {                      /* let a started game finish */
+            int code = -1;
+            for (u64 end = SDL_GetTicks() + (u64)x; game && SDL_GetTicks() < end;) if (SDL_WaitProcess(game, false, &code)) game_ended(code); else SDL_Delay(20);
+            printf("game: %s, exit code %d\n", game ? "still running" : "ended", code);
+            continue;
+        } else { fprintf(stderr, "ui script: %s?\n", l); return 1; }
+        event(&e);
+        if (quit) { puts("closed"); break; }
+        draw(w, h);
+    }
+    if (game) SDL_KillProcess(game, false);
+    ui_quit();
+    return 0;
+}
+
+int launcher_main(int argc, char **argv) {
+    const char *script = NULL, *dir = "."; int w = 1280, h = 720;
+    for (int i = 1; i + 1 < argc; i++) {
+        if (!strcmp(argv[i], "--ui-script")) script = argv[i + 1];
+        else if (!strcmp(argv[i], "--shot-dir")) dir = argv[i + 1];
+        else if (!strcmp(argv[i], "--size")) sscanf(argv[i + 1], "%dx%d", &w, &h);
+    }
+    settings_load();
+    if (script) {
+        bool gpu = false;
+        for (int i = 1; i < argc; i++) gpu |= !strcmp(argv[i], "--gpu");
+        SDL_Init(gpu ? SDL_INIT_VIDEO : 0); ev_disc = SDL_RegisterEvents(1);
+        return run_script(script, dir, w, h, gpu);
+    }
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
+    ev_disc = SDL_RegisterEvents(1);
+    if (!SDL_CreateWindowAndRenderer("Rollcage Stage II", 1280, 720, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY, &win, &ren) || !ui_init(ren)) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
+    window_icon(win);
+    SDL_SetWindowMinimumSize(win, 800, 450);
+    SDL_SetRenderVSync(ren, 1);
+    if (*settings_disc()) use_disc(settings_disc(), false);
+    field = art_colour(pages[page].art);
+    last_ms = SDL_GetTicks();
+    for (bool moving = true, dirty = true; !quit;) {
+        SDL_Event e;
+        bool got = dirty || moving ? SDL_PollEvent(&e) : SDL_WaitEventTimeout(&e, game ? 100 : 1000);
+        for (; got; got = SDL_PollEvent(&e)) {
+            float d = SDL_GetWindowPixelDensity(win) / px;               /* the mouse is in window points */
+            if (e.type == SDL_EVENT_MOUSE_MOTION) { e.motion.x *= d; e.motion.y *= d; }
+            else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) { e.button.x *= d; e.button.y *= d; }
+            if (!game || e.type == SDL_EVENT_QUIT) event(&e);
+            dirty = true;
+        }
+        u64 now = SDL_GetTicks();
+        clock_ms = now;
+        int code;
+        if (game) {
+            if (SDL_WaitProcess(game, false, &code)) { game_ended(code); dirty = true; }
+            else { last_ms = now; dirty = false; moving = false; continue; }
+        }
+        moving = step(fminf(.05f, (float)(now - last_ms) / 1000));
+        last_ms = now;
+        if (!dirty && !moving) continue;
+        SDL_GetRenderOutputSize(ren, &w, &h);
+        draw(w, h);
+        SDL_RenderPresent(ren);
+        dirty = false;
+    }
+    ui_quit();
+    SDL_Quit();
+    return 0;
+}

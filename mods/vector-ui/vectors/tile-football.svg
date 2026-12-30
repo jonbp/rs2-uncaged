@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+  <defs>
+    <clipPath id="edge"><path d="M1.3 0H62.7A1.3 1 0 0 1 64 1V47A1.3 1 0 0 1 62.7 48H1.3A1.3 1 0 0 1 0 47V1A1.3 1 0 0 1 1.3 0Z"/></clipPath>
+  </defs>
+  <g clip-path="url(#edge)">
+  <g transform="scale(.5 .5714)">
+  <rect x="0" y="0" width="128" height="84" fill="#737b7b"/>
+  <path d="M65.71 6L70.29 5.14L96.29 15.71L84.57 19.71L66 12.14Z" fill="#848c8c" stroke="#6b7373" stroke-width="0.8" stroke-linejoin="round"/>
+  <path d="M0 28.57L11.71 22.14H16L30 27.86V42.86L11.71 49.71L0 47.86Z" fill="#848c8c" stroke="#6b7373" stroke-width="0.8" stroke-linejoin="round"/>
+  <path d="M44.14 27.86L62.43 20.29H66L84.57 27.86V42.86L64.57 50L44.14 42.86Z" fill="#848c8c" stroke="#6b7373" stroke-width="0.8" stroke-linejoin="round"/>
+  <path d="M62.86 55L81.71 48.86L102.43 55V66.43L81.71 75.71H78.14L62.86 69.71Z" fill="#848c8c" stroke="#6b7373" stroke-width="0.8" stroke-linejoin="round"/>
+  <path d="M0 52.86L7.71 55V67.14L0 60Z" fill="#848c8c" stroke="#6b7373" stroke-width="0.8" stroke-linejoin="round"/>
+  <path d="M38.86 79.71L56 73.57L73.86 79.71V81.43H38.86Z" fill="#848c8c" stroke="#6b7373" stroke-width="0.8" stroke-linejoin="round"/>
+  <path d="M15.71 15.71L26.71 9.29L41.71 7.43H52L52.43 15L32.43 22.14Z" fill="#525a5a" stroke="#525a5a" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M89.57 25.71L101.71 21.71H105.57L117.71 40.71L113.86 52.57L89.57 43.57Z" fill="#525a5a" stroke="#525a5a" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M13.86 55.43L31.71 49.29H36L53.14 55.43V70.71L35.29 77.86H29.57L13.86 70.71Z" fill="#525a5a" stroke="#525a5a" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M15.29 17.86L32.43 24.57L52.86 16.43M64.86 14L85.29 22.43L97 18.14M0 48.57L11 52.14L30.57 44.71M43.43 44.29L64.29 52.57L85.29 44.71M88.86 45.29L112.43 54.57L115.29 53.14M13.14 72.43L33.86 80.43L37.14 79.71M61.71 72.14L80.29 79L102.86 66.43M0 61.43L7.71 70M38.43 82.43H73.86" fill="none" stroke="#9cbdbd" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+  </g>
+</svg>

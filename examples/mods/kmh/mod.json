@@ -1,0 +1,12 @@
+{
+  "id": "kmh",
+  "name": "Speed in km/h",
+  "version": "1.0.0",
+  "author": "rs2 examples",
+  "description": "Shows your speed in kilometres per hour.",
+  "api": 1,
+  "library": "kmh",
+  "text": {
+    "all": { "INGAME#58": "KMH" }
+  }
+}

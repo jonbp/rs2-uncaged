@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+  <defs>
+    <clipPath id="edge"><path d="M1.3 0H62.7A1.3 1 0 0 1 64 1V47A1.3 1 0 0 1 62.7 48H1.3A1.3 1 0 0 1 0 47V1A1.3 1 0 0 1 1.3 0Z"/></clipPath>
+  </defs>
+  <g clip-path="url(#edge)">
+  <rect x="0" y="0" width="64" height="48" fill="#7b8c8c"/>
+  <ellipse cx="31.5" cy="24" rx="29.3" ry="22.7" fill="#849494" stroke="#a5bdb5" stroke-width="1.1"/>
+  <ellipse cx="31.5" cy="24" rx="25" ry="18.8" fill="#a5bdb5"/>
+  <ellipse cx="31.5" cy="24" rx="20.5" ry="15.2" fill="#5a6363"/>
+  <path d="M19.500 16H42Q46.500 16 46.500 20V26.500H22V22.500H38.500V20H19.500ZM22 28.500H35V33H22Z" fill="#fff"/>
+  </g>
+</svg>

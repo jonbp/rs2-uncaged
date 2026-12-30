@@ -1,0 +1,13 @@
+{
+  "id": "vector-ui",
+  "name": "Vector interface",
+  "version": "1.0.0",
+  "author": "rs2",
+  "description": "Menus and race display redrawn as vector art, sharp at any size, with free fonts.",
+  "api": 1,
+  "options": [
+    { "id": "pictures", "name": "Pictures", "description": "Icons, logos, flags and frames", "type": "toggle", "default": true },
+    { "id": "lettering", "name": "Lettering", "description": "Free fonts in place of the game's own", "type": "toggle", "default": true },
+    { "id": "backdrop", "name": "Menu backdrop", "description": "The rings and clouds behind the menus", "type": "toggle", "default": true }
+  ]
+}

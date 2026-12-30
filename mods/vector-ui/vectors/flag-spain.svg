@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 86">
+  <defs>
+    <clipPath id="edge"><path d="M11.4 0.4H116.6A11 10 0 0 1 127.6 10.4V75.6A11 10 0 0 1 116.6 85.6H11.4A11 10 0 0 1 0.4 75.6V10.4A11 10 0 0 1 11.4 0.4Z"/></clipPath>
+  </defs>
+  <g clip-path="url(#edge)">
+  <rect x="0" y="0" width="128" height="86" fill="#ef0018"/>
+  <rect x="0" y="19" width="128" height="47" fill="#ff0"/>
+  <rect x="23" y="37" width="2.8" height="15" fill="#fff" stroke="#8c8cad" stroke-width="0.4"/>
+  <rect x="21.8" y="52" width="5.2" height="2.3" fill="#3142ad"/>
+  <rect x="22.4" y="34" width="4" height="1.6" fill="#e74a00"/>
+  <rect x="22.8" y="32.5" width="3.2" height="1.5" fill="#8c0010"/>
+  <path d="M21.2 42L27.6 40.500V42.300L21.2 44ZM21.2 46.500L27.6 45V46.800L21.2 48.500Z" fill="#ef0018"/>
+  <rect x="45" y="37" width="2.8" height="15" fill="#fff" stroke="#8c8cad" stroke-width="0.4"/>
+  <rect x="43.8" y="52" width="5.2" height="2.3" fill="#3142ad"/>
+  <rect x="44.4" y="34" width="4" height="1.6" fill="#e74a00"/>
+  <rect x="44.8" y="32.5" width="3.2" height="1.5" fill="#8c0010"/>
+  <path d="M43.2 42L49.6 40.500V42.300L43.2 44ZM43.2 46.500L49.6 45V46.800L43.2 48.500Z" fill="#ef0018"/>
+  <path d="M28 36H43V50Q43 55 35.500 55.500Q28 55 28 50Z" fill="#ef0018" stroke="#a57300" stroke-width="0.7"/>
+  <rect x="35.5" y="36.3" width="7.2" height="8.5" fill="#eeeef8"/>
+  <path d="M37 38L41 37.500L41.500 43L38 43.500Z" fill="#9c219c"/>
+  <path d="M30 38.500H33.500V43H30Z" fill="#e7b500"/>
+  <path d="M29.500 46H34.500V52Q31 52 29.500 49.500Z" fill="#e7a500"/>
+  <path d="M31 46V52M33 46V52.500" stroke="#ef0018" stroke-width="0.8" fill="none"/>
+  <path d="M37.500 46.500H41.500V50.500H37.500Z" fill="none" stroke="#e7a500" stroke-width="0.8"/>
+  <ellipse cx="35.5" cy="45" rx="1.8" ry="2.2" fill="#3142ad" stroke="#ef0018" stroke-width="0.6"/>
+  <path d="M28.500 34.500H42.500L43.500 30Q40 27.500 35.500 28Q31 27.500 27.500 30Z" fill="#a50010" stroke="#a57300" stroke-width="0.7"/>
+  <path d="M35.500 25V34M31.500 28.500V33.500M39.500 28.500V33.500" fill="none" stroke="#ffc600" stroke-width="0.9"/>
+  </g>
+</svg>

@@ -1,0 +1,125 @@
+/* rs2: Rollcage Stage II, statically recompiled. */
+#include "host.h"
+#include "mods.h"
+#include "settings.h"
+#include <stdlib.h>
+#include <time.h>
+
+static const HostApi *host;
+void host_vblank(void) { mods_frame(); trace_frame(); host->vblank(); }
+void host_audio(const s16 *s, int n) { host->audio(s, n); }
+
+static void usage(void) {
+    puts("usage: rs2                          open the launcher\n"
+         "       rs2 --play [options]         play with the launcher's settings\n"
+         "       rs2 --disc <game.cue> [options]\n"
+         "  --data DIR         folder for settings, mods, memory card and pictures\n"
+         "  --mods DIR         mod folder (default: mods in the data folder)\n"
+         "  --no-mods          play without mods\n"
+         "  --mod-option M.O=V set option O of mod M\n"
+         "  --card FILE        memory card image (default: rs2.mcd in the data folder)\n"
+         "  --speed pal|ntsc   game speed: pal as on the European disc (default), ntsc 20% faster, in step with the race clock\n"
+         "  --cpu 1..8         speed of the emulated processor (default 2; 1 = PS1, may slow down)\n"
+         "  --verbose          log runtime and game debug output\n"
+         "  --fullscreen       start in fullscreen (F11 toggles)\n"
+         "  --size WxH         window size (default 1280x720)\n"
+         "  --aspect W:H|auto  picture shape (default auto: fill the window)\n"
+         "  --msaa 1|2|4|8     anti-aliasing (default 4)\n"
+         "  --filter nearest|bilinear|sharp   texture filter (default sharp)\n"
+         "  --precise on|off   sub-pixel vertices, perspective-correct textures (default on)\n"
+         "  --distance original|far|full   how much of the track is drawn, and in what detail (default original)\n"
+         "  --vsync on|off     (default on)\n"
+         "  --smooth on|off    draw in-between frames at the display's rate (default on)\n"
+         "  --max-fps N        frame cap with --vsync off (default none)\n"
+         "  --volume 0..100    (default 100)\n"
+         "  --mute             no sound\n"
+         "  --key BUTTON=KEY   keyboard control, such as cross=Space\n"
+         "  --headless         no window\n"
+         "testing: --frames N --fast-until N --input FILE --shot N --shot-every N --shot-dir DIR --subframes N --stats on --gpu --wav FILE\n");
+}
+static void boot(void) {
+    int lba; u32 size, h[16];
+    static u8 exe[0x200000];
+    if (!disc_find("SCES_019.22", &lba, &size)) rs_fatal("this disc is not Rollcage Stage II (Europe), SCES-01922");
+    if (size > sizeof exe || size < 0x800 || !disc_read_data(lba, exe, size) || memcmp(exe, "PS-X EXE", 8)) rs_fatal("cannot read the boot executable");
+    memcpy(h, exe + 0x10, sizeof h);                     /* pc, gp, text address, text size, ... */
+    if (h[3] > size - 0x800) h[3] = size - 0x800;
+    if ((h[2] & 0x1FFFFF) + h[3] > RAM_SIZE) rs_fatal("bad executable header");
+    memcpy(g_ram + (h[2] & 0x1FFFFF), exe + 0x800, h[3]);
+    g_cpu.pc = h[0]; g_cpu.r[28] = h[1];
+    g_cpu.r[29] = g_cpu.r[30] = 0x801FFF00u;             /* STACK= in SYSTEM.CNF */
+    g_cpu.r[4] = 1;
+    images_refresh();
+}
+int main(int argc, char **argv) {
+    const char *data = NULL;
+    bool play = false, launcher = argc == 1;
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--data") && i + 1 < argc) { data = argv[i + 1]; launcher |= argc == 3; }
+        else if (!strcmp(argv[i], "--play")) play = true;
+        else if (!strcmp(argv[i], "--ui-script")) launcher = true;
+        else if (!strcmp(argv[i], "--help")) { usage(); return 0; }
+    }
+    data_init(data);
+#ifdef RS2_WINDOW
+    SDL_SetHint(SDL_HINT_APP_ID, "rs2-recomp");          /* how a Linux desktop finds rs2-recomp.desktop and its icon */
+    if (launcher) return launcher_main(argc, argv);
+#endif
+    if (play) {                                          /* the saved settings, then whatever else was given */
+        static char *all[512]; int n = 1;
+        settings_load();
+        all[0] = argv[0];
+        n += settings_args(all + 1, 256);
+        for (int i = 1; i < argc && n < 511; i++) all[n++] = argv[i];
+        argc = n; argv = all;
+    }
+    const char *disc = getenv("RS2_DISC"), *mods = data_path("mods"), *card = data_path("rs2.mcd");
+    bool headless = false; int cpu = 0;
+    for (int i = 1; i < argc; i++) {
+        const char *v = i + 1 < argc ? argv[i + 1] : NULL;
+        if (!strcmp(argv[i], "--disc") && v) disc = v;
+        else if (!strcmp(argv[i], "--mods") && v) mods = v;
+        else if (!strcmp(argv[i], "--no-mods")) mods = NULL;
+        else if (!strcmp(argv[i], "--mod-option") && v) { if (!mods_option(v)) { fprintf(stderr, "--mod-option takes MOD.OPTION=VALUE\n"); return 2; } }
+        else if (!strcmp(argv[i], "--card") && v) card = v;
+        else if (!strcmp(argv[i], "--cpu") && v) cpu = atoi(v);
+        else if (!strcmp(argv[i], "--distance") && v) { if (!view_option(v)) { fprintf(stderr, "--distance must be original, far or full\n"); return 2; } }
+        else if (!strcmp(argv[i], "--speed") && v) {
+            if (strcmp(v, "pal") && strcmp(v, "ntsc")) { fprintf(stderr, "--speed must be pal or ntsc\n"); return 2; }
+            g_ntsc_speed = !strcmp(v, "ntsc");
+        }
+        else if (!strcmp(argv[i], "--verbose")) g_verbose = true;
+        else if (!strcmp(argv[i], "--headless")) headless = true;
+    }
+    g_cpu_speed = cpu >= 1 && cpu <= 8 ? cpu : headless ? 1 : 2;
+    if (!disc) { usage(); return 2; }
+#ifdef RS2_CHECK_ONLY
+    fprintf(stderr, "This is a check-only build with no game code in it, so it cannot play the game.\n");
+    return 1;
+#endif
+    if (!disc_open(disc)) { fprintf(stderr, "%s\n", disc_error()); return 1; }
+#ifndef RS2_WINDOW
+    headless = true;
+#else
+    if (!headless) host = window_init(argc, argv);
+#endif
+    if (headless) host = headless_init(argc, argv);
+    if (!host) return 1;
+    images_init();
+    hw_reset();
+    bios_init();
+    card_open_images(card, NULL);
+    if (mods) mods_init(mods);
+    view_init();
+    cars_init();
+    boot();
+    struct timespec a, b;
+    clock_gettime(CLOCK_MONOTONIC, &a);
+    rs_run(&g_cpu);
+    clock_gettime(CLOCK_MONOTONIC, &b);
+    if (headless) headless_report((double)(b.tv_sec - a.tv_sec) + (double)(b.tv_nsec - a.tv_nsec) * 1e-9);
+#ifdef RS2_WINDOW
+    else { window_report(); window_quit(); }
+#endif
+    return 0;
+}

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 24">
+  <g transform="matrix(0.9964 0 0 0.9624 0.058 0.541)">
+  <path d="M1.2 12.8A14.8 9.3 0 0 1 30.8 12.8A14.8 9.3 0 0 1 1.2 12.8Z" fill="none" stroke="#080808" stroke-width="2.2"/>
+  <path d="M5.5 13A10.7 6.7 0 0 1 26.9 13A10.7 6.7 0 0 1 5.5 13Z" fill="none" stroke="#080808" stroke-width="2.9"/>
+  <path d="M16 .3L17.8 5.300H14.200ZM12 9.600L19.600 8L19.900 9.400L12.200 11.100ZM9.900 13.500L21.400 11.100L21.800 12.600L10.100 15.100ZM11.900 16.800L21.600 14.600L21.900 16L12.900 18ZM6.300 22.600L24.700 20.100L25.700 23.500H6.300Z" fill="#080808" stroke="#080808" stroke-width="1.4" stroke-linejoin="round" fill-rule="evenodd"/>
+  <path d="M1.2 12.8A14.8 9.3 0 0 1 30.8 12.8A14.8 9.3 0 0 1 1.2 12.8Z" fill="none" stroke="#b5b5b5" stroke-width="1.1"/>
+  <path d="M5.5 13A10.7 6.7 0 0 1 26.9 13A10.7 6.7 0 0 1 5.5 13Z" fill="none" stroke="#fff" stroke-width="1.8"/>
+  <path d="M16 .3L17.8 5.300H14.200ZM12 9.600L19.600 8L19.900 9.400L12.200 11.100ZM9.900 13.500L21.400 11.100L21.800 12.600L10.100 15.100ZM11.900 16.800L21.600 14.600L21.900 16L12.900 18ZM6.300 22.600L24.700 20.100L25.700 23.500H6.300Z" fill="#fff" fill-rule="evenodd"/>
+  </g>
+</svg>

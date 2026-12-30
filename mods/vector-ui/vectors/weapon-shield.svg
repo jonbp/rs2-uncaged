@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 24">
+  <g transform="matrix(1.0000 0 0 0.9949 0.000 0.001)">
+  <path d="M1.5 12A14.5 10.6 0 0 1 30.5 12A14.5 10.6 0 0 1 1.5 12Z" fill="none" stroke="#080808" stroke-width="2.2"/>
+  <path d="M5.500 2.600Q12 3.600 16 1.200Q20 3.600 27 2.600V13.500Q25.500 20.500 16 23.300Q7 20.500 5.500 13.500Z" fill="#080808" stroke="#080808" stroke-width="1.4" stroke-linejoin="round" fill-rule="evenodd"/>
+  <path d="M1.5 12A14.5 10.6 0 0 1 30.5 12A14.5 10.6 0 0 1 1.5 12Z" fill="none" stroke="#b5b5b5" stroke-width="1.1"/>
+  <path d="M5.500 2.600Q12 3.600 16 1.200Q20 3.600 27 2.600V13.500Q25.500 20.500 16 23.300Q7 20.500 5.500 13.500Z" fill="#fff" fill-rule="evenodd"/>
+  </g>
+</svg>

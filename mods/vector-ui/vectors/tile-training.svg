@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+  <defs>
+    <clipPath id="edge"><path d="M1.3 0H62.7A1.3 1 0 0 1 64 1V47A1.3 1 0 0 1 62.7 48H1.3A1.3 1 0 0 1 0 47V1A1.3 1 0 0 1 1.3 0Z"/></clipPath>
+  </defs>
+  <g clip-path="url(#edge)">
+  <g transform="scale(.5 .5714)">
+  <rect x="0" y="0" width="128" height="84" fill="#ffce18"/>
+  <path d="M0 14L13 20.500L5.500 33H0ZM40.500 13.500L53 11.500V19.500ZM17.500 32L21 27L29 32ZM22 0H53V1.500L34 8.500Z" fill="#f7ad18"/>
+  <g transform="matrix(-1 0 0 1 128 0)">
+  <path d="M0 14L13 20.500L5.500 33H0ZM40.500 13.500L53 11.500V19.500ZM17.500 32L21 27L29 32ZM22 0H53V1.500L34 8.500Z" fill="#f7ad18"/>
+  </g>
+  <g transform="matrix(1 0 0 -1 0 86)">
+  <path d="M0 14L13 20.500L5.500 33H0ZM40.500 13.500L53 11.500V19.500ZM17.500 32L21 27L29 32ZM22 0H53V1.500L34 8.500Z" fill="#f7ad18"/>
+  </g>
+  <g transform="matrix(-1 0 0 -1 128 86)">
+  <path d="M0 14L13 20.500L5.500 33H0ZM40.500 13.500L53 11.500V19.500ZM17.500 32L21 27L29 32ZM22 0H53V1.500L34 8.500Z" fill="#f7ad18"/>
+  </g>
+  <rect x="53" y="0" width="22" height="84" fill="#ffad18"/>
+  <rect x="0" y="36" width="128" height="14" fill="#ffad18"/>
+  <path d="M18 15.500L110 71M110 15.500L18 71" fill="none" stroke="#ffad18" stroke-width="16.5" stroke-linecap="round"/>
+  </g>
+  </g>
+</svg>

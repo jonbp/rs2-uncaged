@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 24">
+  <g transform="matrix(0.9481 0 0 0.9410 0.831 0.826)">
+  <path d="M4 12A12 9.3 0 0 1 28 12A12 9.3 0 0 1 4 12Z" fill="none" stroke="#080808" stroke-width="2.2"/>
+  <path d="M6.8 12A9.2 7 0 0 1 25.2 12A9.2 7 0 0 1 6.8 12Z" fill="none" stroke="#080808" stroke-width="3.1"/>
+  <path d="M22 0L19.500 8.500L17.800 8L18.500 4Z" fill="#080808" stroke="#080808" stroke-width="1.4" stroke-linejoin="round" fill-rule="evenodd"/>
+  <path d="M32 15.700H25L21 13.500V12.300L26 14.200Z" fill="#080808" stroke="#080808" stroke-width="1.4" stroke-linejoin="round" fill-rule="evenodd"/>
+  <path d="M10.500 23.800L13 15.500L15 16L13.700 20Z" fill="#080808" stroke="#080808" stroke-width="1.4" stroke-linejoin="round" fill-rule="evenodd"/>
+  <path d="M0 8.300H7L11.500 10.500V11.700L6 9.800Z" fill="#080808" stroke="#080808" stroke-width="1.4" stroke-linejoin="round" fill-rule="evenodd"/>
+  <path d="M4 12A12 9.3 0 0 1 28 12A12 9.3 0 0 1 4 12Z" fill="none" stroke="#b5b5b5" stroke-width="1.1"/>
+  <path d="M6.8 12A9.2 7 0 0 1 25.2 12A9.2 7 0 0 1 6.8 12Z" fill="none" stroke="#fff" stroke-width="2"/>
+  <path d="M22 0L19.500 8.500L17.800 8L18.500 4Z" fill="#fff" fill-rule="evenodd"/>
+  <path d="M32 15.700H25L21 13.500V12.300L26 14.200Z" fill="#fff" fill-rule="evenodd"/>
+  <path d="M10.500 23.800L13 15.500L15 16L13.700 20Z" fill="#fff" fill-rule="evenodd"/>
+  <path d="M0 8.300H7L11.500 10.500V11.700L6 9.800Z" fill="#fff" fill-rule="evenodd"/>
+  <ellipse cx="16" cy="12" rx="3" ry="2.9" fill="#fff" stroke="#080808" stroke-width="0.7"/>
+  </g>
+</svg>

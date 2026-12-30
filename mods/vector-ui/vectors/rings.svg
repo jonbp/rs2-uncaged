@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 256">
+  <rect width="512" height="256" fill="#bdbdbd"/>
+  <ellipse rx="245.8" ry="144.6" transform="translate(255.7 135.2) rotate(-13.4)" fill="#a5a5a5"/>
+  <ellipse rx="228.6" ry="134.8" transform="translate(255.9 134.9) rotate(-13.5)" fill="#949494"/>
+  <ellipse rx="221.1" ry="132.6" transform="translate(256.3 135.0) rotate(-13.2)" fill="#e7e7e7"/>
+  <ellipse rx="211.0" ry="124.1" transform="translate(256.3 135.6) rotate(-13.4)" fill="#b5b5b5"/>
+  <ellipse rx="205.9" ry="121.1" transform="translate(256.6 135.4) rotate(-13.4)" fill="#e7e7e7"/>
+  <ellipse rx="194.0" ry="114.1" transform="translate(256.6 134.6) rotate(-13.4)" fill="#a5a5a5"/>
+  <ellipse rx="190.0" ry="111.8" transform="translate(257.1 135.0) rotate(-13.4)" fill="#bdbdbd"/>
+  <ellipse rx="181.0" ry="106.5" transform="translate(257.3 134.1) rotate(-13.4)" fill="#949494"/>
+  <ellipse rx="174.7" ry="102.7" transform="translate(256.6 135.4) rotate(-13.3)" fill="#e7e7e7"/>
+  <ellipse rx="169.7" ry="99.8" transform="translate(256.5 134.3) rotate(-13.4)" fill="#bdbdbd"/>
+  <ellipse rx="157.3" ry="92.5" transform="translate(257.3 134.8) rotate(-13.4)" fill="#949494"/>
+  <ellipse rx="152.7" ry="89.9" transform="translate(257.4 134.5) rotate(-13.4)" fill="#e7e7e7"/>
+  <ellipse rx="145.3" ry="85.5" transform="translate(257.7 134.3) rotate(-13.4)" fill="#b5b5b5"/>
+  <ellipse rx="130.8" ry="77.0" transform="translate(256.4 135.0) rotate(-13.4)" fill="#bdbdbd"/>
+  <ellipse rx="77.4" ry="45.6" transform="translate(255.6 135.8) rotate(-13.4)" fill="#b5b5b5"/>
+  <ellipse rx="69.8" ry="41.1" transform="translate(255.3 136.1) rotate(-13.4)" fill="#e7e7e7"/>
+  <ellipse rx="56.3" ry="33.3" transform="translate(257.0 134.9) rotate(-13.6)" fill="#a5a5a5"/>
+  <ellipse rx="50.7" ry="29.9" transform="translate(257.1 134.8) rotate(-13.3)" fill="#bdbdbd"/>
+  <ellipse rx="24.6" ry="14.5" transform="translate(255.1 135.1) rotate(-13.2)" fill="#a5a5a5"/>
+</svg>

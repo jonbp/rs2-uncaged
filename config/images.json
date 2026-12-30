@@ -1,0 +1,13 @@
+{
+  "comment": "Code images that make up the game. 'source' is resolved by recomp.py from the extracted disc.",
+  "images": [
+    {"name": "loader", "source": {"exe": "SCES_019.22"}, "base": "0x8001C000",
+     "text": ["0x8001C5BC", "0x800208A0"], "entries": ["0x80020710"]},
+    {"name": "front", "source": {"archive": 2}, "base": "0x80175000",
+     "text": ["0x80177C00", "0x801B3E80"], "entries": ["0x801A5314"], "vertex_tags": true},
+    {"name": "game_a", "source": {"archive": 0}, "base": "0x8001B200",
+     "text": ["0x8001D000", "0x800A90A8"], "entries": ["0x80098390"], "vertex_tags": true, "view_limit": "0x800C1D94", "shock_wave": "0x8005C7AC", "track_places": ["0x80048B50", "0x800566F8"]},
+    {"name": "game_b", "source": {"archive": 1}, "base": "0x8001B200",
+     "text": ["0x8001D000", "0x800A9174"], "entries": ["0x8009845C"], "vertex_tags": true, "view_limit": "0x800C1E60", "shock_wave": "0x8005C82C", "track_places": ["0x80048B7C", "0x80056744"]}
+  ]
+}

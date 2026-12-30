@@ -1,0 +1,16 @@
+disc/
+build/
+generated/
+*.bin
+*.cue
+.DS_Store
+*.dylib
+*.so
+*.dll
+*.mcd
+/settings.json
+/rs2.log
+/mods/*
+!/mods/vector-ui/
+__pycache__/
+/rs2-*.png

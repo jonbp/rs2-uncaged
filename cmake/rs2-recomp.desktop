@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Rollcage Stage II
+Comment=Play Rollcage Stage II from your own disc
+Exec=rs2
+Icon=rs2-recomp
+Terminal=false
+Categories=Game;SportsGame;
+StartupWMClass=rs2-recomp

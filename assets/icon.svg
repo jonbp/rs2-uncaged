@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="100 100 824 824">
+<!-- The "II" on a stack of layers: the disc, the translated code, the runtime and mods. -->
+<g transform="translate(512 512)">
+<rect x="-412" y="-412" width="824" height="824" rx="185" fill="#006094"/>
+<g transform="translate(-33 75) scale(.93)">
+<rect width="520" height="364" rx="46" fill="#FFFFFF" transform="matrix(1 0 -0.45 1 -99.8 -356)"/>
+<rect width="520" height="364" rx="46" fill="#5FB4E0" transform="matrix(1 0 -0.45 1 -125.9 -298)"/>
+<rect width="520" height="364" rx="46" fill="#2E8DBF" transform="matrix(1 0 -0.45 1 -152 -240)"/>
+<rect width="520" height="364" rx="46" fill="#00121E" transform="matrix(1 0 -0.45 1 -178.1 -182)"/>
+<rect width="195" height="300" rx="24" fill="#F89B00" transform="matrix(1 0 -0.45 1 -142 -150)"/>
+<rect width="195" height="300" rx="24" fill="#F89B00" transform="matrix(1 0 -0.45 1 82 -150)"/>
+</g>
+</g>
+</svg>

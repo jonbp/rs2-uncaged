@@ -1,0 +1,481 @@
+/* Drawings in place of the game's flat pictures.
+ *
+ * The game keeps its menu and race display pictures in fixed places in video memory.
+ * A mod says which rectangle of texels each drawing stands for, and what those texels
+ * must be ("was"), so that a drawing is only used while the picture it was made for is
+ * there. All drawings are rasterised at the size of the window into one array texture,
+ * and the renderer reads that instead of video memory. */
+#include "vectors.h"
+#include "json.h"
+#include <math.h>
+#include <stdlib.h>
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Weverything"
+#define NANOSVG_IMPLEMENTATION
+#define NANOSVGRAST_IMPLEMENTATION
+#include "../third_party/nanosvg.h"
+#include "../third_party/nanosvgrast.h"
+#define STB_TRUETYPE_IMPLEMENTATION
+#define STBTT_STATIC
+#include "../third_party/stb_truetype.h"
+#pragma clang diagnostic pop
+
+enum { MAX_PICS = 1024, SOLID = 0, GLASS = 1, UNKNOWN = 0, SAME, OTHER };
+typedef struct { char *path, *text; } Source;
+typedef struct {
+    int src; char who[64], file[64];
+    int bits, x, y, w, h, clut;                          /* texels, counted across all of video memory; -1: any palette */
+    bool screen, loose, check; u32 was;                  /* loose: known by its size and texels alone, wherever the game puts it */
+    float view[4], width, detail;                        /* view: part of the drawing, all of it if empty; width: of the game's picture at the time */
+    u8 state; bool told;
+} Pic;
+typedef struct { bool used, solid; u8 layer; float x, y, sx, sy; int w, h; u8 *px; } Cell;
+/* The last two layers hold full-screen pictures. Those are large and only one is ever seen, so each is drawn when
+ * the game shows it, in the layer that was not used last. */
+typedef struct { SDL_GPUTexture *tex; int size, layers, out_w, out_h; float aspect; Cell (*cell)[2]; int shown[2], turn; } Atlas;
+
+static Source *src; static int n_src;
+static Pic *pics; static int n_pics;
+static Atlas atlas[2]; static int slot; static bool ready;
+static SDL_GPUTexture *blank; static SDL_GPUDevice *gpu;
+static int n_screens;
+static bool loose_w[257], loose_h[257];
+typedef struct { int bits, x, y, w, h; u32 hash; } Seen;
+static Seen seen[64]; static int n_seen;                 /* checksums of places that may hold a loose picture; bits 0: empty */
+static u8 map[3][16][32];                                /* where there are pictures at all: by depth, 32 rows, 32 words */
+
+/* ---- reading the index ------------------------------------------------- */
+static u32 hash(const Pic *p) {                          /* FNV-1a of the texels */
+    u32 h = 2166136261u;
+    int sh = p->bits == 4 ? 2 : p->bits == 8 ? 1 : 0;
+    for (int y = p->y; y < p->y + p->h; y++) for (int x = p->x; x < p->x + p->w; x++) {
+        u16 w = g_vram[y & 511][x >> sh & 1023];
+        if (sh) h = (h ^ (u32)(w >> (x & ((1 << sh) - 1)) * p->bits & ((1 << p->bits) - 1))) * 16777619u;
+        else { h = (h ^ (w & 255u)) * 16777619u; h = (h ^ (u32)(w >> 8)) * 16777619u; }
+    }
+    return h;
+}
+static int add_source(const char *path, char *text) {
+    for (int i = 0; path && i < n_src; i++) if (src[i].path && !strcmp(src[i].path, path)) return i;
+    if (path && !(text = SDL_LoadFile(path, NULL))) return -1;
+    src = realloc(src, (size_t)(n_src + 1) * sizeof *src);
+    if (!src) rs_fatal("out of memory");
+    src[n_src] = (Source){path ? SDL_strdup(path) : NULL, text};
+    return n_src++;
+}
+static bool numbers(const Json *j, float *o, int n) {
+    int i = 0;
+    for (j = j && j->kind == J_ARR ? j->child : NULL; j && i < n; j = j->next) { if (j->kind != J_NUM) return false; o[i++] = (float)j->num; }
+    return i == n && !j;
+}
+static float number(const Json *a, const Json *b, const char *key, float otherwise) {
+    const Json *j = json_find(a, key, J_NUM);
+    if (!j) j = json_find(b, key, J_NUM);
+    return j ? (float)j->num : otherwise;
+}
+
+/* A font becomes a drawing too: every character is fitted into the box the game's own has. */
+typedef struct { char *s; size_t n, cap; } Text;
+static void put(Text *t, const char *f, ...) {
+    char b[256]; va_list v;
+    va_start(v, f); int n = vsnprintf(b, sizeof b, f, v); va_end(v);
+    if (t->n + (size_t)n + 1 > t->cap) { t->cap = (t->cap + (size_t)n + 1) * 2; t->s = realloc(t->s, t->cap); if (!t->s) rs_fatal("out of memory"); }
+    memcpy(t->s + t->n, b, (size_t)n + 1); t->n += (size_t)n;
+}
+static int utf8(const char *s) {
+    const u8 *p = (const u8 *)s;
+    if (p[0] < 0x80) return p[0];
+    if (p[0] >> 5 == 6) return (p[0] & 31) << 6 | (p[1] & 63);
+    return p[0] >> 4 == 14 ? (p[0] & 15) << 12 | (p[1] & 63) << 6 | (p[2] & 63) : 0;
+}
+static int by_value(const void *a, const void *b) { float x = *(const float *)a, y = *(const float *)b; return (x > y) - (x < y); }
+static char *font_drawing(const char *path, const Json *f, const Json *group, const float at[4], char *why, size_t nw) {
+    size_t size; u8 *data = SDL_LoadFile(path, &size); stbtt_fontinfo fi;
+    if (!data || !stbtt_InitFont(&fi, data, stbtt_GetFontOffsetForIndex(data, 0))) { snprintf(why, nw, "cannot read the font %s", path); SDL_free(data); return NULL; }
+    const char *fill = json_str(f, "fill", json_str(group, "fill", "#fff")), *stroke = json_str(f, "stroke", json_str(group, "stroke", "")), *shade = json_str(f, "shadow", json_str(group, "shadow", ""));
+    float line = *stroke ? number(f, group, "stroke_width", 1) : 0, lean = number(f, group, "lean", 0), sh[2] = {0, 0}, scale[256]; int n = 0;
+    if (*shade) numbers(json_find(f, "shadow_offset", J_ARR) ? json_find(f, "shadow_offset", J_ARR) : json_find(group, "shadow_offset", J_ARR), sh, 2);
+    Text t = {0};
+    put(&t, "<svg viewBox=\"0 0 %g %g\">", at[2], at[3]);
+    const Json *cells = json_find(f, "cells", J_ARR);
+    for (int pass = 0; pass < 2; pass++) {               /* first the usual width of a character, then the drawing */
+        float usual = 1;
+        if (pass && n) { qsort(scale, (size_t)n, sizeof *scale, by_value); usual = scale[n / 2]; }
+        for (const Json *c = cells ? cells->child : NULL; c; c = c->next) {
+            float b[5]; const Json *k = c->kind == J_ARR ? c->child : NULL; bool based;
+            int g = 0, x0, y0, x1, y1;
+            Json box = {.kind = J_ARR, .child = k ? k->next : NULL};
+            based = numbers(&box, b, 5);                 /* with the line it stands on: what hangs below that is fitted on its own */
+            if (!k || k->kind != J_STR || (!based && !numbers(&box, b, 4))) { snprintf(why, nw, "a cell is not [\"character\", x, y, width, height] or that and a baseline"); break; }
+            if (!(g = stbtt_FindGlyphIndex(&fi, utf8(k->str))) || !stbtt_GetGlyphBox(&fi, g, &x0, &y0, &x1, &y1)) { if (!pass) printf("mods: %s has no character %s\n", path, k->str); continue; }
+            float gx0 = (float)x0 + lean * (float)y0, gx1 = (float)x1 + lean * (float)y1;             /* of a leaning character, roughly */
+            float w = b[2] - 2 * line - fabsf(sh[0]), h = b[3] - 2 * line - fabsf(sh[1]), ky = h / (float)(y1 - y0), kx = w / (gx1 - gx0);
+            float hang = ky;
+            if (based && y1 > 0) {
+                float up = b[4] - (b[1] + line + (sh[1] < 0 ? -sh[1] : 0));
+                ky = up / (float)y1; hang = y0 < 0 ? SDL_clamp((h - up) / (float)-y0, 0, ky) : ky;
+            }
+            if (!pass) { if (n < 256) scale[n++] = kx / ky; continue; }
+            float r = kx / ky / usual;
+            if (r > 1.25f) kx *= 1.25f / r;               /* a full stop does not become a bar */
+            float ox = b[0] - at[0] + line + (sh[0] < 0 ? -sh[0] : 0) + (w - kx * (gx1 - gx0)) / 2 - gx0 * kx, oy = b[1] - at[1] + line + (sh[1] < 0 ? -sh[1] : 0) + (float)y1 * ky;
+            stbtt_vertex *v; int nv = stbtt_GetGlyphShape(&fi, g, &v);
+            for (int layer = 0; layer < 3; layer++) {
+                float dx = layer ? 0 : sh[0], dy = layer ? 0 : sh[1];
+                if ((layer == 0 && !*shade) || (layer == 1 && !*stroke)) continue;
+                put(&t, "<path stroke-linejoin=\"round\" fill=\"%s\" d=\"", layer == 0 ? shade : layer == 1 ? stroke : fill);
+                #define PX(X, Y) (double)(ox + dx + ((float)(X) + lean * (float)(Y)) * kx), (double)(oy + dy - (float)(Y) * ((Y) < 0 ? hang : ky))
+                for (int i = 0; i < nv; i++) switch (v[i].type) {
+                    case STBTT_vmove: put(&t, "%sM%.3f %.3f", i ? "Z" : "", PX(v[i].x, v[i].y)); break;
+                    case STBTT_vline: put(&t, "L%.3f %.3f", PX(v[i].x, v[i].y)); break;
+                    case STBTT_vcurve: put(&t, "Q%.3f %.3f", PX(v[i].cx, v[i].cy)); put(&t, " %.3f %.3f", PX(v[i].x, v[i].y)); break;
+                    case STBTT_vcubic: put(&t, "C%.3f %.3f", PX(v[i].cx, v[i].cy)); put(&t, " %.3f %.3f", PX(v[i].cx1, v[i].cy1)); put(&t, " %.3f %.3f", PX(v[i].x, v[i].y)); break;
+                }
+                #undef PX
+                put(&t, "Z\"");
+                if (layer < 2 && line > 0) put(&t, " stroke=\"%s\" stroke-width=\"%g\"", layer ? stroke : shade, (double)line * 2);
+                put(&t, "/>");
+            }
+            stbtt_FreeShape(&fi, v);
+        }
+    }
+    put(&t, "</svg>");
+    SDL_free(data);
+    if (!cells) snprintf(why, nw, "a font needs \"cells\"");
+    return t.s;
+}
+static void add_picture(const char *dir, const char *who, const Json *j, const Json *group, bool screen) {
+    const char *svg = json_str(j, "svg", NULL), *ttf = json_str(j, "font", json_str(group, "font", NULL)), *name = svg ? svg : ttf ? ttf : "?";
+    char path[1300], why[256] = ""; float at[4] = {0}, page[2] = {0}, clut[2];
+    Pic p = {.clut = -1, .bits = screen ? 16 : (int)number(j, group, "bits", 4), .screen = screen, .width = number(j, group, "width", 320), .detail = number(j, group, "detail", 1)};
+    if (screen) { if (numbers(json_find(j, "size", J_ARR), at + 2, 2)) p.width = number(j, group, "width", at[2] > 320 ? 512 : 320); else snprintf(why, sizeof why, "\"size\" must be [width, height]"); }
+    else if (svg && numbers(json_find(j, "size", J_ARR), at + 2, 2)) {
+        p.loose = true;
+        if (at[2] > 256 || at[3] > 256) snprintf(why, sizeof why, "\"size\" can be up to [256, 256]");
+        else if (!json_str(j, "was", NULL)) snprintf(why, sizeof why, "a picture without a place needs \"was\"");
+    }
+    else if (!numbers(json_find(j, "page", J_ARR) ? json_find(j, "page", J_ARR) : json_find(group, "page", J_ARR), page, 2) || !numbers(json_find(j, "at", J_ARR), at, 4)) snprintf(why, sizeof why, "it needs \"page\": [0-15, 0-1] and \"at\": [x, y, width, height]");
+    if (p.bits != 4 && p.bits != 8 && p.bits != 16) snprintf(why, sizeof why, "\"bits\" must be 4, 8 or 16");
+    p.w = (int)at[2]; p.h = (int)at[3];
+    p.x = (int)page[0] * 64 * 16 / p.bits + (int)at[0]; p.y = (int)page[1] * 256 + (int)at[1];
+    if (!*why && (at[0] < 0 || at[1] < 0 || page[0] < 0 || page[1] < 0 || p.w < 1 || p.h < 1 || p.x + p.w > 1024 * 16 / p.bits || p.y + p.h > 512)) snprintf(why, sizeof why, "it is outside video memory");
+    if (numbers(json_find(j, "clut", J_ARR), clut, 2)) p.clut = (int)clut[1] * 64 + (int)clut[0] / 16;
+    if (json_get(j, "view") && !numbers(json_get(j, "view"), p.view, 4)) snprintf(why, sizeof why, "\"view\" must be [x, y, width, height]");
+    const char *was = json_str(j, "was", NULL);
+    if (was) { char *e; p.check = true; p.was = (u32)strtoul(was, &e, 16); if (!*was || *e) p.was = 0; }
+    if (strchr(name, '\\') || strstr(name, "..") || *name == '/') snprintf(why, sizeof why, "the file must be in the mod's vectors folder");
+    snprintf(path, sizeof path, "%s/vectors/%s", dir, name);
+    if (!*why) {
+        char *text = svg ? NULL : font_drawing(path, j, group, at, why, sizeof why);
+        p.src = svg ? add_source(path, NULL) : text ? add_source(NULL, text) : -1;
+        if (p.src < 0 && !*why) snprintf(why, sizeof why, "the file cannot be read");
+    }
+    if (!*why && n_pics == MAX_PICS) snprintf(why, sizeof why, "there are too many drawings");
+    if (*why) { printf("mods: %s: vectors/%s: %s\n", who, name, why); return; }
+    snprintf(p.who, sizeof p.who, "%s", who); snprintf(p.file, sizeof p.file, "%s", name);
+    if (!pics && !(pics = calloc(MAX_PICS, sizeof *pics))) rs_fatal("out of memory");
+    pics[n_pics++] = p;
+    n_screens += screen;
+    if (p.loose) loose_w[p.w] = loose_h[p.h] = true;
+    if (screen || p.loose) return;
+    int d = p.bits == 4 ? 0 : p.bits == 8 ? 1 : 2, per = 16 / p.bits;
+    for (int y = p.y / 32; y <= (p.y + p.h - 1) / 32; y++) for (int x = p.x / per / 32; x <= (p.x + p.w - 1) / per / 32; x++) map[d][y][x] = 1;
+}
+void vectors_add(const char *dir, const char *who, bool (*on)(const void *, const char *), const void *mod) {
+    char path[1300], err[128];
+    snprintf(path, sizeof path, "%s/vectors/index.json", dir);
+    if (!SDL_GetPathInfo(path, NULL)) return;
+    char *t = SDL_LoadFile(path, NULL);
+    Json *all = t ? json_parse(t, err, sizeof err) : NULL;
+    if (!all) printf("mods: %s: vectors/index.json: %s\n", who, t ? err : "cannot be read");
+    SDL_free(t);
+    static const char *const kinds[3] = {"pictures", "fonts", "screens"};
+    int before = n_pics;
+    for (const Json *g = all && all->kind == J_ARR ? all->child : NULL; g; g = g->next) {
+        const char *option = json_str(g, "if", "");
+        if (*option && !on(mod, option)) continue;
+        for (int k = 0; k < 3; k++) {
+            const Json *l = json_find(g, kinds[k], J_ARR);
+            for (l = l ? l->child : NULL; l; l = l->next) add_picture(dir, who, l, g, k == 2);
+        }
+    }
+    json_free(all);
+    if (n_pics > before) printf("mods: %s: %d drawings\n", who, n_pics - before);
+}
+
+/* ---- finding the drawing for a picture ---------------------------------- */
+void vectors_touched(int x, int y, int w, int h) {
+    for (int i = 0; i < n_pics; i++) {
+        Pic *p = &pics[i]; int per = 16 / p->bits;
+        if (!p->screen && !p->loose && x * per < p->x + p->w && (x + w) * per > p->x && y < p->y + p->h && y + h > p->y) p->state = UNKNOWN;
+    }
+    for (int i = 0; i < 64; i++) {
+        Seen *p = &seen[i]; int per = p->bits ? 16 / p->bits : 1;
+        if (p->bits && x * per < p->x + p->w && (x + w) * per > p->x && y < p->y + p->h && y + h > p->y) p->bits = 0;
+    }
+}
+static u32 hash_at(int bits, int x, int y, int w, int h) {
+    for (int i = 0; i < 64; i++) if (seen[i].bits == bits && seen[i].x == x && seen[i].y == y && seen[i].w == w && seen[i].h == h) return seen[i].hash;
+    Pic p = {.bits = bits, .x = x, .y = y, .w = w, .h = h};
+    Seen *n = &seen[n_seen++ & 63];
+    *n = (Seen){bits, x, y, w, h, hash(&p)};
+    return n->hash;
+}
+static bool same(Pic *p) {
+    if (p->state != UNKNOWN) return p->state == SAME;
+    u32 h = p->check ? hash(p) : 0;
+    p->state = !p->check || h == p->was ? SAME : OTHER;
+    if (p->state == OTHER && !p->was && !p->told) { printf("mods: %s: vectors/%s: the texels here are \"was\": \"%08X\"\n", p->who, p->file, h); p->told = true; }
+    return p->state == SAME;
+}
+static void show(int i);
+static int parts(int i, int from_x, int from_y, VecPart out[2]) {
+    int n = 0;
+    for (int k = 0; k < 2; k++) {
+        const Cell *c = &atlas[slot].cell[i][k];
+        if (c->used) out[n++] = (VecPart){k == GLASS, c->solid, (u8)slot, c->layer, c->x - (float)from_x * c->sx, c->y - (float)from_y * c->sy, c->sx, c->sy};
+    }
+    return n ? n : -1;
+}
+int vectors_use(const GpuState *s, int u0, int v0, int u1, int v1, VecPart out[2]) {
+    if (!ready || s->tw_mx != 255 || s->tw_my != 255) return 0;
+    int bits = 4 << s->tp.depth, per = 16 / bits, px = s->tp.x * per, x0 = px + u0, x1 = px + u1, y0 = s->tp.y + v0, y1 = s->tp.y + v1;
+    int clut = s->clut_y * 64 + s->clut_x / 16, w = x1 - x0 + 1, h = y1 - y0 + 1;
+    if (w > 0 && h > 0 && w <= 256 && h <= 256 && loose_w[w] && loose_h[h]) for (int i = n_pics; i-- > 0;) {
+        Pic *p = &pics[i];
+        if (!p->loose || p->bits != bits || p->w != w || p->h != h || (p->clut >= 0 && p->clut != clut)) continue;
+        u32 now = hash_at(bits, x0, y0, w, h);
+        if (now == p->was) return parts(i, u0, v0, out);
+        if (!p->was && !p->told) { printf("mods: %s: vectors/%s: the texels here are \"was\": \"%08X\"\n", p->who, p->file, now); p->told = true; }
+    }
+    if (!map[s->tp.depth][y0 >> 5 & 15][x0 / per >> 5 & 31]) return 0;
+    for (int i = n_pics; i-- > 0;) {                     /* the later mod wins */
+        Pic *p = &pics[i];
+        if (p->screen || p->loose || p->bits != bits || x0 < p->x || y0 < p->y || x1 >= p->x + p->w || y1 >= p->y + p->h || (p->clut >= 0 && p->clut != clut) || !same(p)) continue;
+        return parts(i, p->x - px, p->y - s->tp.y, out);
+    }
+    return 0;
+}
+int vectors_screen(int x, int y, int w, int h, VecPart out[2]) {
+    if (!ready) return 0;
+    for (int i = n_pics; i-- > 0;) {
+        Pic *p = &pics[i];
+        if (!p->screen || p->w != w || p->h != h) continue;
+        p->x = x; p->y = y; p->state = UNKNOWN;
+        if (same(p)) { show(i); return parts(i, 0, 0, out); }
+    }
+    return 0;
+}
+
+/* ---- drawing ------------------------------------------------------------ */
+typedef struct { Atlas to; SDL_AtomicInt next, done; SDL_Thread *thread[16]; int n; bool running; } Work;
+static Work work;
+/* Averages areas, colours multiplied by alpha. The picture is ew x eh pixels of the iw x ih there are: the
+ * last column and row may be covered in part, which their alpha already says, so they count in full. */
+static void shrink(const u8 *in, int iw, int ih, float ew, float eh, u8 *out, int ow, int oh) {
+    float *row = calloc((size_t)ow * 4, sizeof(float)), *sum = calloc((size_t)ow * 4, sizeof(float));
+    if (!row || !sum) rs_fatal("out of memory");
+    float kx = ew / (float)ow, ky = eh / (float)oh;
+    for (int y = 0; y < oh; y++) {
+        float a = (float)y * ky, b = y == oh - 1 ? (float)ih : a + ky;
+        memset(sum, 0, (size_t)ow * 4 * sizeof(float));
+        for (int j = (int)a; j < ih && (float)j < b; j++) {
+            float wy = fminf(b, (float)j + 1) - fmaxf(a, (float)j);
+            const u8 *p = in + (size_t)j * (size_t)iw * 4;
+            for (int x = 0; x < ow; x++) {
+                float c = (float)x * kx, d = x == ow - 1 ? (float)iw : c + kx;
+                for (int i = (int)c; i < iw && (float)i < d; i++) {
+                    float w = (fminf(d, (float)i + 1) - fmaxf(c, (float)i)) * wy, al = p[i * 4 + 3];
+                    if (al == 0) continue;
+                    for (int k = 0; k < 3; k++) sum[x * 4 + k] += p[i * 4 + k] * al / 255 * w;
+                    sum[x * 4 + 3] += al * w;
+                }
+            }
+        }
+        for (int i = 0; i < ow * 4; i++) out[(size_t)y * (size_t)ow * 4 + (size_t)i] = (u8)fminf(255, sum[i] / (kx * ky) + 0.5f);
+    }
+    free(row); free(sum);
+}
+static NSVGimage *clip_of(const char *text) {            /* the clipPath, as a drawing of its own: nanosvg leaves it out. It cuts the whole picture */
+    const char *root = strstr(text, "<svg"), *root_end = root ? strchr(root, '>') : NULL, *a = strstr(text, "<clipPath");
+    if (!root_end || !a || !strstr(text, "clip-path=")) return NULL;
+    const char *from = strchr(a, '>'), *to = strstr(a, "</clipPath>");
+    if (!from || !to || from > to) return NULL;
+    char *t = NULL;
+    if (SDL_asprintf(&t, "%.*s%.*s</svg>", (int)(root_end + 1 - root), root, (int)(to - from - 1), from + 1) < 0) return NULL;
+    NSVGimage *im = nsvgParse(t, "px", 96);
+    SDL_free(t);
+    return im;
+}
+static bool is_glass(const NSVGshape *s) { return !strncmp(s->id, "glass", 5); }
+static void draw(Atlas *to, int i, NSVGrasterizer *r) {
+    const Pic *p = &pics[i];
+    char *text = SDL_strdup(src[p->src].text);
+    NSVGimage *im = text ? nsvgParse(text, "px", 96) : NULL;
+    SDL_free(text);
+    if (!im) return;
+    NSVGimage *clip = clip_of(src[p->src].text);
+    float vx = 0, vy = 0, vw = im->width, vh = im->height;
+    if (p->view[2] > 0) { vx = p->view[0]; vy = p->view[1]; vw = p->view[2]; vh = p->view[3]; }
+    int W = to->cell[i][0].w, H = to->cell[i][0].h;
+    for (int part = 0; part < 2 && vw > 0 && vh > 0; part++) {
+        int n = 0; bool solid = false;
+        for (NSVGshape *s = im->shapes; s; s = s->next) {
+            if (s->fill.type == NSVG_PAINT_NONE && s->stroke.type == NSVG_PAINT_NONE) continue;
+            bool mine = (is_glass(s) && !p->screen) == (part == GLASS); n += mine; solid |= mine && !strncmp(s->id, "solid", 5);
+            s->flags = (unsigned char)((s->flags & ~NSVG_FLAGS_VISIBLE) | (mine ? NSVG_FLAGS_VISIBLE : 0));
+        }
+        if (!n) continue;
+        float k = (float)W * (float)H > 4e6f ? 1.f : 2.f, scale = fmaxf((float)W * k / vw, (float)H * k / vh);     /* one scale for both directions, then shrunk to fit */
+        int rw = (int)ceilf(vw * scale - .01f), rh = (int)ceilf(vh * scale - .01f);
+        u8 *big = calloc((size_t)rw * (size_t)rh, 4), *px = malloc((size_t)W * (size_t)H * 4);
+        if (!big || !px) rs_fatal("out of memory");
+        nsvgRasterize(r, im, -vx * scale, -vy * scale, scale, big, rw, rh, rw * 4);
+        if (clip) {
+            u8 *cut = calloc((size_t)rw * (size_t)rh, 4);
+            if (!cut) rs_fatal("out of memory");
+            nsvgRasterize(r, clip, -vx * scale, -vy * scale, scale, cut, rw, rh, rw * 4);
+            for (size_t j = 3; j < (size_t)rw * (size_t)rh * 4; j += 4) big[j] = (u8)(big[j] * cut[j] / 255);
+            free(cut);
+        }
+        shrink(big, rw, rh, vw * scale, vh * scale, px, W, H);
+        free(big);
+        to->cell[i][part].px = px; to->cell[i][part].used = true; to->cell[i][part].solid = solid;
+    }
+    if (clip) nsvgDelete(clip);
+    nsvgDelete(im);
+}
+static int SDLCALL draw_some(void *data) {
+    Work *w = data;
+    NSVGrasterizer *r = nsvgCreateRasterizer();
+    for (int i; r && (i = SDL_AddAtomicInt(&w->next, 1)) < n_pics;) if (!pics[i].screen) draw(&w->to, i, r);
+    nsvgDeleteRasterizer(r);
+    SDL_AddAtomicInt(&w->done, 1);
+    return 0;
+}
+static void start(int out_w, int out_h, float aspect) {
+    float wide = aspect > 4.f / 3 ? aspect * .75f : 1;   /* a wide picture shows more, not bigger */
+    work.to = (Atlas){.out_w = out_w, .out_h = out_h, .aspect = aspect, .size = out_h > 1100 ? 4096 : 2048, .cell = calloc((size_t)n_pics, sizeof *work.to.cell)};
+    if (!work.to.cell) rs_fatal("out of memory");
+    for (int i = 0; i < n_pics; i++) {
+        const Pic *p = &pics[i];
+        float kx = (float)out_w / (p->width * wide) * p->detail, ky = (float)out_h / 240 * p->detail, most = (float)work.to.size - 16;
+        for (int k = 0; k < 2; k++) {
+            Cell *c = &work.to.cell[i][k];
+            c->w = (int)SDL_clamp(ceilf((float)p->w * kx), 1, most); c->h = (int)SDL_clamp(ceilf((float)p->h * ky), 1, most);
+            c->sx = (float)c->w / (float)p->w; c->sy = (float)c->h / (float)p->h;
+        }
+    }
+    SDL_SetAtomicInt(&work.next, 0); SDL_SetAtomicInt(&work.done, 0);
+    work.n = SDL_clamp(SDL_GetNumLogicalCPUCores() - 2, 1, 16);
+    for (int i = 0; i < work.n; i++) if (!(work.thread[i] = SDL_CreateThread(draw_some, "vectors", &work))) draw_some(&work);
+    work.running = true;
+}
+static const Cell *sorting(int i) { return &work.to.cell[i / 2][i % 2]; }
+static int by_height(const void *a, const void *b) { return sorting(*(const int *)b)->h - sorting(*(const int *)a)->h; }
+static SDL_GPUTexture *make(SDL_GPUDevice *dev, int size, int layers, int levels) {
+    SDL_GPUTexture *t = SDL_CreateGPUTexture(dev, &(SDL_GPUTextureCreateInfo){.type = SDL_GPU_TEXTURETYPE_2D_ARRAY, .format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
+        .usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, .width = (Uint32)size, .height = (Uint32)size, .layer_count_or_depth = (Uint32)layers, .num_levels = (Uint32)levels});
+    if (!t) rs_fatal("texture for drawings: %s", SDL_GetError());
+    return t;
+}
+enum { EDGE = 8 };                                       /* the border of a picture goes on this far around it, for the smaller versions */
+static void copy(u8 *to, int row, Cell *c) {             /* to: where its first pixel goes; row: pixels in a line there */
+    for (int j = -EDGE; j < c->h + EDGE; j++) {
+        const u8 *from = c->px + (size_t)SDL_clamp(j, 0, c->h - 1) * (size_t)c->w * 4;
+        u8 *line = to + (ptrdiff_t)j * row * 4;
+        memcpy(line, from, (size_t)c->w * 4);
+        for (int k = 1; k <= EDGE; k++) { memcpy(line - k * 4, from, 4); memcpy(line + (c->w - 1 + k) * 4, from + (c->w - 1) * 4, 4); }
+    }
+    free(c->px); c->px = NULL;
+}
+static void show(int i) {                                /* draws a full-screen picture, unless it is there already */
+    Atlas *a = &atlas[slot]; Cell *c = a->cell[i];
+    if (c->used) return;
+    NSVGrasterizer *r = nsvgCreateRasterizer();
+    if (r) draw(a, i, r);
+    nsvgDeleteRasterizer(r);
+    if (!c->used) return;
+    int k = a->turn ^= 1, w = c->w + 2 * EDGE, h = c->h + 2 * EDGE;
+    if (a->shown[k] >= 0) a->cell[a->shown[k]][SOLID].used = false;
+    a->shown[k] = i; c->x = c->y = EDGE; c->layer = (u8)(a->layers - 2 + k);
+    SDL_GPUTransferBuffer *tb = SDL_CreateGPUTransferBuffer(gpu, &(SDL_GPUTransferBufferCreateInfo){.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, .size = (Uint32)(w * h * 4)});
+    SDL_GPUCommandBuffer *cb = SDL_AcquireGPUCommandBuffer(gpu);
+    u8 *m = tb ? SDL_MapGPUTransferBuffer(gpu, tb, false) : NULL;
+    if (!m || !cb) rs_fatal("drawings: %s", SDL_GetError());
+    copy(m + (EDGE * w + EDGE) * 4, w, c);
+    SDL_UnmapGPUTransferBuffer(gpu, tb);
+    SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cb);
+    SDL_UploadToGPUTexture(cp, &(SDL_GPUTextureTransferInfo){.transfer_buffer = tb, .pixels_per_row = (Uint32)w, .rows_per_layer = (Uint32)h},
+                           &(SDL_GPUTextureRegion){.texture = a->tex, .layer = c->layer, .w = (Uint32)w, .h = (Uint32)h, .d = 1}, false);
+    SDL_EndGPUCopyPass(cp);
+    SDL_GenerateMipmapsForGPUTexture(cb, a->tex);
+    SDL_SubmitGPUCommandBuffer(cb);
+    SDL_ReleaseGPUTransferBuffer(gpu, tb);
+}
+static void finish(SDL_GPUDevice *dev) {                 /* packs the results in rows, and swaps them in */
+    Atlas *a = &work.to;
+    for (int i = 0; i < work.n; i++) if (work.thread[i]) SDL_WaitThread(work.thread[i], NULL);
+    work.running = false;
+    int *order = malloc((size_t)n_pics * 2 * sizeof(int)), n = 0, x = EDGE, y = EDGE, row = 0, layer = 0;
+    if (!order) rs_fatal("out of memory");
+    for (int i = 0; i < n_pics * 2; i++) if (sorting(i)->used) order[n++] = i;
+    qsort(order, (size_t)n, sizeof *order, by_height);
+    for (int i = 0; i < n; i++) {
+        Cell *c = (Cell *)sorting(order[i]);
+        if (x + c->w + EDGE > a->size) { x = EDGE; y += row + 2 * EDGE; row = 0; }
+        if (y + c->h + EDGE > a->size) { x = y = EDGE; row = 0; layer++; }
+        c->x = (float)x; c->y = (float)y; c->layer = (u8)layer;
+        x += c->w + 2 * EDGE; row = SDL_max(row, c->h);
+    }
+    const int filled = layer + 1;
+    a->layers = filled + (n_screens ? 2 : 0); a->shown[0] = a->shown[1] = -1;
+    a->tex = make(dev, a->size, a->layers, 4);
+    size_t bytes = (size_t)a->size * (size_t)a->size * 4;
+    SDL_GPUTransferBuffer *tb = SDL_CreateGPUTransferBuffer(dev, &(SDL_GPUTransferBufferCreateInfo){.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, .size = (Uint32)bytes});
+    SDL_GPUCommandBuffer *cb = SDL_AcquireGPUCommandBuffer(dev);
+    if (!tb || !cb) rs_fatal("drawings: %s", SDL_GetError());
+    SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cb);
+    for (int l = 0, i = 0; l < filled; l++) {
+        u8 *m = SDL_MapGPUTransferBuffer(dev, tb, true);
+        if (!m) rs_fatal("drawings: %s", SDL_GetError());
+        memset(m, 0, bytes);
+        for (; i < n && sorting(order[i])->layer == l; i++) {
+            Cell *c = (Cell *)sorting(order[i]);
+            copy(m + ((size_t)c->y * (size_t)a->size + (size_t)c->x) * 4, a->size, c);
+        }
+        SDL_UnmapGPUTransferBuffer(dev, tb);
+        SDL_UploadToGPUTexture(cp, &(SDL_GPUTextureTransferInfo){.transfer_buffer = tb, .pixels_per_row = (Uint32)a->size, .rows_per_layer = (Uint32)a->size},
+                               &(SDL_GPUTextureRegion){.texture = a->tex, .layer = (Uint32)l, .w = (Uint32)a->size, .h = (Uint32)a->size, .d = 1}, false);
+    }
+    SDL_EndGPUCopyPass(cp);
+    SDL_GenerateMipmapsForGPUTexture(cb, a->tex);
+    SDL_SubmitGPUCommandBuffer(cb);
+    SDL_ReleaseGPUTransferBuffer(dev, tb);
+    free(order);
+    slot = ready ? slot ^ 1 : slot;                      /* pictures already queued still use the other one */
+    SDL_ReleaseGPUTexture(dev, atlas[slot].tex); free(atlas[slot].cell);
+    atlas[slot] = *a; ready = true;
+    rs_log("drawings: %d in %d layers of %d\n", n, a->layers, a->size);
+}
+void vectors_prepare(SDL_GPUDevice *dev, int out_w, int out_h, float aspect, bool wait) {
+    static int seen_w, seen_h; static u64 since;
+    gpu = dev;
+    if (!blank) {
+        blank = make(dev, 1, 1, 1);
+        SDL_GPUCommandBuffer *cb = SDL_AcquireGPUCommandBuffer(dev);
+        SDL_GPUColorTargetInfo t = {.texture = blank, .load_op = SDL_GPU_LOADOP_CLEAR, .store_op = SDL_GPU_STOREOP_STORE};
+        SDL_EndGPURenderPass(SDL_BeginGPURenderPass(cb, &t, 1, NULL));
+        SDL_SubmitGPUCommandBuffer(cb);
+    }
+    if (!n_pics) return;
+    if (work.running && (wait || SDL_GetAtomicInt(&work.done) == work.n)) finish(dev);
+    if (work.running) return;
+    if (out_w != seen_w || out_h != seen_h) { seen_w = out_w; seen_h = out_h; since = SDL_GetTicks(); }
+    const Atlas *a = &atlas[slot];
+    if (ready && a->out_w == out_w && a->out_h == out_h && a->aspect == aspect) return;
+    if (ready && !wait && SDL_GetTicks() < since + 300) return;       /* the window is still being resized */
+    start(out_w, out_h, aspect);
+    if (wait) finish(dev);
+}
+SDL_GPUTexture *vectors_atlas(int s) { return atlas[s].tex ? atlas[s].tex : blank; }

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 24">
+  <g transform="matrix(0.9964 0 0 0.9798 0.058 0.059)">
+  <path d="M5 13.5A11 9.7 0 0 1 27 13.5A11 9.7 0 0 1 5 13.5Z" fill="none" stroke="#080808" stroke-width="2.2"/>
+  <path d="M.8 13.500Q1.500 1 16 .8Q30.500 1 31.200 13.500H26.500Q25 5 16 4.800Q7 5 5.500 13.500Z" fill="#080808" stroke="#080808" stroke-width="1.4" stroke-linejoin="round" fill-rule="evenodd"/>
+  <path d="M7.800 13.500Q8.500 7 16 6.800Q23.500 7 24.200 13.500H22.300Q21.500 9 16 8.800Q10.500 9 9.700 13.500Z" fill="#080808" stroke="#080808" stroke-width="1.4" stroke-linejoin="round" fill-rule="evenodd"/>
+  <path d="M5 13.5A11 9.7 0 0 1 27 13.5A11 9.7 0 0 1 5 13.5Z" fill="none" stroke="#b5b5b5" stroke-width="1.1"/>
+  <path d="M.8 13.500Q1.500 1 16 .8Q30.500 1 31.200 13.500H26.500Q25 5 16 4.800Q7 5 5.500 13.500Z" fill="#fff" fill-rule="evenodd"/>
+  <path d="M7.800 13.500Q8.500 7 16 6.800Q23.500 7 24.200 13.500H22.300Q21.500 9 16 8.800Q10.500 9 9.700 13.500Z" fill="#fff" fill-rule="evenodd"/>
+  <ellipse cx="16" cy="13.3" rx="4.3" ry="3.5" fill="#fff" stroke="#080808" stroke-width="0.7"/>
+  </g>
+</svg>
