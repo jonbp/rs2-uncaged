@@ -4,6 +4,10 @@ All notable changes to this project are listed here. The format is based on [Kee
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-30
+
+A new name for the project. The game plays the same as in 1.1.0.
+
 ### Changed
 
 - The project is now called rs2-uncaged. It was rs2-recomp, which no longer fitted: since 1.1.0 the downloads run the game's code from your disc and have no recompiled code in them. Your settings, mods and saved games stay where they are.
@@ -54,6 +58,7 @@ The first release. It has only been played on an Apple silicon Mac so far.
 - The *Vector interface* mod, which redraws the menus, loading screens and race display. It is on from the start.
 - Downloads for macOS (Apple silicon), Windows (x86-64) and Linux (x86-64), with everything except the game's code already compiled. `tools/setup.py` adds that from your own disc.
 
-[Unreleased]: https://github.com/jonbp/rs2-uncaged/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/jonbp/rs2-uncaged/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/jonbp/rs2-uncaged/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/jonbp/rs2-uncaged/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/jonbp/rs2-uncaged/releases/tag/v1.0.0
