@@ -59,7 +59,7 @@ jobs:
 
       - name: Build
         run: |
-          cmake -S . -B build/check -G Ninja -DCMAKE_C_COMPILER=clang -DRS2_STANDALONE=ON
+          cmake -S . -B build/check -G Ninja -DCMAKE_C_COMPILER=clang -DRS2_STANDALONE=ON -DRS2_VERSION=0.0.1      # so old that there is an update
           cmake --build build/check
 
       - name: Check

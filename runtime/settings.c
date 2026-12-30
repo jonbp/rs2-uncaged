@@ -40,6 +40,7 @@ const Setting settings_table[] = {
     {"speed", "Game", "Speed", "NTSC is 20% faster than PAL, this disc's own speed, and keeps the race clock true.", C(speed_), 1},
     {"cpu", "Game", "Console processor", "A faster one removes slowdown. Races and menus keep their speed.", C(cpu_), 1},
     {"volume", "Game", "Volume", "M turns the sound off and on while you play.", C(volume_), 10},
+    {"updates", "Game", "Look for updates", "The launcher asks GitHub for the newest version when it starts. Nothing is downloaded.", C(on_off), 0},
 };
 const int n_settings = SDL_arraysize(settings_table);
 const PadKey pad_keys[N_PAD_KEYS] = {
@@ -150,7 +151,7 @@ SDL_Scancode settings_key(int i) {
 void settings_set_key(int i, SDL_Scancode k) { json_set(json_obj(file, "keys", J_OBJ), pad_keys[i].id, json_text(SDL_GetScancodeName(k))); }
 void settings_reset_keys(void) { json_set(file, "keys", NULL); }
 
-static const char *chosen(const char *key) {
+const char *settings_chosen(const char *key) {
     for (int i = 0; i < n_settings; i++) if (!strcmp(settings_table[i].key, key)) return settings_table[i].choice[settings_get(i)].value;
     return "";
 }
@@ -159,9 +160,9 @@ int settings_args(char **out, int max) {
     int n = 0; char b[1200];
     #define ADD(...) do { if (n < max) { snprintf(b, sizeof b, __VA_ARGS__); out[n++] = SDL_strdup(b); } } while (0)
     if (*settings_disc()) { ADD("--disc"); ADD("%s", settings_disc()); }
-    for (size_t i = 0; i < SDL_arraysize(same); i++) { ADD("--%s", same[i]); ADD("%s", chosen(same[i])); }
-    if (!strcmp(chosen("window"), "full")) ADD("--fullscreen");
-    const char *r = chosen("rate");
+    for (size_t i = 0; i < SDL_arraysize(same); i++) { ADD("--%s", same[i]); ADD("%s", settings_chosen(same[i])); }
+    if (!strcmp(settings_chosen("window"), "full")) ADD("--fullscreen");
+    const char *r = settings_chosen("rate");
     ADD("--vsync"); ADD("%s", strcmp(r, "display") ? "off" : "on");
     if (atoi(r)) { ADD("--max-fps"); ADD("%s", r); }
     for (int i = 0; i < N_PAD_KEYS; i++) if (settings_key(i) != pad_keys[i].def) { ADD("--key"); ADD("%s=%s", pad_keys[i].id, SDL_GetScancodeName(settings_key(i))); }

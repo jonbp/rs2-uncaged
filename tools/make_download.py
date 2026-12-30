@@ -77,7 +77,8 @@ def main():
         sys.exit(__doc__)
     version = sys.argv[1]
     build = os.path.join(ROOT, "build", "download")
-    subprocess.run(["cmake", "-S", ROOT, "-B", build, "-G", "Ninja", "-DCMAKE_C_COMPILER=clang", "-DRS2_STANDALONE=ON"], check=True)
+    subprocess.run(["cmake", "-S", ROOT, "-B", build, "-G", "Ninja", "-DCMAKE_C_COMPILER=clang", "-DRS2_STANDALONE=ON",
+                    "-DRS2_VERSION=" + version.lstrip("v")], check=True)
     subprocess.run(["cmake", "--build", build], check=True)
     program = os.path.join(build, "rs2.exe" if SYSTEM == "windows" else "rs2")
 

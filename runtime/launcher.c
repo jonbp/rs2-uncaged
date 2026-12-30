@@ -9,12 +9,13 @@
 #include "mods.h"
 #include "settings.h"
 #include "ui.h"
+#include "update.h"
 #include <math.h>
 #include <stdlib.h>
 
 enum { PLAY, PICTURE, GAME, CONTROLS, MODS, N_PAGES };
 static const struct { const char *name; int art; } pages[N_PAGES] = {{"Play", 7}, {"Picture", 14}, {"Game", 18}, {"Controls", 13}, {"Mods", 9}};
-typedef enum { R_START, R_CHOOSE, R_SETTING, R_KEY, R_RESET_KEYS, R_MOD, R_OPTION, R_FOLDER } Kind;
+typedef enum { R_START, R_CHOOSE, R_SETTING, R_KEY, R_RESET_KEYS, R_MOD, R_OPTION, R_FOLDER, R_UPDATE } Kind;
 typedef struct { Kind kind; int i; char label[96], value[96], help[400], key[140]; const Json *def; } Row;      /* key: which mod and option */
 
 static SDL_Window *win; static SDL_Renderer *ren;
@@ -49,6 +50,11 @@ static void build(void) {
     if (page == PLAY) {
         if (art_ready() || (*settings_disc() && !note_bad)) add(R_START, 0, "Start game");
         add(R_CHOOSE, 0, n_rows ? "Change disc" : "Choose disc");
+        if (*update_version()) {
+            char get[48];
+            snprintf(get, sizeof get, "Get version %s", update_version());
+            add(R_UPDATE, 0, get);                       /* always the last one, though it is above the others */
+        }
     } else if (page == CONTROLS) {
         for (int i = 0; i < N_PAD_KEYS; i++) {
             Row *r = add(R_KEY, i, pad_keys[i].label);
@@ -88,7 +94,7 @@ static void build(void) {
         add(R_FOLDER, 0, "Open the mods folder");
     } else for (int i = 0; i < n_settings; i++) {
         const Setting *s = &settings_table[i];
-        if (strcmp(s->page, pages[page].name)) continue;
+        if (strcmp(s->page, pages[page].name) || (!strcmp(s->key, "updates") && !update_possible())) continue;
         Row *r = add(R_SETTING, i, s->label);
         SDL_strlcpy(r->value, s->choice[settings_get(i)].label, sizeof r->value);
         SDL_strlcpy(r->help, s->help, sizeof r->help);
@@ -161,6 +167,15 @@ static void game_ended(int code) {
     snprintf(note, sizeof note, "The game stopped because of an error: %s.%s\nFull report: %s", *last ? last : "no details", on ? " Try it with your mods off." : "", data_path("rs2.log"));
 }
 
+/* ---- a newer version ------------------------------------------------------------- */
+static bool asking;
+static void look_for_update(void) { asking = !strcmp(settings_chosen("updates"), "on") && update_start(); }
+static bool update_answered(void) {
+    if (!asking || !update_done()) return false;
+    asking = false; stale = true;
+    return true;
+}
+
 /* ---- what the player does ----------------------------------------------------------- */
 static void change(Row *r, int by, bool wrap) {
     if (r->kind == R_SETTING) {
@@ -196,6 +211,9 @@ static void activate(Row *r) {
     case R_CHOOSE: choose_disc(); break;
     case R_KEY: capture = r->i; key_note[0] = 0; stale = true; break;
     case R_RESET_KEYS: settings_reset_keys(); key_note[0] = 0; save(); break;
+    case R_UPDATE:
+        if (win && !SDL_OpenURL(RELEASES_PAGE)) { snprintf(note, sizeof note, "Your browser could not be opened. The new version is at %s", RELEASES_PAGE); note_bad = false; }
+        break;
     case R_FOLDER: {
         char url[1300];
         SDL_CreateDirectory(data_path("mods"));
@@ -224,8 +242,10 @@ static void press(int what) {
         return;
     }
     Row *r = &rows[sel];
-    bool steps = r->kind == R_SETTING || r->kind == R_MOD || r->kind == R_OPTION;
-    if (what == UP && sel) sel--;
+    bool steps = r->kind == R_SETTING || r->kind == R_MOD || r->kind == R_OPTION, update = rows[n_rows - 1].kind == R_UPDATE;
+    if (update && what == UP) sel = sel && r->kind != R_UPDATE ? sel - 1 : n_rows - 1;
+    else if (update && what == DOWN) sel = r->kind == R_UPDATE ? 0 : SDL_min(sel + 1, n_rows - 2);
+    else if (what == UP && sel) sel--;
     else if (what == DOWN && sel < n_rows - 1) sel++;
     else if (what == LEFT && steps) change(r, -1, false);
     else if (what == RIGHT && steps) change(r, 1, false);
@@ -264,6 +284,10 @@ static void ring(float *x, float *y, float *r) {
     *x = W - 350 + (306 * t); *y = 250 + (H - 720) / 2 + 60 * t;
 }
 static SDL_FRect row_rect(int i) {
+    if (rows[i].kind == R_UPDATE) {                                  /* in the top right corner */
+        float w = ui_width(F_TITLE, 17, rows[i].label) + 74;
+        return (SDL_FRect){W - w - 40, 32, w, 40};
+    }
     if (page == PLAY) {                                              /* in the ring, under the logo */
         float x, y, r;
         ring(&x, &y, &r);
@@ -419,14 +443,25 @@ static void draw_nav(void) {
         ui_text(F_TITLE, 33, NAV_X, y, fade(white, here || focus || over ? 1 : .72f), name);
     }
 }
-static void draw_button(SDL_FRect r, bool focus, const char *label, float size, SDL_FColor face, SDL_FColor ink, float a) {
+static void draw_face(SDL_FRect r, bool focus, SDL_FColor face, float a) {
     if (focus) { ui_slant(r.x - 15, r.y - 8, r.w + 30, r.h + 16, fade(black, a)); ui_slant(r.x - 8.5f, r.y - 4.5f, r.w + 17, r.h + 9, fade(white, a)); }
     else ui_slant(r.x - 8.5f, r.y - 4.5f, r.w + 17, r.h + 9, fade(black, a));
     ui_slant(r.x, r.y, r.w, r.h, fade(face, a));
+}
+static void draw_button(SDL_FRect r, bool focus, const char *label, float size, SDL_FColor face, SDL_FColor ink, float a) {
+    draw_face(r, focus, face, a);
     ui_text(F_TITLE, size, r.x + (r.w - ui_width(F_TITLE, size, label)) / 2 - size * .16f, r.y + r.h / 2 + size * .36f, fade(ink, a), label);
 }
+static void draw_update(SDL_FRect r, bool focus, const char *label, float a) {
+    float x = r.x + 31, y = r.y + r.h / 2; SDL_FColor c = fade(orange, a);
+    draw_face(r, focus, black, a);
+    ui_line(x, y - 10, x, y + 3, 3, c); ui_line(x - 6, y - 3, x, y + 3, 3, c); ui_line(x + 6, y - 3, x, y + 3, 3, c);      /* an arrow into a tray */
+    ui_line(x - 10, y + 4, x - 10, y + 10, 3, c); ui_line(x - 11.5f, y + 10, x + 11.5f, y + 10, 3, c); ui_line(x + 10, y + 10, x + 10, y + 4, 3, c);
+    ui_text(F_TITLE, 17, x + 20, y + 17 * .36f, fade(white, a), label);
+}
 static void draw_play(void) {
-    for (int i = 0; i < n_rows; i++) draw_button(row_rect(i), !in_nav && sel == i, rows[i].label, i ? 19 : 26, i ? black : orange, i ? white : black, 1 - side);
+    for (int i = 0; i < n_rows; i++) if (rows[i].kind == R_UPDATE) draw_update(row_rect(i), !in_nav && sel == i, rows[i].label, 1 - side);
+    else draw_button(row_rect(i), !in_nav && sel == i, rows[i].label, i ? 19 : 26, i ? black : orange, i ? white : black, 1 - side);
     if (*settings_disc() && art_ready()) {
         const char *b = settings_disc(); char t[300], s[300];
         for (const char *p = b; *p; p++) if (*p == '/' || *p == '\\') b = p + 1;
@@ -542,6 +577,12 @@ static int run_script(const char *path, const char *dir, int w, int h, bool gpu)
             write_png(p, c ? c->pixels : s->pixels, w, h);
             SDL_DestroySurface(g); SDL_DestroySurface(c);
             continue;
+        } else if (!strcmp(l, "update")) {
+            look_for_update();
+            while (asking && !update_answered()) SDL_Delay(10);
+            printf("update: %s\n", *update_version() ? update_version() : "none");
+            draw(w, h);
+            continue;
         } else if (sscanf(l, "wait %f", &x) == 1) {                      /* let a started game finish */
             int code = -1;
             for (u64 end = SDL_GetTicks() + (u64)x; game && SDL_GetTicks() < end;) if (SDL_WaitProcess(game, false, &code)) game_ended(code); else SDL_Delay(20);
@@ -588,10 +629,11 @@ int launcher_main(int argc, char **argv) {
     SDL_SetRenderVSync(ren, 1);
     if (*settings_disc()) use_disc(settings_disc(), false);
     field = art_colour(pages[page].art);
+    look_for_update();
     last_ms = SDL_GetTicks();
     for (bool moving = true, dirty = true; !quit;) {
         SDL_Event e;
-        bool got = dirty || moving ? SDL_PollEvent(&e) : SDL_WaitEventTimeout(&e, game ? 100 : 1000);
+        bool got = dirty || moving ? SDL_PollEvent(&e) : SDL_WaitEventTimeout(&e, game || asking ? 100 : 1000);
         for (; got; got = SDL_PollEvent(&e)) {
             float d = SDL_GetWindowPixelDensity(win) / px;               /* the mouse is in window points */
             if (e.type == SDL_EVENT_MOUSE_MOTION) { e.motion.x *= d; e.motion.y *= d; }
@@ -599,6 +641,7 @@ int launcher_main(int argc, char **argv) {
             if (!game || e.type == SDL_EVENT_QUIT) event(&e);
             dirty = true;
         }
+        dirty |= update_answered();
         u64 now = SDL_GetTicks();
         clock_ms = now;
         int code;

@@ -6,6 +6,7 @@ All notable changes to this project are listed here. The format is based on [Kee
 
 ### Added
 
+- The launcher looks for a newer version when it starts. If there is one, a button in the top right corner of the Play page opens the Releases page. *Look for updates* on the Game page turns this off.
 - *Graphics chip* on the Picture page, for computers with two. *Power saving* uses the smaller one (`--chip saving` on the command line).
 
 ### Changed

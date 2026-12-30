@@ -5,8 +5,9 @@ usage: python3 tools/check.py <the rs2 program>
        python3 tools/check.py --download <a download made by tools/make_download.py>
 
 Looks for game files that were committed by mistake, then checks that the Python tools
-compile, that the example mod in docs/MODDING.md builds, and that the program starts
-and has its icon. --download unpacks a download, looks for game files in it, and starts
+compile, that the example mod in docs/MODDING.md builds, that the program starts and
+has its icon, and that one built with -DRS2_VERSION=0.0.1 finds the newest version on
+GitHub. --download unpacks a download, looks for game files in it, and starts
 the program in it as a player would, on a computer without any developer tools.
 """
 import glob
@@ -90,6 +91,24 @@ def icon(rs2):
     print("ok: the program has its icon")
 
 
+def updates(rs2):
+    cache = open(os.path.join(os.path.dirname(rs2), "CMakeCache.txt"), encoding="utf-8").read()
+    if not re.search(r"^RS2_VERSION:STRING=\d", cache, re.M):
+        print("skipped: a build without a version does not look for updates")
+        return
+    for _ in range(3):                                      # GitHub may be busy
+        with tempfile.TemporaryDirectory() as d:
+            script = os.path.join(d, "script.txt")
+            with open(script, "w") as f:
+                f.write("update\n")
+            r = subprocess.run([rs2, "--data", d, "--ui-script", script], capture_output=True, text=True, timeout=60)
+        found = re.search(r"^update: (\d\S*)", r.stdout, re.M)
+        if found:
+            print(f"ok: the launcher finds version {found[1]}")
+            return
+    sys.exit(f"the launcher did not find a newer version ({r.returncode}):\n{r.stdout}{r.stderr}")
+
+
 def unpack(archive, to):
     if not archive.endswith(".dmg"):
         shutil.unpack_archive(archive, to)
@@ -146,6 +165,7 @@ def main():
     example_mod()
     program(os.path.abspath(sys.argv[1]))
     icon(os.path.abspath(sys.argv[1]))
+    updates(os.path.abspath(sys.argv[1]))
 
 
 if __name__ == "__main__":

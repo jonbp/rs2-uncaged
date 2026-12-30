@@ -20,6 +20,7 @@ void settings_load(void);
 bool settings_save(void);
 int  settings_get(int i);                              /* chosen position */
 void settings_set(int i, int choice);
+const char *settings_chosen(const char *key);          /* the value, by the name in settings.json */
 const char *settings_disc(void);                       /* "" if none */
 void settings_set_disc(const char *cue);
 SDL_Scancode settings_key(int i);

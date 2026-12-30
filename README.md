@@ -63,6 +63,12 @@ This project was called rs2-recomp up to version 1.1.0, and those downloads stil
 
 So far the game has only been played on an Apple silicon Mac. On Windows and Linux it has only been through automatic tests without a window, so expect that something there may need fixing.
 
+### Updates
+
+The launcher looks for a newer version each time it starts. If there is one, *Get version …* in the top right corner of the Play page opens the Releases page in your browser. Nothing is downloaded or installed by itself. Your settings, mods and saved games are in the [data folder](#where-your-files-are), so they stay when you replace the program.
+
+To find out, it asks GitHub for the address of the newest release, with the `curl` that is part of your system. Like any website, GitHub sees your internet address then, but the launcher sends nothing about you, your computer or the game. *Look for updates* on the Game page turns it off. A program you built yourself has no version, so it never asks.
+
 ## Play
 
 Start the program. In the launcher, drop your `.cue` file into the ring, then choose *Start game*. Picture, speed, keyboard and mod settings are on the other pages. The launcher works with mouse, keyboard or gamepad, and comes back when you close the game. If your system asks whether it can read the folder your disc is in, allow it.
@@ -201,7 +207,7 @@ On Windows, start a program you built from the MSYS2 window, where it finds SDL3
 
 ## Checks
 
-`.github/workflows/check.yml` runs on every push and pull request. It makes the standalone build on macOS, Linux and Windows, then runs `tools/check.py`, which checks that no game files were committed, that the tools and the example mod build, and that the program starts and has its icon. There is no disc there, so it cannot play the game, and it uploads nothing. To run the same check yourself:
+`.github/workflows/check.yml` runs on every push and pull request. It makes the standalone build on macOS, Linux and Windows, then runs `tools/check.py`, which checks that no game files were committed, that the tools and the example mod build, that the program starts and has its icon, and that it finds out about newer versions. There is no disc there, so it cannot play the game, and it uploads nothing. To run the same check yourself:
 
 ```sh
 cmake -S . -B build/check -G Ninja -DCMAKE_C_COMPILER=clang -DRS2_STANDALONE=ON
@@ -215,7 +221,7 @@ python3 tools/check.py build/check/rs2
 
 `tools/make_download.py` makes a download: the standalone program, the libraries it needs and the *Vector interface* mod. It has no code from the game in it. After a change to `config/images.json` or to what the translator changes in the game, make `standalone/` again, which needs the disc: `python3 recomp/recomp.py --standalone config/images.json disc standalone`.
 
-Versions follow [Semantic Versioning](https://semver.org). The tag is the only place where the version is set. Before making one, move the *Unreleased* part of [CHANGELOG.md](CHANGELOG.md) under the new version, which the release page then shows:
+Versions follow [Semantic Versioning](https://semver.org). The tag is the only place where the version is set: `tools/make_download.py` puts it in the program, whose launcher compares it with the newest release. Pre-releases are not offered to anyone. Before making one, move the *Unreleased* part of [CHANGELOG.md](CHANGELOG.md) under the new version, which the release page then shows:
 
 - **Major** (`2.0.0`): mods, settings or saved games from the version before no longer work.
 - **Minor** (`1.1.0`): something new, and everything from before still works.
