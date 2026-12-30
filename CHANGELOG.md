@@ -4,19 +4,23 @@ All notable changes to this project are listed here. The format is based on [Kee
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-30
+
+Smooth motion now keeps up with fast displays, and the launcher tells you when there is a new version. Your settings, mods and saved games carry over.
+
 ### Added
 
-- The launcher looks for a newer version when it starts. If there is one, a button in the top right corner of the Play page opens the Releases page. *Look for updates* on the Game page turns this off.
-- *Graphics chip* on the Picture page, for computers with two. *Power saving* uses the smaller one (`--chip saving` on the command line).
+- The launcher looks for a newer version each time it starts. If there is one, a button in the top right corner of the Play page opens the Releases page. Nothing is downloaded by itself. *Look for updates* on the Game page turns this off.
+- *Graphics chip* on the Picture page, for computers with two. *Power saving* uses the one that needs less power, which is cooler and easier on the battery. On the command line it is `--chip saving`.
 
 ### Changed
 
-- Smooth motion is smooth on more computers. Pictures are now shown while the game works out what comes next, so none are held up by that work. On a laptop with a 120 Hz display, 120 pictures a second reach the screen, evenly spaced; before, it was about 85, in bursts.
-- Less work for the processor: the console's own low-resolution picture, which the game hardly ever looks at, is drawn on a second processor core and in less time, and the game's waiting for the next frame is skipped. Races still come out exactly the same.
+- Smooth motion is smooth on more computers. Pictures are now shown while the game works out what comes next, so that work no longer holds them up. On a laptop with a 120 Hz display, 120 pictures a second reach the screen, evenly spaced. Before, it was about 85, in bursts.
+- The processor has less to do. The console's own low-resolution picture, which the game hardly ever looks at, is drawn faster and on a second processor core, and the time the game spends waiting for its next frame is skipped. Races still come out exactly the same.
 
 ### Fixed
 
-- A frame rate limit is kept on average. *Up to 120* gave about 110.
+- A frame rate limit is now kept. *Up to 120* gave about 110.
 
 ## [1.1.1] - 2026-12-30
 
@@ -72,7 +76,8 @@ The first release. It has only been played on an Apple silicon Mac so far.
 - The *Vector interface* mod, which redraws the menus, loading screens and race display. It is on from the start.
 - Downloads for macOS (Apple silicon), Windows (x86-64) and Linux (x86-64), with everything except the game's code already compiled. `tools/setup.py` adds that from your own disc.
 
-[Unreleased]: https://github.com/jonbp/rs2-uncaged/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/jonbp/rs2-uncaged/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/jonbp/rs2-uncaged/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/jonbp/rs2-uncaged/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/jonbp/rs2-uncaged/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/jonbp/rs2-uncaged/releases/tag/v1.0.0
