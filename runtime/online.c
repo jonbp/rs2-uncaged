@@ -525,7 +525,7 @@ static int show_race(BoardRow *rows) {                   /* all cars in the race
         if (i < race.n && left[i]) ;
         else if (is_out(i)) strcpy(what, mode == PURSUIT ? "caught" : "out");
         else if (done(i)) strcpy(what, "finished");
-        else if (!points && mode != PURSUIT && laps && laps < 100) snprintf(what, sizeof what, "lap %u/%u", SDL_clamp(rd8(entry(i) + E_LAP), 1, laps), laps);
+        else if (!points && mode != PURSUIT && laps && laps < 100) snprintf(r->lap, sizeof r->lap, "%u/%u", SDL_clamp(rd8(entry(i) + E_LAP), 1, laps), laps);
         snprintf(r->more, sizeof r->more, "%s%s%s", is, *is && *what ? " · " : "", what);
         if (points || mode == CAMPAIGN) snprintf(r->score, sizeof r->score, "%u", points_of(i, mode));
         while (who < state.n && state.slot[who] != i) who++;
@@ -542,7 +542,9 @@ static void show_players(void) {
             rows[k] = (BoardRow){.more = "waiting"};
             SDL_strlcpy(rows[k].name, names[i], sizeof rows[k].name); SDL_strlcpy(rows[k++].value, ping_text(i), sizeof rows[0].value);
         }
-        overlay_board("Players", (const char *const[2]){mode == ROUNDS ? "Goals" : by_points(mode) || mode == CAMPAIGN ? "Points" : "", "Ping"}, rows, k, NULL);
+        bool laps = false;
+        for (int i = 0; i < k; i++) laps |= *rows[i].lap != 0;
+        overlay_board("Players", (const char *const[BOARD_HEADS]){laps ? "Lap" : "", mode == ROUNDS ? "Goals" : by_points(mode) || mode == CAMPAIGN ? "Points" : "", "Ping"}, rows, k, NULL);
         return;
     }
     for (int i = 0; i < n; i++) {
@@ -552,7 +554,7 @@ static void show_players(void) {
         snprintf(rows[i].more, sizeof rows[i].more, "%s%s", i ? "" : "host · ", !i ? host_does[SDL_min(state.doing, 2)] : racing ? "racing" : "waiting");
         SDL_strlcpy(rows[i].value, ping_text(i), sizeof rows[i].value);
     }
-    overlay_board("Players", NULL, rows, n, NULL);
+    overlay_board("Players", (const char *const[BOARD_HEADS]){"", "", "Ping"}, rows, n, NULL);
 }
 static bool show_racing(void) {                          /* this player is at the end of the race, or out, and others are not */
     BoardRow rows[CARS]; int n = 0; const u32 phase = rd32(RACE + R_PHASE), laps = rd8(RACE + R_LAPS);

@@ -1028,7 +1028,7 @@ bool render_frame(double when, int how) {
     else { finish(prv); finish(cur); }
     int shown = live ? prv->surf : d.y >> 8 & 1;
     if (!cur->cleared || when - (double)cur->vb >= 8) reset_frame(cur);                 /* movies and loading screens draw piecemeal */
-    const bool over = overlay_prepare(dev, cmd, out_h);
+    const bool over = overlay_prepare(dev, cmd, out_w, out_h);
     /* show the framebuffer the guest is displaying */
     SDL_GPUColorTargetInfo ct = {.texture = t_out, .load_op = SDL_GPU_LOADOP_CLEAR, .store_op = SDL_GPU_STOREOP_STORE, .clear_color = {0, 0, 0, 1}};
     rp = SDL_BeginGPURenderPass(cmd, &ct, 1, NULL);
