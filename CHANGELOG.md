@@ -4,6 +4,16 @@ All notable changes to this project are listed here. The format is based on [Kee
 
 ## [Unreleased]
 
+Race against up to four others over a network, each on their own computer with the whole screen.
+
+### Added
+
+- *Multiplayer*, a new page in the launcher. One player chooses *Host a game* and picks the races in the game's own menus. The others choose *Join a game*, type in the host's address, and are in the next race. Up to five players can take part, and the computer drives the other cars. Single races, leagues, tournaments and combat all work, and the games for two players are open to all five. [How to play with others](README.md#play-with-others) says more.
+- Names above the other players' cars. *Names above the cars* on the Multiplayer page turns them off.
+- `--host`, `--join`, `--port`, `--name`, `--car` and `--names` do the same from the command line.
+
+Two players on one computer still share a split screen, as before.
+
 ## [1.2.1] - 2026-12-31
 
 Smooth motion now includes the weapon effects. Your settings, mods and saved games carry over.

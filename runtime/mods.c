@@ -42,6 +42,7 @@ static u32 resolve(const RecompImage *im, const char *name, u32 addr) {      /* 
     return !strcmp(name, "game") && im != a ? twin(a, im, addr) : addr;
 }
 static const char *const image_names[] = {"loader", "front", "game_a", "game_b"};
+u32 mods_address(const RecompImage *im, u32 addr) { return resolve(im, "game", addr); }
 static bool known_image(const char *name) {
     for (size_t i = 0; i < SDL_arraysize(image_names); i++) if (is_image(image_find(image_names[i]), name)) return true;
     return false;

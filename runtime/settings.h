@@ -5,6 +5,9 @@
 typedef struct { const char *value, *label; } Choice;
 typedef struct { const char *key, *page, *label, *help; const Choice *choice; int n, def; } Setting;
 extern const Setting settings_table[]; extern const int n_settings;
+typedef struct { const char *key, *label, *help, *def; int max; } TextSetting;      /* max: bytes */
+enum { T_ADDRESS, T_NAME, T_PORT, N_TEXTS };
+extern const TextSetting text_settings[N_TEXTS];
 
 typedef struct { const char *id, *label; u16 bit; SDL_Scancode def; } PadKey;
 enum { N_PAD_KEYS = 14 };
@@ -21,6 +24,8 @@ bool settings_save(void);
 int  settings_get(int i);                              /* chosen position */
 void settings_set(int i, int choice);
 const char *settings_chosen(const char *key);          /* the value, by the name in settings.json */
+const char *settings_text(int i);                      /* what was typed in, or the usual */
+void settings_set_text(int i, const char *text);       /* "": back to the usual */
 const char *settings_disc(void);                       /* "" if none */
 void settings_set_disc(const char *cue);
 SDL_Scancode settings_key(int i);

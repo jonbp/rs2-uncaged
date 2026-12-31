@@ -5,7 +5,7 @@
 
 # Rollcage Stage II, uncaged
 
-*Rollcage Stage II* (PlayStation, Europe, SCES-01922) for Windows, macOS and Linux, let out of the console: widescreen, smooth motion at your display's rate, a sharp picture, a longer view of the track, and mods, with a launcher to set it all up.
+*Rollcage Stage II* (PlayStation, Europe, SCES-01922) for Windows, macOS and Linux, let out of the console: widescreen, smooth motion at your display's rate, a sharp picture, a longer view of the track, races against others over a network, and mods, with a launcher to set it all up.
 
 ![A race in widescreen, with an explosion on the track ahead](docs/screenshots/race.jpg)
 
@@ -13,7 +13,7 @@ It is still the original game. The program runs the game's own code from your di
 
 **You need your own copy of the disc.** No files from the game are in this project or its downloads.
 
-[Screenshots](#screenshots) · [Download](#download) · [Play](#play) · [Mods](#mods) · [Known limits](#known-limits) · [Build it yourself](#build-it-yourself) · [Changelog](CHANGELOG.md)
+[Screenshots](#screenshots) · [Download](#download) · [Play](#play) · [Play with others](#play-with-others) · [Mods](#mods) · [Known limits](#known-limits) · [Build it yourself](#build-it-yourself) · [Changelog](CHANGELOG.md)
 
 ## Screenshots
 
@@ -42,7 +42,8 @@ The same moment of the same race: the console's own picture on the left, rs2-unc
 
 - **NTSC or PAL speed**, whichever way you remember it. NTSC is the default: it is 20% faster, answers your controls sooner, and keeps the race clock true to real time. PAL is the European disc's own speed.
 - **Less slowdown.** The emulated processor can be up to 8 times as fast as the console's. Races and menus keep their normal speed.
-- **One or two players**, on keyboard or gamepad, with sticks and rumble.
+- **Up to five players over a network**, each with the whole screen. One hosts, the others join. See [Play with others](#play-with-others).
+- **One or two players on one computer**, on keyboard or gamepad, with sticks and rumble.
 - **Saved games**, on a memory card file.
 - **Music from your disc**, or your own.
 
@@ -105,6 +106,23 @@ Player 1 has the keyboard and the first gamepad, and can use either. Player 2 ne
 | M | Sound off and on |
 | Tab | Hold to fast-forward |
 
+### Play with others
+
+Up to five players can race each other, each on their own computer. Everybody needs this program in the same version, their own disc image, and the same mods if those change cars, tracks or the way the game plays.
+
+1. One player opens the launcher's Multiplayer page and chooses *Host a game*. The game starts as always, and the host's address is at the top of its menus.
+2. The others choose *Join a game* and type in that address. They get a waiting room instead of the menus.
+3. The host picks a race in the game's own menus. It starts for everybody who is there. After the results the host picks the next one.
+
+- **Which races?** All kinds where cars race or fight each other: single races, leagues, tournaments and combat. In the games for one player, the computer drives the cars that are left. The games for two players are for everybody who has joined. The host chooses the cars of both players there, but only the first choice counts: the others drive the car from their own Multiplayer page. Time attack and training are for the host alone, and the others wait.
+- **Joining and leaving.** You can join at any time and are in the next race. If somebody leaves, the computer takes over their car. If the host leaves, the game is over for all.
+- **Pausing.** Only the host can pause, and then the race stops for everybody.
+- **Names** are above the other players' cars. *Names above the cars* turns them off, for you only.
+- **Over the internet**, the host's router has to pass TCP port 25022 on to the host's computer, which is called port forwarding. The others then join at the host's internet address. In a home network nothing has to be set up, but the host's firewall may ask whether the program can be reached from outside: allow it.
+- **Slow connections.** What you do counts a little later the further away the others are, so that all computers can keep in step. It is hard to notice at home, and about a tenth of a second at 80 ms there and back. If a connection stops for a moment, the race waits.
+
+Nothing is encrypted, and there is no password: whoever knows the address can join while you host. Only the players' names and cars, the chosen race and the controls are sent, and nothing goes to anybody but the players.
+
 ### Where your files are
 
 Settings, mods, the memory card (`rs2.mcd`) and the last run's log (`rs2.log`) are kept in one data folder:
@@ -134,6 +152,10 @@ Version 1.0.0 kept them in the folder you unpacked. To go on with your saved gam
 | `--cpu 1..8` | Speed of the emulated processor in races. 1 is the console's, with its slowdown; the default is 2 |
 | `--volume 0..100` | Sound volume |
 | `--key cross=Space` | Keyboard control |
+| `--host`, `--join ADDRESS` | Play with others: host a game, or join the one at that address |
+| `--port N` | The port for that, 25022 if you leave it out |
+| `--name NAME`, `--car 0..59` | Your name, and your car when you join |
+| `--names on\|off` | Names above the other players' cars |
 | `--card FILE` | Memory card image |
 | `--mods DIR`, `--no-mods` | Where mods are, or none |
 | `--data DIR` | Data folder |
@@ -156,7 +178,9 @@ Mods with a `library` contain code that runs with the same access to your comput
 
 - **Only the European version works.** Running the game's code and many of the improvements depend on where things are in that version. Another version would need its own disc to work from.
 - **The longer view covers the track itself.** Trees, lamps and other objects still appear at the distance the game chose. On foggy tracks there is little to gain, because the fog hides what is far away.
-- **Two players need two gamepads.** The first gamepad always belongs to player 1, so one player cannot use the keyboard while the other has the only gamepad.
+- **Two players on one computer need two gamepads.** The first gamepad always belongs to player 1, so one player cannot use the keyboard while the other has the only gamepad.
+- **Five players at most.** The game has room for five cars in a race.
+- **Playing with others is new.** It has been tested with several copies of the game on one computer, also with a delay like that of the internet, but not yet between different computers.
 - **Not every track has been played to the end.** Each one has been through an automatic test, but only of its first seconds.
 
 ## How it works
@@ -170,7 +194,7 @@ Everything around that code is the same in both. The runtime does the work of th
 
 | Folder | |
 |---|---|
-| `runtime/` | What stands in for the console: graphics, sound, disc, memory card, controllers, BIOS, timing, mods. `play.c` runs the game's code in a standalone build |
+| `runtime/` | What stands in for the console: graphics, sound, disc, memory card, controllers, BIOS, timing, mods, races over a network. `play.c` runs the game's code in a standalone build |
 | `standalone/` | What `play.c` has to know about the game's code: addresses and checksums, made by the translator |
 | `recomp/` | The translator: finds every function in the game's code images and writes it as C |
 | `config/images.json` | Which code is on the disc and where it runs |
@@ -187,6 +211,7 @@ Some details that are unusual:
 - **Work and display overlap.** The pictures of one moment are shown while the game's code is already working on the next. What the game sends to be drawn waits in a log until then, so nothing on the screen can change halfway.
 - **The console's own picture is still drawn**, small and in software, because the game may read it back. A thread of its own does that, and only something that looks at video memory has to wait for it.
 - **Longer view.** The console's memory has a fixed place for every piece of distant track it can draw. The other pieces get places in extra memory that a PlayStation does not have.
+- **Races over a network.** Every computer runs the whole race itself, and only the controls travel. A step of the game depends on nothing but the step before it and the controls, so the race is the same everywhere, down to the last bit. A sum of all cars' positions is compared once a second to make sure. The start of `runtime/online.c` says how it works.
 - **Two race programs.** The disc holds two builds of the race code, the second for mirrored tracks. The runtime and mods work with either.
 - **A second, simpler interpreter** runs code that neither of them knows, such as functions that a mod has patched in a translated build.
 

@@ -1,13 +1,14 @@
 /* rs2: Rollcage Stage II on today's computers. */
 #include "host.h"
 #include "mods.h"
+#include "online.h"
 #include "settings.h"
 #include <stdlib.h>
 #include <time.h>
 
 static const HostApi *host;
-void host_vblank(void) { mods_frame(); trace_frame(); host->vblank(); }
-void host_poll(void) { if (host->poll) host->poll(); }
+void host_vblank(void) { mods_frame(); trace_frame(); host->vblank(); online_vblank(); }
+void host_poll(void) { online_poll(); if (host->poll) host->poll(); }
 void host_audio(const s16 *s, int n) { host->audio(s, n); }
 
 static void usage(void) {
@@ -36,8 +37,15 @@ static void usage(void) {
          "  --volume 0..100    (default 100)\n"
          "  --mute             no sound\n"
          "  --key BUTTON=KEY   keyboard control, such as cross=Space\n"
+         "  --host             play with others: they join this computer\n"
+         "  --join ADDRESS     play in the game that is hosted at ADDRESS, a name or number, with :PORT if it is not the usual one\n"
+         "  --port N           the port for --host and --join (default 25022)\n"
+         "  --name NAME        your name for the others\n"
+         "  --car 0..59        your car when you join\n"
+         "  --names on|off     names above the other players' cars (default on)\n"
+         "  --delay N          steps between the controller and the car in a shared race (default: as few as the connection allows)\n"
          "  --headless         no window\n"
-         "testing: --frames N --fast-until N --input FILE --shot N --shot-every N --shot-dir DIR --subframes N --stats on --gpu --wav FILE\n");
+         "testing: --frames N --fast-until N --input FILE --shot N --shot-every N --shot-dir DIR --subframes N --stats on --gpu --wav FILE\n         --online-robot on --online-log FILE --online-steps N --online-players N\n");
 }
 static void boot(void) {
     int lba; u32 size, h[16];
@@ -91,6 +99,7 @@ int main(int argc, char **argv) {
         }
         else if (!strcmp(argv[i], "--verbose")) g_verbose = true;
         else if (!strcmp(argv[i], "--headless")) headless = true;
+        else online_option(argv[i], v);
     }
     g_cpu_speed = cpu >= 1 && cpu <= 8 ? cpu : headless ? 1 : 2;      /* tests run as on a PlayStation with this disc */
     g_ntsc_speed = ntsc < 0 ? !headless : ntsc;
@@ -106,12 +115,17 @@ int main(int argc, char **argv) {
     if (mods) mods_init(mods);
     view_init();
     cars_init();
+    if (!online_init()) return 3;
     boot();
     struct timespec a, b;
     clock_gettime(CLOCK_MONOTONIC, &a);
     rs_run(&g_cpu);
     clock_gettime(CLOCK_MONOTONIC, &b);
+    online_report();
     if (headless) headless_report((double)(b.tv_sec - a.tv_sec) + (double)(b.tv_nsec - a.tv_nsec) * 1e-9);
     else { window_report(); window_quit(); }
-    return 0;
+    if (!online_failed()) return 0;
+    fflush(stdout);
+    fprintf(stderr, "%s\n", online_failed());            /* the last line: the launcher shows it */
+    return 3;
 }

@@ -7,16 +7,17 @@
 #include "host.h"
 #include "json.h"
 #include "mods.h"
+#include "online.h"
 #include "settings.h"
 #include "ui.h"
 #include "update.h"
 #include <math.h>
 #include <stdlib.h>
 
-enum { PLAY, PICTURE, GAME, CONTROLS, MODS, N_PAGES };
-static const struct { const char *name; int art; } pages[N_PAGES] = {{"Play", 7}, {"Picture", 14}, {"Game", 18}, {"Controls", 13}, {"Mods", 9}};
-typedef enum { R_START, R_CHOOSE, R_SETTING, R_KEY, R_RESET_KEYS, R_MOD, R_OPTION, R_FOLDER, R_UPDATE } Kind;
-typedef struct { Kind kind; int i; char label[96], value[96], help[400], key[140]; const Json *def; } Row;      /* key: which mod and option */
+enum { PLAY, ONLINE, PICTURE, GAME, CONTROLS, MODS, N_PAGES };
+static const struct { const char *name; int art; } pages[N_PAGES] = {{"Play", 7}, {"Multiplayer", 17}, {"Picture", 14}, {"Game", 18}, {"Controls", 13}, {"Mods", 9}};
+typedef enum { R_START, R_HOST, R_JOIN, R_TEXT, R_CHOOSE, R_SETTING, R_KEY, R_RESET_KEYS, R_MOD, R_OPTION, R_FOLDER, R_UPDATE } Kind;
+typedef struct { Kind kind; int i; char label[96], value[128], help[400], key[140]; const Json *def; } Row;      /* key: which mod and option */
 
 static SDL_Window *win; static SDL_Renderer *ren;
 static float W = 1280, H = 720, px = 1;                  /* layout size, pixels per unit */
@@ -26,7 +27,8 @@ static Row rows[600]; static int n_rows; static bool stale = true;
 static float scroll, side;                               /* side: 0 on the Play page, 1 on the others, in between while moving */
 static SDL_FColor field;
 static int capture = -1;                                 /* control waiting for a key */
-static char note[1500], key_note[200]; static bool note_bad;
+static int typing = -1; static char typed[256]; static bool then_join;      /* text being typed in, and whether it is the last thing needed to join */
+static char note[1500], key_note[400]; static bool note_bad;
 static bool quit; static SDL_Process *game;
 static float mouse_x = -1, mouse_y = -1;
 static u64 clock_ms, last_ms;
@@ -43,6 +45,21 @@ static Row *add(Kind k, int i, const char *label) {
     return r;
 }
 static void number_text(double v, char *o, size_t n) { snprintf(o, n, "%.6g", v); }
+static void add_settings(void) {                          /* those of this page */
+    for (int i = 0; i < n_settings; i++) {
+        const Setting *s = &settings_table[i];
+        if (strcmp(s->page, pages[page].name) || (!strcmp(s->key, "updates") && !update_possible())) continue;
+        Row *r = add(R_SETTING, i, s->label);
+        SDL_strlcpy(r->value, s->choice[settings_get(i)].label, sizeof r->value);
+        SDL_strlcpy(r->help, s->help, sizeof r->help);
+    }
+}
+static void add_text(int i) {
+    const char *t = settings_text(i);
+    Row *r = add(R_TEXT, i, text_settings[i].label);
+    SDL_strlcpy(r->value, typing == i ? typed : *t ? t : "Not set", sizeof r->value);
+    SDL_strlcpy(r->help, typing == i ? "Type it in and press Enter. Esc keeps the old one." : text_settings[i].help, sizeof r->help);
+}
 static void build(void) {
     char was[140] = "";                                  /* the list of mods can change: stay on the same one */
     if (page == MODS && sel < n_rows) SDL_strlcpy(was, rows[sel].key, sizeof was);
@@ -55,6 +72,14 @@ static void build(void) {
             snprintf(get, sizeof get, "Get version %s", update_version());
             add(R_UPDATE, 0, get);                       /* always the last one, though it is above the others */
         }
+    } else if (page == ONLINE) {
+        const char *own = online_address(), *port = settings_text(T_PORT);
+        const bool usual = !strcmp(port, text_settings[T_PORT].def);
+        snprintf(add(R_HOST, 0, "Host a game")->help, sizeof rows->help, "You choose the races in the game's own menus. Up to four others can join%s%s%s%s.", *own ? " at " : "", own, *own && !usual ? ":" : "", *own && !usual ? port : "");
+        snprintf(add(R_JOIN, 0, "Join a game")->help, sizeof rows->help, "Joins the host at %s. You are in the next race that the host starts.", *settings_text(T_ADDRESS) ? settings_text(T_ADDRESS) : "the address you type in");
+        for (int i = 0; i < T_PORT; i++) add_text(i);
+        add_settings();
+        add_text(T_PORT);
     } else if (page == CONTROLS) {
         for (int i = 0; i < N_PAD_KEYS; i++) {
             Row *r = add(R_KEY, i, pad_keys[i].label);
@@ -92,13 +117,7 @@ static void build(void) {
             }
         }
         add(R_FOLDER, 0, "Open the mods folder");
-    } else for (int i = 0; i < n_settings; i++) {
-        const Setting *s = &settings_table[i];
-        if (strcmp(s->page, pages[page].name) || (!strcmp(s->key, "updates") && !update_possible())) continue;
-        Row *r = add(R_SETTING, i, s->label);
-        SDL_strlcpy(r->value, s->choice[settings_get(i)].label, sizeof r->value);
-        SDL_strlcpy(r->help, s->help, sizeof r->help);
-    }
+    } else add_settings();
     if (*was) for (int k = 0; k < n_rows; k++) if (!strcmp(rows[k].key, was)) sel = k;
     if (sel >= n_rows) sel = n_rows - 1;
     if (sel < 0) sel = 0;
@@ -109,7 +128,7 @@ static void save(void) {
 }
 static void go(int p) {
     if (p < 0 || p >= N_PAGES || p == page) return;
-    page = p; at_exit = false; sel = n_rows = 0; scroll = 0; capture = -1; key_note[0] = 0; stale = true;
+    page = p; at_exit = false; typing = -1; sel = n_rows = 0; scroll = 0; capture = -1; key_note[0] = 0; stale = true;
 }
 
 /* ---- the disc ----------------------------------------------------------------- */
@@ -135,10 +154,11 @@ static void choose_disc(void) {
 }
 
 /* ---- running the game ------------------------------------------------------------ */
-static void start_game(void) {
+static void start_game(Kind how) {
     static char self[1024];
-    if (game || !*settings_disc() || !program_path(self, sizeof self)) return;
-    const char *args[] = {self, "--play", "--data", data_path(""), NULL};
+    if (!*settings_disc()) { snprintf(key_note, sizeof key_note, "Choose your disc on the Play page first."); return; }
+    if (game || !program_path(self, sizeof self)) return;
+    const char *args[] = {self, "--play", "--data", data_path(""), how == R_HOST ? "--host" : how == R_JOIN ? "--join" : NULL, how == R_JOIN ? settings_text(T_ADDRESS) : NULL, NULL};
     SDL_IOStream *log = SDL_IOFromFile(data_path("rs2.log"), "w");
     SDL_PropertiesID p = SDL_CreateProperties();
     SDL_SetPointerProperty(p, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, (void *)args);
@@ -150,8 +170,8 @@ static void start_game(void) {
     game = SDL_CreateProcessWithProperties(p);
     SDL_DestroyProperties(p);
     if (log) SDL_CloseIO(log);
-    if (!game) { snprintf(note, sizeof note, "The game could not be started: %s", SDL_GetError()); return; }
-    note[0] = 0;
+    if (!game) { go(PLAY); snprintf(note, sizeof note, "The game could not be started: %s", SDL_GetError()); return; }
+    note[0] = key_note[0] = 0;
     if (win) SDL_HideWindow(win);
 }
 static void game_ended(int code) {
@@ -162,6 +182,8 @@ static void game_ended(int code) {
     char *t = SDL_LoadFile(data_path("rs2.log"), NULL), last[400] = "";
     for (char *save_ = NULL, *l = t ? SDL_strtok_r(t, "\r\n", &save_) : NULL; l; l = SDL_strtok_r(NULL, "\r\n", &save_)) if (*l != ' ') SDL_strlcpy(last, l, sizeof last);
     SDL_free(t);
+    if (code == 3) { SDL_strlcpy(key_note, last, sizeof key_note); return; }      /* no connection */
+    go(PLAY);
     int on = 0, n = mods_list(data_path("mods"));
     for (int i = 0; i < n; i++) { ModInfo m; mods_info(i, &m); on += m.on; }
     snprintf(note, sizeof note, "The game stopped because of an error: %s.%s\nFull report: %s", *last ? last : "no details", on ? " Try it with your mods off." : "", data_path("rs2.log"));
@@ -205,9 +227,58 @@ static void change(Row *r, int by, bool wrap) {
         mods_set_option(r->i, id, v); mods_save(data_path("mods")); stale = true;
     }
 }
+/* Typing. A gamepad can only start it: consoles you hold in your hands then show a keyboard. */
+static void type_in(int i, bool join) {
+    typing = i; then_join = join; key_note[0] = 0; stale = true;
+    SDL_strlcpy(typed, strcmp(settings_text(i), text_settings[i].def) ? settings_text(i) : "", sizeof typed);
+    for (int k = 0; k < n_rows; k++) if (rows[k].kind == R_TEXT && rows[k].i == i) sel = k;
+    if (win) SDL_StartTextInput(win);
+}
+static void type_text(const char *t) {
+    for (int k; *t; t += k) {
+        k = 1;
+        while (((u8)t[k] & 0xC0) == 0x80) k++;            /* a whole letter */
+        const size_t n = strlen(typed); const u8 c = (u8)*t;
+        if (c < 32 || c == 127 || (c == ' ' && (!n || typing != T_NAME)) || (typing == T_PORT && !SDL_isdigit(c)) || (int)n + k > text_settings[typing].max) continue;
+        memcpy(typed + n, t, (size_t)k); typed[n + (size_t)k] = 0;
+    }
+    stale = true;
+}
+static void end_typing(bool keep) {
+    if (typing < 0) return;
+    size_t n = strlen(typed);
+    while (n && typed[n - 1] == ' ') typed[--n] = 0;
+    if (typing == T_PORT && (atoi(typed) < 1 || atoi(typed) > 65535)) typed[0] = 0;
+    if (keep) { settings_set_text(typing, typed); save(); }
+    typing = -1; stale = true;
+    if (win) SDL_StopTextInput(win);
+}
+static void enter(void) {
+    end_typing(true);
+    if (then_join && *settings_text(T_ADDRESS)) start_game(R_JOIN);
+}
+static bool type_key(const SDL_KeyboardEvent *k) {        /* false: the key does what it always does */
+    if (typing < 0) return false;
+    switch (k->scancode) {
+    case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: enter(); return true;
+    case SDL_SCANCODE_ESCAPE: end_typing(false); return true;
+    case SDL_SCANCODE_UP: case SDL_SCANCODE_DOWN: case SDL_SCANCODE_TAB: end_typing(true); return false;
+    case SDL_SCANCODE_BACKSPACE: {
+        size_t n = strlen(typed);
+        while (n && ((u8)typed[--n] & 0xC0) == 0x80) {}
+        typed[n] = 0; stale = true;
+        return true;
+    }
+    default:
+        if (k->key == SDLK_V && k->mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) { char *t = SDL_GetClipboardText(); if (t) type_text(t); SDL_free(t); }
+        return true;
+    }
+}
 static void activate(Row *r) {
     switch (r->kind) {
-    case R_START: start_game(); break;
+    case R_START: case R_HOST: start_game(r->kind); break;
+    case R_JOIN: if (*settings_text(T_ADDRESS)) start_game(R_JOIN); else type_in(T_ADDRESS, true); break;
+    case R_TEXT: type_in(r->i, false); break;
     case R_CHOOSE: choose_disc(); break;
     case R_KEY: capture = r->i; key_note[0] = 0; stale = true; break;
     case R_RESET_KEYS: settings_reset_keys(); key_note[0] = 0; save(); break;
@@ -242,6 +313,14 @@ static void press(int what) {
         return;
     }
     Row *r = &rows[sel];
+    if (page == ONLINE) {                                /* the two buttons are next to each other */
+        key_note[0] = 0;
+        if (r->kind == R_HOST && what == RIGHT) { sel++; return; }
+        if (r->kind == R_JOIN && what == LEFT) { sel--; return; }
+        if (r->kind == R_JOIN && what == UP) return;
+        if (r->kind == R_HOST && what == DOWN) sel++;
+        if (sel == 2 && what == UP) sel--;
+    }
     bool steps = r->kind == R_SETTING || r->kind == R_MOD || r->kind == R_OPTION, update = rows[n_rows - 1].kind == R_UPDATE;
     if (update && what == UP) sel = sel && r->kind != R_UPDATE ? sel - 1 : n_rows - 1;
     else if (update && what == DOWN) sel = r->kind == R_UPDATE ? 0 : SDL_min(sel + 1, n_rows - 2);
@@ -273,8 +352,8 @@ static void take_key(SDL_Scancode k) {
 #define NAV_Y 112.f
 #define NAV_STEP 58.f
 #define EXIT_Y (NAV_Y + NAV_STEP * N_PAGES + 24)
-#define LIST_X 290.f
-#define LIST_W 500.f
+#define LIST_X 306.f
+#define LIST_W 484.f
 #define ROW_H 46.f
 #define LIST_Y 74.f
 static float list_h(void) { return ROW_H * floorf((H - LIST_Y - 110) / ROW_H); }      /* whole rows */
@@ -293,6 +372,7 @@ static SDL_FRect row_rect(int i) {
         ring(&x, &y, &r);
         return i ? (SDL_FRect){x - 108, y + 252, 216, 44} : (SDL_FRect){x - 145, y + 160, 290, 62};
     }
+    if (rows[i].kind == R_HOST || rows[i].kind == R_JOIN) return (SDL_FRect){LIST_X + 14 + 250 * (float)i, LIST_Y + 12, 222, 52};      /* as high as two rows */
     return (SDL_FRect){LIST_X, LIST_Y + ROW_H * (float)i - scroll, LIST_W, ROW_H};
 }
 static bool inside(SDL_FRect r, float x, float y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
@@ -312,7 +392,10 @@ static SDL_FRect mover(int i, int which) { SDL_FRect r = row_rect(i); return (SD
 static void click(float x, float y) {
     if (stale) build();
     int n = nav_at(x, y), i = row_at(x, y);
+    end_typing(true);
+    if (stale) build();
     capture = -1; stale = true;
+    if (page == ONLINE) key_note[0] = 0;
     if (n == N_PAGES) { quit = true; return; }
     if (n >= 0) { go(n); in_nav = true; at_exit = false; return; }
     if (page == MODS && !in_nav && rows[sel].kind == R_MOD) for (int w = 0; w < 2; w++) if (inside(mover(sel, w), x, y)) { move_mod(w ? 1 : -1); return; }
@@ -333,11 +416,12 @@ static void hold(int what) { held = what; repeat_at = clock_ms + 380; press(what
 static void event(const SDL_Event *e) {
     if (e->type == ev_disc) { use_disc(e->user.data1, true); SDL_free(e->user.data1); return; }
     switch (e->type) {
-    case SDL_EVENT_QUIT: quit = true; break;
+    case SDL_EVENT_QUIT: end_typing(true); quit = true; break;
     case SDL_EVENT_WINDOW_FOCUS_GAINED: stale = true; break;             /* the mods folder may have changed */
     case SDL_EVENT_DROP_FILE: go(PLAY); use_disc(e->drop.data, true); break;
     case SDL_EVENT_KEY_DOWN:
         if (capture >= 0) { if (!e->key.repeat) take_key(e->key.scancode); break; }
+        if (type_key(&e->key)) break;
         switch (e->key.scancode) {
         case SDL_SCANCODE_UP: if (e->key.mod & SDL_KMOD_SHIFT) move_mod(-1); else press(UP); break;
         case SDL_SCANCODE_DOWN: if (e->key.mod & SDL_KMOD_SHIFT) move_mod(1); else press(DOWN); break;
@@ -349,10 +433,11 @@ static void event(const SDL_Event *e) {
         default: break;
         }
         break;
+    case SDL_EVENT_TEXT_INPUT: if (typing >= 0) type_text(e->text.text); break;
     case SDL_EVENT_MOUSE_MOTION: {
         mouse_x = e->motion.x; mouse_y = e->motion.y;
         if (stale) build();
-        int i = capture < 0 ? row_at(mouse_x, mouse_y) : -1;
+        int i = capture < 0 && typing < 0 ? row_at(mouse_x, mouse_y) : -1;
         if (i >= 0) { sel = i; in_nav = false; }
         break;
     }
@@ -368,6 +453,7 @@ static void event(const SDL_Event *e) {
     case SDL_EVENT_GAMEPAD_REMOVED: for (int i = 0; i < 4; i++) if (pads[i] && SDL_GetGamepadID(pads[i]) == e->gdevice.which) { SDL_CloseGamepad(pads[i]); pads[i] = NULL; } break;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
         if (capture >= 0) { if (e->gbutton.button == SDL_GAMEPAD_BUTTON_EAST) take_key(SDL_SCANCODE_ESCAPE); break; }
+        if (typing >= 0) { if (e->gbutton.button == SDL_GAMEPAD_BUTTON_EAST) end_typing(false); else enter(); break; }
         switch (e->gbutton.button) {
         case SDL_GAMEPAD_BUTTON_DPAD_UP: hold(UP); break;
         case SDL_GAMEPAD_BUTTON_DPAD_DOWN: hold(DOWN); break;
@@ -385,7 +471,7 @@ static void event(const SDL_Event *e) {
         static int leaning = -1;
         if (e->gaxis.axis != SDL_GAMEPAD_AXIS_LEFTX && e->gaxis.axis != SDL_GAMEPAD_AXIS_LEFTY) break;
         bool x = e->gaxis.axis == SDL_GAMEPAD_AXIS_LEFTX; int v = e->gaxis.value, dir = x ? (v < 0 ? LEFT : RIGHT) : v < 0 ? UP : DOWN;
-        if (abs(v) > 20000 && leaning != dir && capture < 0) { leaning = dir; hold(dir); }
+        if (abs(v) > 20000 && leaning != dir && capture < 0 && typing < 0) { leaning = dir; hold(dir); }
         else if (abs(v) < 12000 && leaning >= 0 && (leaning >= LEFT) == x) { leaning = held = -1; }
         break;
     }
@@ -497,15 +583,18 @@ static void draw_rows(void) {
         if (b.y + b.h < LIST_Y || b.y > LIST_Y + h) continue;
         bool focus = !in_nav && sel == i, lone = r->kind == R_FOLDER || r->kind == R_RESET_KEYS;
         float x = LIST_X + 18 + (r->kind == R_OPTION ? 26.f : 0), base = b.y + 30, right = LIST_X + LIST_W - 44;
+        if (r->kind == R_HOST || r->kind == R_JOIN) { draw_button(b, focus, r->label, 22, orange, black, 1); continue; }
         if (focus) ui_slant(LIST_X - 12, b.y, LIST_W + 24, b.h, black);
         if (r->kind == R_KEY && r->i >= 4 && r->i < 8) { pad_symbol(pad_keys[r->i].id, x + 8, b.y + 23); x += 28; }
         if (r->kind == R_MOD && focus && n_rows > 2) for (int w = 0; w < 2; w++) { SDL_FRect m = mover(i, w); triangle(m.x + 12, m.y + 11, 7, w ? 1 : 3, white); }
-        float vw = lone ? 0 : ui_width(F_TEXT, 18, r->value), room = right - vw - 40 - x;
-        char t[200];
+        char t[200], value[200];
+        float vw = lone ? 0 : ui_fit(F_TEXT, 18, 300, r->value, value, sizeof value), room = right - vw - 40 - x;
         ui_fit(F_TEXT, 18, lone ? LIST_W - 40 : room, r->label, t, sizeof t);
         ui_text(F_TEXT, 18, x, base, white, t);
         if (lone) continue;
-        ui_text(F_TEXT, 18, right - vw, base, r->kind == R_KEY && capture == r->i ? orange : white, r->value);
+        const bool busy = r->kind == R_TEXT && typing == r->i;
+        ui_text(F_TEXT, 18, right - vw, base, busy || (r->kind == R_KEY && capture == r->i) ? orange : white, value);
+        if (busy) ui_rect(right + 3, b.y + 13, 2, 21, orange);
         if (focus && has_arrows(r)) { triangle(right - vw - 18, b.y + 23, 7, 2, white); triangle(right + 18, b.y + 23, 7, 0, white); }
     }
     ui_clip(0, 0, 0, 0);
@@ -513,7 +602,7 @@ static void draw_rows(void) {
         float len = h * h / all;
         ui_rect(LIST_X + LIST_W + 14, LIST_Y + (h - len) * scroll / (all - h), 4, len, fade(white, .7f));
     }
-    const char *help = *key_note && page == CONTROLS ? key_note : page == MODS && n_rows == 1 ? "No mods yet. Put each one in its own folder inside the mods folder, then come back." : in_nav ? "" : rows[sel].help;
+    const char *help = *key_note && (page == CONTROLS || page == ONLINE) ? key_note : page == MODS && n_rows == 1 ? "No mods yet. Put each one in its own folder inside the mods folder, then come back." : in_nav ? "" : rows[sel].help;
     ui_wrap(F_TEXT, 16, LIST_X + 18, H - 84, LIST_W + 30, 24, 3, white, help);
 }
 static bool step(float dt) {                                             /* true while something moves */
@@ -566,6 +655,7 @@ static int run_script(const char *path, const char *dir, int w, int h, bool gpu)
             if (!e.key.scancode) { fprintf(stderr, "ui script: no key %s\n", k); return 1; }
         } else if (sscanf(l, "move %f %f", &x, &y) == 2) { e.type = SDL_EVENT_MOUSE_MOTION; e.motion.x = x; e.motion.y = y; }
         else if (sscanf(l, "click %f %f", &x, &y) == 2) { e.type = SDL_EVENT_MOUSE_BUTTON_DOWN; e.button.button = SDL_BUTTON_LEFT; e.button.x = x; e.button.y = y; }
+        else if (sscanf(l, "type %1099[^\n]", a) == 1) { e.type = SDL_EVENT_TEXT_INPUT; e.text.text = a; }
         else if (sscanf(l, "wheel %f", &y) == 1) { e.type = SDL_EVENT_MOUSE_WHEEL; e.wheel.y = y; }
         else if (sscanf(l, "drop %1099[^\n]", a) == 1) { e.type = SDL_EVENT_DROP_FILE; e.drop.data = a; }
         else if (sscanf(l, "shot %1000s", a) == 1) {

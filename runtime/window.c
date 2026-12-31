@@ -1,5 +1,6 @@
 /* Desktop host: SDL3 window, audio, gamepad and keyboard input, frame pacing. */
 #include "host.h"
+#include "online.h"
 #include "render.h"
 #include "settings.h"
 #include <stdlib.h>
@@ -119,7 +120,7 @@ static void show(bool all) {
         if (now < due) {
             if (!all) return;
             if (!g_render.vsync && due >= span.end) break;
-            SDL_DelayPrecise(due - now);
+            online_sleep(due - now);
         }
         const u64 t0 = SDL_GetTicksNS();
         if (!g_render.vsync) at = t0;
@@ -136,22 +137,22 @@ static void show(bool all) {
         prev = !g_render.vsync && now < due + apart / 2 ? due : now;         /* a limit is kept on average: being a little late does not add up */
     }
     now = SDL_GetTicksNS();
-    if (all && !g_render.vsync && now < span.end) SDL_DelayPrecise(span.end - now);
+    if (all && !g_render.vsync && now < span.end) online_sleep(span.end - now);
 }
 static void poll(void) { show(false); }
 static void vblank(void) {
     static bool shot;
     u64 now = SDL_GetTicksNS();
     if (span.on) show(true);
-    else if (now < next_ns) SDL_DelayPrecise(next_ns - now);
+    else if (now < next_ns) online_sleep(next_ns - now);
     span.on = false;
     if (shot) screenshot(script_shot_dir(), g_frame - 1);
     gpu_commit();
     render_vblank();
     events();
     update_pad(0); update_pad(1);
-    bool fast = turbo || g_frame < fast_until;
-    const u64 period = vblank_ns();
+    bool fast = turbo || g_frame < fast_until || online_hurry();
+    const u64 period = online_trim(vblank_ns());
     shot = script_shot();
     now = SDL_GetTicksNS();
     if (max_frames && g_frame >= max_frames) g_quit = true;

@@ -1,5 +1,6 @@
 #include "settings.h"
 #include "json.h"
+#include "online.h"
 #include <stdio.h>
 #include <stdlib.h>
 #if defined(__APPLE__)
@@ -25,6 +26,11 @@ CHOICES(distance_, {"original", "As on a PlayStation"}, {"far", "Far"}, {"full",
 CHOICES(speed_, {"pal", "PAL"}, {"ntsc", "NTSC"});
 CHOICES(cpu_, {"1", "As on a PlayStation"}, {"2", "2× faster"}, {"4", "4× faster"}, {"8", "8× faster"});
 CHOICES(volume_, {"0", "Off"}, {"10", "10%"}, {"20", "20%"}, {"30", "30%"}, {"40", "40%"}, {"50", "50%"}, {"60", "60%"}, {"70", "70%"}, {"80", "80%"}, {"90", "90%"}, {"100", "100%"});
+CHOICES(car_, {"Taipan", "SubSonic Taipan"}, {"Python", "Vostok Python"}, {"Viking", "Richter Viking"}, {"Knight", "Unity Knight"}, {"Panther", "Patriot Panther"},
+        {"Nemesis", "SubSonic Nemesis"}, {"Cutter", "Vostok Cutter"}, {"Viper", "Richter Viper"}, {"Blade", "Unity Blade"}, {"Raptor", "Patriot Raptor"},
+        {"Claw Fist", "SubSonic Claw Fist"}, {"Cobra", "Vostok Cobra"}, {"Stinger", "Richter Stinger"}, {"Reaper", "Unity Reaper"}, {"Phoenix", "Patriot Phoenix"},
+        {"Hawk", "SubSonic Hawk"}, {"Black Widow", "Vostok Black Widow"}, {"Scorpion", "Richter Scorpion"}, {"Wolf", "Unity Wolf"}, {"Genesis", "Unity Genesis"});      /* in the game's order */
+CHOICES(type_, {"1", "I"}, {"2", "II"}, {"3", "III"});
 
 const Setting settings_table[] = {
     {"window", "Picture", "Show the game in", "F11 switches while you play.", C(window_), 0},
@@ -41,8 +47,17 @@ const Setting settings_table[] = {
     {"cpu", "Game", "Console processor", "A faster one removes slowdown. Races and menus keep their speed.", C(cpu_), 1},
     {"volume", "Game", "Volume", "M turns the sound off and on while you play.", C(volume_), 10},
     {"updates", "Game", "Look for updates", "The launcher asks GitHub for the newest version when it starts. Nothing is downloaded.", C(on_off), 0},
+    {"car", "Multiplayer", "Your car", "For games you join. The host chooses a car in the game's menus.", C(car_), 0},
+    {"cartype", "Multiplayer", "Car type", "Each car comes in three types, as in the game's menus.", C(type_), 0},
+    {"names", "Multiplayer", "Names above the cars", "Shows who drives which car during a race.", C(on_off), 0},
 };
 const int n_settings = SDL_arraysize(settings_table);
+#define TEXT(x) TEXT_(x)
+#define TEXT_(x) #x
+const TextSetting text_settings[N_TEXTS] = {
+    {"address", "Host's address", "The number the host sees at the top of the game's menus, or the host's address on the internet.", "", 120},
+    {"name", "Your name", "The others see it above your car.", "Player", ONLINE_NAME},
+    {"port", "Port", "The same for everybody. To play over the internet, the host's router must pass this TCP port on to the host's computer.", TEXT(ONLINE_PORT_), 5}};
 const PadKey pad_keys[N_PAD_KEYS] = {
     {"up", "Up", 0x10, SDL_SCANCODE_UP}, {"down", "Down", 0x40, SDL_SCANCODE_DOWN}, {"left", "Left", 0x80, SDL_SCANCODE_LEFT}, {"right", "Right", 0x20, SDL_SCANCODE_RIGHT},
     {"cross", "Cross", 0x4000, SDL_SCANCODE_X}, {"circle", "Circle", 0x2000, SDL_SCANCODE_C}, {"square", "Square", 0x8000, SDL_SCANCODE_Z}, {"triangle", "Triangle", 0x1000, SDL_SCANCODE_S},
@@ -142,6 +157,8 @@ int settings_get(int i) {
     return s->def;
 }
 void settings_set(int i, int c) { json_set(file, settings_table[i].key, json_text(settings_table[i].choice[c].value)); }
+const char *settings_text(int i) { const char *t = json_str(file, text_settings[i].key, ""); return *t ? t : text_settings[i].def; }
+void settings_set_text(int i, const char *text) { json_set(file, text_settings[i].key, *text && strcmp(text, text_settings[i].def) ? json_text(text) : NULL); }
 const char *settings_disc(void) { return json_str(file, "disc", ""); }
 void settings_set_disc(const char *cue) { json_set(file, "disc", json_text(cue)); }
 SDL_Scancode settings_key(int i) {
@@ -156,12 +173,17 @@ const char *settings_chosen(const char *key) {
     return "";
 }
 int settings_args(char **out, int max) {
-    static const char *const same[] = {"size", "aspect", "smooth", "chip", "msaa", "filter", "precise", "distance", "speed", "cpu", "volume"};     /* --key value */
+    static const char *const same[] = {"size", "aspect", "smooth", "chip", "msaa", "filter", "precise", "distance", "speed", "cpu", "volume", "names"};     /* --key value */
     int n = 0; char b[1200];
     #define ADD(...) do { if (n < max) { snprintf(b, sizeof b, __VA_ARGS__); out[n++] = SDL_strdup(b); } } while (0)
     if (*settings_disc()) { ADD("--disc"); ADD("%s", settings_disc()); }
     for (size_t i = 0; i < SDL_arraysize(same); i++) { ADD("--%s", same[i]); ADD("%s", settings_chosen(same[i])); }
     if (!strcmp(settings_chosen("window"), "full")) ADD("--fullscreen");
+    int car = 0;
+    while (strcmp(settings_table[car].key, "car")) car++;
+    ADD("--car"); ADD("%d", settings_get(car) * 3 + settings_get(car + 1));
+    ADD("--name"); ADD("%s", settings_text(T_NAME));
+    ADD("--port"); ADD("%s", settings_text(T_PORT));
     const char *r = settings_chosen("rate");
     ADD("--vsync"); ADD("%s", strcmp(r, "display") ? "off" : "on");
     if (atoi(r)) { ADD("--max-fps"); ADD("%s", r); }

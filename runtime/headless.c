@@ -91,7 +91,7 @@ static void vblank(void) {
     static u32 px[1024 * 512];
     gpu_commit();
     if (use_gpu) render_vblank();
-    for (int i = 0; i < 2; i++) g_pad[i].buttons = script_buttons(i);
+    for (int i = 0; i < 2; i++) { g_pad[i].buttons = script_buttons(i); g_pad[i].connected = script_has_pad(i); }
     bool shot = script_shot();
     if (shot) {
         int w, h; char path[1200];

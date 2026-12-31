@@ -30,7 +30,7 @@ typedef struct { int x, y, w, h; u16 *px; } GpuTexels;  /* a part of VRAM, which
 /* The game's commands in their order, with the state they were given in. Texels are as each command left them. */
 typedef struct {
     void (*prim)(const GpuPrim *p, const GpuState *s, const GpuTexels *wiped);     /* wiped: it blanks this part of VRAM, else NULL */
-    void (*fill)(const GpuTexels *t, u32 rgb, const GpuState *s, u64 frame);       /* without texels; frame: g_frame at the time */
+    void (*fill)(const GpuTexels *t, u32 rgb, const GpuState *s, u64 frame, u32 view);      /* without texels; g_frame and g_overlay_view at the time */
     void (*copy)(const GpuTexels *t, const GpuState *s);
     void (*upload)(const GpuTexels *t, const GpuState *s);
 } GpuBackend;

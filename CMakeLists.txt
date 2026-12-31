@@ -68,7 +68,7 @@ if(WIN32)
     OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/assets/icon.ico;${CMAKE_SOURCE_DIR}/cmake/rs2.manifest")
   set_target_properties(rs2 PROPERTIES WIN32_EXECUTABLE ON)     # no console window beside the launcher
   target_link_options(rs2 PRIVATE -static)                      # needs no libraries but SDL
-  target_link_libraries(rs2 PRIVATE pthread)
+  target_link_libraries(rs2 PRIVATE pthread ws2_32)
 elseif(NOT APPLE)
   # cmake --install <build folder> --prefix ~/.local puts the game in the app menu
   include(GNUInstallDirs)

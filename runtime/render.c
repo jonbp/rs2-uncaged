@@ -16,6 +16,7 @@
 #include <math.h>
 #include <stddef.h>
 #include "render.h"
+#include "overlay.h"
 #include "vectors.h"
 #include <stdlib.h>
 
@@ -54,7 +55,7 @@ typedef struct {
     FRec *r; u32 nr, cap_r; FGroup *g; u32 ng, cap_g;
     u32 rmap[PROV_RECS], gmap[PROV_GROUPS];            /* record / group id -> index + 1 */
     u32 *head, *next, cap_h, cap_n, hmask;             /* records by key */
-    u32 done_o, indexed, matched_nr; u64 vb; int surf;
+    u32 done_o, indexed, matched_nr; u64 vb; int surf; u32 view;
     bool cleared, cut;
     float lens0, lens, near_z;                         /* projection distance of the main view, now and next */
     u32 n_3d, n_point, n_fixed;
@@ -65,7 +66,7 @@ static Frame frames[2], *cur = &frames[0], *prv = &frames[1];
 RenderConfig g_render = {.width = 1280, .height = 960, .msaa = 4, .filter = 2, .precise = true, .vsync = true, .smooth = true};
 static SDL_Window *window;
 static SDL_GPUDevice *dev;
-static SDL_GPUGraphicsPipeline *p_add, *p_sub, *p_blit, *p_show;
+static SDL_GPUGraphicsPipeline *p_add, *p_sub, *p_blit, *p_show, *p_over;
 static SDL_GPUTexture *t_vram, *t_ms[2], *t_surf[2], *t_copy, *t_out;
 static SDL_GPUSampler *s_near, *s_lin, *s_vec;
 static SDL_GPUBuffer *vbuf; static SDL_GPUTransferBuffer *tbuf, *tvram, *tread;
@@ -323,13 +324,13 @@ static void q_upload(const GpuTexels *t, const GpuState *s) {
 }
 static void q_copy(const GpuTexels *t, const GpuState *s) { if (t->x < fb_w && t->w * t->h < 16) return; q_upload(t, s); }
 static void see_state(const GpuState *s) { disp = gpu_display(s); disp_mode = s->mode; }
-static void next_frame(int surf, u64 vb);
-static void q_fill(const GpuTexels *t, u32 rgb, const GpuState *s, u64 vb) {
+static void next_frame(int surf, u64 vb, u32 view);
+static void q_fill(const GpuTexels *t, u32 rgb, const GpuState *s, u64 vb, u32 view) {
     const int x = t->x, y = t->y, w = t->w, h = t->h;
     static u16 row[1024];
     if (x >= fb_w || s->mode & 16) for (int i = 0; i < w; i++) row[i] = gpu_rgb15(rgb);
     if (x >= fb_w) { q_vram(row, 0, x, y, w, h); return; }
-    if (x == 0 && w >= fb_w && h >= 200) { see_state(s); next_frame(y >> 8 & 1, vb); }
+    if (x == 0 && w >= fb_w && h >= 200) { see_state(s); next_frame(y >> 8 & 1, vb, view); }
     Op *o = push_op(OP_CLEAR);
     o->surf = (u8)(y >> 8 & 1); o->x = x; o->y = y; o->w = w; o->h = h; o->rgb = rgb;
     if (s->mode & 16) q_vram(row, 0, x, y, w, h);
@@ -349,7 +350,7 @@ static SDL_GPUSampleCount samples(void) {
     while (c > SDL_GPU_SAMPLECOUNT_1 && !SDL_GPUTextureSupportsSampleCount(dev, FMT, c)) c--;
     return c;
 }
-static SDL_GPUGraphicsPipeline *pipeline(SDL_GPUShader *v, SDL_GPUShader *f, bool prim, bool sub, SDL_GPUSampleCount sc, SDL_GPUTextureFormat fmt) {
+static SDL_GPUGraphicsPipeline *pipeline(SDL_GPUShader *v, SDL_GPUShader *f, bool prim, bool sub, bool over, SDL_GPUSampleCount sc, SDL_GPUTextureFormat fmt) {
     static const SDL_GPUVertexAttribute at[] = {
         {0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, 0}, {1, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, 12}, {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, 16},
         {3, 0, SDL_GPU_VERTEXELEMENTFORMAT_UINT2, 24}, {4, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4, 32}};
@@ -358,6 +359,9 @@ static SDL_GPUGraphicsPipeline *pipeline(SDL_GPUShader *v, SDL_GPUShader *f, boo
     if (prim) ct.blend_state = (SDL_GPUColorTargetBlendState){
         .enable_blend = true, .color_blend_op = sub ? SDL_GPU_BLENDOP_REVERSE_SUBTRACT : SDL_GPU_BLENDOP_ADD,
         .src_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE, .dst_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA,
+        .alpha_blend_op = SDL_GPU_BLENDOP_ADD, .src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO, .dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE};
+    if (over) ct.blend_state = (SDL_GPUColorTargetBlendState){                 /* its colours are already multiplied by its alpha */
+        .enable_blend = true, .color_blend_op = SDL_GPU_BLENDOP_ADD, .src_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE, .dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,
         .alpha_blend_op = SDL_GPU_BLENDOP_ADD, .src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO, .dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE};
     SDL_GPUGraphicsPipelineCreateInfo i = {
         .vertex_shader = v, .fragment_shader = f, .primitive_type = prim ? SDL_GPU_PRIMITIVETYPE_TRIANGLELIST : SDL_GPU_PRIMITIVETYPE_TRIANGLESTRIP,
@@ -424,10 +428,11 @@ bool render_init(SDL_Window *win) {
                   *pf = shader(prim_frag_spv, sizeof prim_frag_spv, SDL_GPU_SHADERSTAGE_FRAGMENT, 3, 1),
                   *bv = shader(blit_vert_spv, sizeof blit_vert_spv, SDL_GPU_SHADERSTAGE_VERTEX, 0, 1),
                   *bf = shader(blit_frag_spv, sizeof blit_frag_spv, SDL_GPU_SHADERSTAGE_FRAGMENT, 2, 1);
-    p_add = pipeline(pv, pf, true, false, samples(), FMT);
-    p_sub = pipeline(pv, pf, true, true, samples(), FMT);
-    p_blit = pipeline(bv, bf, false, false, samples(), FMT);
-    p_show = pipeline(bv, bf, false, false, SDL_GPU_SAMPLECOUNT_1, FMT);
+    p_add = pipeline(pv, pf, true, false, false, samples(), FMT);
+    p_sub = pipeline(pv, pf, true, true, false, samples(), FMT);
+    p_blit = pipeline(bv, bf, false, false, false, samples(), FMT);
+    p_show = pipeline(bv, bf, false, false, false, SDL_GPU_SAMPLECOUNT_1, FMT);
+    p_over = pipeline(bv, bf, false, false, true, SDL_GPU_SAMPLECOUNT_1, FMT);
     SDL_ReleaseGPUShader(dev, pv); SDL_ReleaseGPUShader(dev, pf); SDL_ReleaseGPUShader(dev, bv); SDL_ReleaseGPUShader(dev, bf);
     SDL_GPUSamplerCreateInfo si = {.min_filter = SDL_GPU_FILTER_NEAREST, .mag_filter = SDL_GPU_FILTER_NEAREST, .mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST,
         .address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE, .address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE, .address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE};
@@ -445,7 +450,7 @@ bool render_init(SDL_Window *win) {
 }
 void render_size(int *w, int *h) { *w = out_w; *h = out_h; }
 void render_resize(int w, int h) { if (w > 0 && h > 0) { g_render.width = w; g_render.height = h; } }
-void render_quit(void) { if (!dev) return; gpu_set_backend(NULL); SDL_WaitForGPUIdle(dev); if (window) SDL_ReleaseWindowFromGPUDevice(dev, window); SDL_DestroyGPUDevice(dev); dev = NULL; }
+void render_quit(void) { if (!dev) return; overlay_quit(); gpu_set_backend(NULL); SDL_WaitForGPUIdle(dev); if (window) SDL_ReleaseWindowFromGPUDevice(dev, window); SDL_DestroyGPUDevice(dev); dev = NULL; }
 
 /* ---- drawing ---------------------------------------------------------- */
 static SDL_GPURenderPass *rp; static int rp_surf;
@@ -471,9 +476,9 @@ static void set_scissor(const int c[4], int s, bool clear) {
     r.w = (int)(x1 + .5f) - r.x; r.h = (int)(y1 + .5f) - r.y;
     SDL_SetGPUScissor(rp, &r);
 }
-static void blit(SDL_GPUGraphicsPipeline *p, float x0, float y0, float x1, float y1, const float src[4], int mode, int sxp, int syp, SDL_GPUTexture *tx) {
+static void blit(SDL_GPUGraphicsPipeline *p, float x0, float y0, float x1, float y1, const float src[4], int mode, int sxp, int syp, SDL_GPUTexture *tx, float over) {
     float vu[8] = {x0 / (float)out_w * 2 - 1, 1 - y0 / (float)out_h * 2, x1 / (float)out_w * 2 - 1, 1 - y1 / (float)out_h * 2, src[0], src[1], src[2], src[3]};
-    int fu[4] = {mode, sxp, syp, 0};
+    int fu[4] = {mode, sxp, syp, (int)(over * 255 + .5f)};
     SDL_GPUTextureSamplerBinding b[2] = {{t_vram, s_near}, {tx, s_lin}};
     SDL_BindGPUGraphicsPipeline(rp, p);
     SDL_BindGPUFragmentSamplers(rp, 0, b, 2);
@@ -948,11 +953,11 @@ static void run_ops(Frame *f, u32 first) {
             bool full = o->x <= 0 && o->w >= fb_w;
             if (o->kind == OP_CLEAR || full) {           /* a full-width picture gets black margins, a clear covers them */
                 float s0[4] = {0};
-                blit(p_blit, full ? 0 : ((float)o->x + ox) * sx, y0, full ? (float)out_w : ((float)(o->x + o->w) + ox) * sx, y1, s0, 3 + (o->kind == OP_CLEAR ? (int)o->rgb << 2 : 0), 0, 0, t_out);
+                blit(p_blit, full ? 0 : ((float)o->x + ox) * sx, y0, full ? (float)out_w : ((float)(o->x + o->w) + ox) * sx, y1, s0, 3 + (o->kind == OP_CLEAR ? (int)o->rgb << 2 : 0), 0, 0, t_out, 0);
                 if (o->kind == OP_CLEAR) break;
             }
             float s[4] = {(float)o->x, (float)o->y, (float)(o->x + o->w), (float)(o->y + o->h)};
-            blit(p_blit, ((float)o->x + ox) * sx, y0, ((float)(o->x + o->w) + ox) * sx, y1, s, 0, 0, 0, t_out);
+            blit(p_blit, ((float)o->x + ox) * sx, y0, ((float)(o->x + o->w) + ox) * sx, y1, s, 0, 0, 0, t_out, 0);
             break;
         }
         }
@@ -970,7 +975,7 @@ static void finish(Frame *f) {
     run_ops(f, f->done_o);
 }
 /* A full-screen clear begins the next picture. */
-static void next_frame(int surf, u64 vb) {
+static void next_frame(int surf, u64 vb, u32 view) {
     if (prv->done_o < prv->no) {                        /* never shown: its VRAM updates and drawing still count */
         cmd = SDL_AcquireGPUCommandBuffer(dev);
         finish(prv);
@@ -978,7 +983,7 @@ static void next_frame(int surf, u64 vb) {
     }
     Frame *t = prv; prv = cur; cur = t;
     reset_frame(cur);
-    cur->cleared = true; cur->surf = surf; cur->vb = vb;
+    cur->cleared = true; cur->surf = surf; cur->vb = vb; cur->view = view;
 }
 static int nominal_width(void) { return disp.rgb24 ? 320 : (disp_mode & 3) == 2 ? 512 : 320; }
 void render_vblank(void) {
@@ -1023,18 +1028,23 @@ bool render_frame(double when, int how) {
     else { finish(prv); finish(cur); }
     int shown = live ? prv->surf : d.y >> 8 & 1;
     if (!cur->cleared || when - (double)cur->vb >= 8) reset_frame(cur);                 /* movies and loading screens draw piecemeal */
+    SDL_GPUTexture *text = overlay_prepare(dev, cmd, out_h);
     /* show the framebuffer the guest is displaying */
     SDL_GPUColorTargetInfo ct = {.texture = t_out, .load_op = SDL_GPU_LOADOP_CLEAR, .store_op = SDL_GPU_STOREOP_STORE, .clear_color = {0, 0, 0, 1}};
     rp = SDL_BeginGPURenderPass(cmd, &ct, 1, NULL);
     if (d.enabled) {
         if (d.rgb24) {
             float w = (float)out_h * 4 / 3, x = ((float)out_w - w) / 2, s[4] = {0, 0, (float)d.w, (float)d.h};
-            blit(p_show, x, 0, x + w, (float)out_h, s, 2, d.x, d.y, t_out == t_surf[0] ? t_surf[1] : t_surf[0]);
+            blit(p_show, x, 0, x + w, (float)out_h, s, 2, d.x, d.y, t_out == t_surf[0] ? t_surf[1] : t_surf[0], 0);
         } else {
             float s[4] = {0, 0, 1, 1};
-            blit(p_show, 0, 0, (float)out_w, (float)out_h, s, 1, 0, 0, t_surf[shown]);
+            blit(p_show, 0, 0, (float)out_w, (float)out_h, s, 1, 0, 0, t_surf[shown], 0);
         }
     }
+    OverlayQuad q[OVERLAY_CARS + 2];
+    const Frame *seen = prv->cleared && (live || prv->surf == shown) ? prv : cur;
+    const int nq = text ? overlay_quads(q, SDL_arraysize(q), is_scene(seen) ? seen->view : 0, live ? cur->view : seen->view, t, out_w, out_h, sx, sy, ox) : 0;
+    for (int i = 0; i < nq; i++) blit(p_over, q[i].x0, q[i].y0, q[i].x1, q[i].y1, (float[4]){q[i].u0, q[i].v0, q[i].u1, q[i].v1}, 0, 0, 0, text, q[i].alpha);
     SDL_EndGPURenderPass(rp); rp = NULL;
     if (sw) SDL_BlitGPUTexture(cmd, &(SDL_GPUBlitInfo){.source = {.texture = t_out, .w = (Uint32)out_w, .h = (Uint32)out_h}, .destination = {.texture = sw, .w = sw_w, .h = sw_h},
                                                        .load_op = SDL_GPU_LOADOP_DONT_CARE, .filter = SDL_GPU_FILTER_LINEAR});

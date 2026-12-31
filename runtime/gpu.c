@@ -6,6 +6,7 @@
  * At every vblank the host passes the log on to the hardware renderer (gpu_commit): until
  * then the renderer still has the pictures from before, and can go on showing them. */
 #include "gpu.h"
+#include "overlay.h"
 #include <SDL3/SDL.h>
 #include <stdatomic.h>
 #include <stdlib.h>
@@ -173,7 +174,7 @@ static void soft_line(const GpuPrim *p) {
 
 typedef struct {
     enum { C_PRIM, C_FILL, C_COPY, C_UPLOAD } kind;
-    const GpuState *s; u64 frame;
+    const GpuState *s; u64 frame; u32 view;
     GpuTexels t; int sx, sy; u32 rgb, n;                 /* t: the part that changes, and what it holds afterwards; n: texels that arrived */
     GpuPrim p; const GpuPrim *exact;                     /* exact: what the hardware renderer draws instead */
 } Cmd;
@@ -260,7 +261,7 @@ static void add(const Cmd *c) {
     if (!*part && !(*part = malloc(PART * sizeof(Cmd)))) rs_fatal("out of memory");
     if (!last_state || memcmp(last_state, &gs, sizeof gs)) last_state = memcpy(take(sizeof gs), &gs, sizeof gs);
     Cmd *o = *part + n_cmds % PART;
-    *o = *c; o->s = last_state; o->frame = g_frame;
+    *o = *c; o->s = last_state; o->frame = g_frame; o->view = g_overlay_view;
     n_cmds++;
     if (!listing || n_cmds % 64 == 0) post();
 }
@@ -278,7 +279,7 @@ void gpu_commit(void) {
         const Cmd *c = cmd_at(i);
         switch (c->kind) {
         case C_PRIM: hw->prim(c->exact ? c->exact : &c->p, c->s, c->t.px ? &c->t : NULL); break;
-        case C_FILL: hw->fill(&c->t, c->rgb, c->s, c->frame); break;
+        case C_FILL: hw->fill(&c->t, c->rgb, c->s, c->frame, c->view); break;
         case C_COPY: hw->copy(&c->t, c->s); break;
         case C_UPLOAD: if (c->n == (u32)(c->t.w * c->t.h)) hw->upload(&c->t, c->s); break;
         }
