@@ -4,6 +4,18 @@ All notable changes to this project are listed here. The format is based on [Kee
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-31
+
+Smooth motion now includes the weapon effects. Your settings, mods and saved games carry over.
+
+### Changed
+
+- *Vector interface* mod: the D-pad picture in the menus now looks like the one on a PlayStation controller, with four separate keys.
+
+### Fixed
+
+- Weapon effects no longer jerk with smooth motion on. The electricity from the wheels, the sparks around the shield, the wormhole and the flames were left behind by a moving car in the in-between frames, and jumped back to it with every step of the game. They now move with it.
+
 ## [1.2.0] - 2026-12-30
 
 Smooth motion now keeps up with fast displays, and the launcher tells you when there is a new version. Your settings, mods and saved games carry over.
@@ -76,7 +88,8 @@ The first release. It has only been played on an Apple silicon Mac so far.
 - The *Vector interface* mod, which redraws the menus, loading screens and race display. It is on from the start.
 - Downloads for macOS (Apple silicon), Windows (x86-64) and Linux (x86-64), with everything except the game's code already compiled. `tools/setup.py` adds that from your own disc.
 
-[Unreleased]: https://github.com/jonbp/rs2-uncaged/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/jonbp/rs2-uncaged/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/jonbp/rs2-uncaged/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/jonbp/rs2-uncaged/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/jonbp/rs2-uncaged/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/jonbp/rs2-uncaged/compare/v1.0.0...v1.1.0

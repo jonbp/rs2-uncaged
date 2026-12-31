@@ -119,7 +119,7 @@ static void rtp(Cpu *c, int n, int sf, int lm, int last) {
     c->gd[12] = c->gd[13]; c->gd[13] = c->gd[14];
     u32 ux = sat(c, sx, -0x400, 0x3FF, 14), uy = sat(c, sy, -0x400, 0x3FF, 13);
     c->gd[14] = (ux & 0xFFFF) | uy << 16;
-    prov_vertex(c, v, n == 0 ? c->v0src : 0);
+    prov_vertex(c, v, n == 0 ? c->v0src : 0, n == 0 && last);
     if (last) {
         s64 p = (s64)SX16(c->gc[27]) * q + (s32)c->gc[28];
         set_mac0(c, p);

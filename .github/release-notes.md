@@ -10,4 +10,4 @@ Then drop your `.cue` file into the launcher and choose *Start game*. Nothing el
 
 The warnings appear because the downloads are not signed with a paid certificate.
 
-So far it has only been played on an Apple silicon Mac. On Windows and Linux it has only been through automatic tests without a window. If something is wrong there, please open an issue.
+So far it has been played on an Apple silicon Mac and a Linux laptop. On Windows it has only been through automatic tests without a window. If something is wrong, please open an issue.

@@ -40,7 +40,7 @@ typedef struct { u8 kind, surf, sub, screen, atlas; int x, y, w, h; u32 first, c
 enum { V_FIXED, V_3D, V_POINT };                       /* as given; 3D vertex, maybe offset by some pixels; same, in a polygon that is partly unknown */
 typedef struct { u32 rec; float dx, dy, ox, oy; u8 mode; } VSrc;
 typedef struct { u32 at; VSrc a, b; } Line;
-typedef struct { u32 id, key, a, b; int g; s16 v[3]; float e[3], p0[3], p1[3], hx, hy, z; } FRec;    /* a, b: it belongs on the line between these; e: v before the game rounded it; view space: in this frame, in the next */
+typedef struct { u32 id, key, a, b, stroke, spot, obj, from; int g; bool glass; s16 v[3]; float e[3], p0[3], p1[3], hx, hy, z; } FRec;    /* a, b: it belongs on the line between these; stroke, spot, obj, from: see ProvRec; glass: part of something see-through; e: v before the game rounded it; view space: in this frame, in the next */
 typedef struct {
     u32 id; ProvGroup m;
     int same;                                            /* first group of the frame with this very transform */
@@ -125,7 +125,7 @@ static u32 frame_rec(u32 id) {
         gi = cur->gmap[g->id % PROV_GROUPS] = cur->ng;
     }
     cur->r = grow(cur->r, &cur->cap_r, cur->nr + 1, sizeof(FRec));
-    cur->r[cur->nr++] = (FRec){.id = id, .key = r->key, .g = (int)gi - 1, .v = {r->v[0], r->v[1], r->v[2]}, .e = {r->v[0], r->v[1], r->v[2]}};
+    cur->r[cur->nr++] = (FRec){.id = id, .key = r->key, .stroke = r->stroke, .spot = r->spot, .obj = r->obj, .from = r->from, .g = (int)gi - 1, .v = {r->v[0], r->v[1], r->v[2]}, .e = {r->v[0], r->v[1], r->v[2]}};
     cur->g[gi - 1].n++;
     return cur->rmap[id % PROV_RECS] = cur->nr;
 }
@@ -204,7 +204,7 @@ static void q_prim(const GpuPrim *p, const GpuState *s, const GpuTexels *wiped) 
             /* Corners of split polygons are pushed out to hide seams and holes, by a pixel or, very close, by 210. Exact ones need neither. */
             if (k || prov_rec(g->rec)->key >> 31 || (abs(g->dx) <= 1 && abs(g->dy) <= 1)) src[i].dx = src[i].dy = 0;
         }
-        if (!src[i].rec) src[i].mode = V_FIXED; else known++;
+        if (!src[i].rec) src[i].mode = V_FIXED; else { known++; cur->r[src[i].rec - 1].glass |= p->semi; }
         if (!src[i].rec) persp = false;
         else if (src[i].dx != 0 || src[i].dy != 0) offset = true;
     }
@@ -538,6 +538,14 @@ static void close_gaps(Frame *f) {
         for (int c = 0; c < 3; c++) r->e[c] = a[c] + d[c] * s;
     }
 }
+/* Effects are see-through. So are a few pieces of track, but the functions that make those also make solid ones. */
+static bool is_effect(const FRec *r) {
+    static u32 scenery[64]; static u32 n;
+    if (!r->spot) return false;
+    for (u32 i = 0; i < 64; i++) if (scenery[i] == r->from) return false;
+    if (!r->glass) scenery[n++ % 64] = r->from;
+    return r->glass;
+}
 static void index_keys(Frame *f) {                      /* also places every vertex in this frame's own view */
     if (f->indexed == f->nr && f->nr) return;
     f->indexed = f->nr;
@@ -550,6 +558,12 @@ static void index_keys(Frame *f) {                      /* also places every ver
     while (n < f->nr * 2) n *= 2;
     f->head = grow(f->head, &f->cap_h, n, sizeof(u32)); f->next = grow(f->next, &f->cap_n, f->nr + 1, sizeof(u32));
     memset(f->head, 0, n * sizeof(u32)); f->hmask = n - 1;
+    for (u32 i = 0; i < f->nr; i++) is_effect(&f->r[i]);          /* learns which functions make solid shapes */
+    for (u32 i = 0; i < f->nr; i++) {
+        FRec *r = &f->r[i];
+        if (!is_effect(r)) r->spot = 0;
+        else if (r->obj) { r->key = r->obj; r->spot = 0; }
+    }
     for (u32 i = 0; i < f->nr; i++) { u32 h = key_hash(f->r[i].key) & f->hmask; f->next[i] = f->head[h]; f->head[h] = i + 1; }
     close_gaps(f);
     for (u32 i = 0; i < f->nr; i++) { FRec *r = &f->r[i]; to_view(f->g[r->g].m.r, f->g[r->g].m.t, r->e, r->p0); memcpy(r->p1, r->p0, sizeof r->p1); }
@@ -580,7 +594,7 @@ static void settle(Frame *f, const Frame *n, int i, int next) {
  * Returns the group that stands for the world and camera, or -1. */
 enum { CAND = 32, VOTES = 16 };
 typedef struct { int g[CAND]; u16 n[CAND]; u16 votes; } Tally;
-typedef struct { float cost; int i, j; } Pair;
+typedef struct { float cost; int i, j; bool along; } Pair;
 static int by_cost(const void *a, const void *b) { float x = ((const Pair *)a)->cost, y = ((const Pair *)b)->cost; return (x > y) - (x < y); }
 static int match_objects(Frame *f, Frame *n) {
     static Tally *tl; static int *owner; static Pair *pr; static u32 cap_t, cap_o, cap_p;
@@ -638,7 +652,7 @@ static int match_objects(Frame *f, Frame *n) {
                 float d = dist2(at, n->g[tl[i].g[c]].m.t);
                 if (d > 500 * 500 || owner[tl[i].g[c]] >= 0) continue;
                 pr = grow(pr, &cap_p, np + 1, sizeof *pr);
-                pr[np++] = (Pair){d, (int)i, tl[i].g[c]};
+                pr[np++] = (Pair){d, (int)i, tl[i].g[c], true};
             }
         }
         qsort(pr, np, sizeof *pr, by_cost);
@@ -655,6 +669,98 @@ static int match_objects(Frame *f, Frame *n) {
         if (g->same != (int)i) { const FGroup *q = &f->g[g->same]; g->next = q->next; g->anchor = q->anchor; g->spin = q->spin; }
     }
     return cam;
+}
+/* Arcs of electricity, sparks and smoke have no model whose vertices could be recognised: the
+ * game makes them up again for every picture, in new places. Those on a car have to go with it,
+ * not stay behind until the next picture. So each such shape (a stroke, see prov.c) is matched to
+ * the nearest one of the next frame that was made in the same spot, from where it would be if it
+ * stood still or if the nearest object carried it. Ones without a match stand still, as before. */
+typedef struct { u32 at, n; int g, by; } Stroke;         /* its first corner and how many, its transform in the next frame, and what may carry it */
+typedef struct { u32 stroke, spot, rec; } Corner;
+typedef struct { Corner *c; Stroke *s; u32 nc, ns, cap_c, cap_s; } Strokes;
+static int by_stroke(const void *a, const void *b) {
+    const Corner *x = a, *y = b;
+    return x->stroke != y->stroke ? (x->stroke > y->stroke) - (x->stroke < y->stroke) : (x->spot > y->spot) - (x->spot < y->spot);
+}
+static const FRec *same_place(const FRec *r, const Frame *n, int g) {
+    for (u32 k = n->head[key_hash(r->key) & n->hmask]; k; k = n->next[k - 1])
+        if (n->r[k - 1].key == r->key && n->g[n->r[k - 1].g].same == g) return &n->r[k - 1];
+    return NULL;
+}
+/* The strokes of f, apart from those that o has in the very same place. o is the frame after f or, if before is given, the one before
+ * it; before has the transform in o for each one in f. */
+static void find_strokes(Strokes *t, const Frame *f, const Frame *o, const int *before) {
+    t->nc = t->ns = 0;
+    for (u32 i = 0; i < f->nr; i++) if (f->r[i].spot) {
+        t->c = grow(t->c, &t->cap_c, t->nc + 1, sizeof *t->c);
+        t->c[t->nc++] = (Corner){f->r[i].stroke, f->r[i].spot, i};
+    }
+    qsort(t->c, t->nc, sizeof *t->c, by_stroke);
+    for (u32 i = 0, k; i < t->nc; i = k) {
+        const FGroup *g = &f->g[f->r[t->c[i].rec].g];
+        const int there = before ? before[g->same] : g->next;
+        bool still = there < 0;
+        for (k = i; k < t->nc && t->c[k].stroke == t->c[i].stroke; k++) still = still || same_place(&f->r[t->c[k].rec], o, there);
+        if (still) continue;
+        t->s = grow(t->s, &t->cap_s, t->ns + 1, sizeof *t->s);
+        t->s[t->ns++] = (Stroke){i, k - i, before ? g->same : there, -1};
+    }
+}
+static void match_strokes(Frame *f, const Frame *n, int cam) {
+    static Strokes a, b; static Pair *pr; static int *before, *taken; static u32 cap_p, cap_b, cap_t;
+    before = grow(before, &cap_b, n->ng + 1, sizeof *before);
+    for (u32 i = 0; i < n->ng; i++) before[i] = -1;
+    for (u32 i = 0; i < f->ng; i++) if (f->g[i].next >= 0) before[f->g[i].next] = f->g[i].same;
+    find_strokes(&a, f, n, NULL); find_strokes(&b, n, f, before);
+    taken = grow(taken, &cap_t, a.ns + b.ns + 1, sizeof *taken); memset(taken, 0, (a.ns + b.ns) * sizeof *taken);
+    u32 np = 0;
+    for (u32 i = 0; i < a.ns; i++) {
+        Stroke *s = &a.s[i];
+        const float *at = f->r[a.c[s->at].rec].p0;
+        float near = 300 * 300;
+        for (int k = 0; k < (int)f->ng; k++) {
+            float d = f->g[k].moves && k != cam ? dist2(f->g[k].m.t, at) : near;
+            if (d < near) { near = d; s->by = k; }
+        }
+        for (u32 j = 0; j < b.ns; j++) {
+            const Stroke *q = &b.s[j];
+            if (q->g != s->g || a.c[s->at].spot >> 10 != b.c[q->at].spot >> 10) continue;
+            float still = 0, along = 0; u32 both = 0;
+            for (u32 x = 0, y = 0; x < s->n && y < q->n;) {
+                const Corner *p = &a.c[s->at + x], *o = &b.c[q->at + y];
+                if (p->spot == o->spot) {
+                    const FRec *r = &f->r[p->rec]; float to[3];
+                    still += SDL_sqrtf(dist2(r->p1, n->r[o->rec].p0)); both++;
+                    if (s->by >= 0) { carry(&f->g[s->by], r->p0, to); along += SDL_sqrtf(dist2(to, n->r[o->rec].p0)); }
+                }
+                x += p->spot <= o->spot; y += o->spot <= p->spot;
+            }
+            if (!both) continue;
+            float cost = (s->by >= 0 && along < still ? along : still) / (float)both;
+            if (cost > 150) continue;
+            pr = grow(pr, &cap_p, np + 1, sizeof *pr);
+            pr[np++] = (Pair){cost, (int)i, (int)j, s->by >= 0 && along < still};
+        }
+    }
+    qsort(pr, np, sizeof *pr, by_cost);
+    for (u32 k = 0; k < np; k++) {
+        if (taken[pr[k].i] || taken[a.ns + (u32)pr[k].j]) continue;
+        taken[pr[k].i] = taken[a.ns + (u32)pr[k].j] = 1;
+        const Stroke *s = &a.s[pr[k].i], *q = &b.s[pr[k].j];
+        const Corner *p = &a.c[s->at], *o = &b.c[q->at];
+        const FGroup *by = pr[k].along ? &f->g[s->by] : NULL;
+        float off[3] = {0}; bool any = false;            /* how far the last corner was from where it was expected */
+        for (u32 x = 0, y = 0, late = 0; x < s->n; x++) {
+            FRec *r = &f->r[p[x].rec];
+            while (y < q->n && o[y].spot < p[x].spot) y++;
+            if (by) carry(by, r->p0, r->p1);
+            if (y < q->n && o[y].spot == p[x].spot) {
+                for (int c = 0; c < 3; c++) { off[c] = n->r[o[y].rec].p0[c] - r->p1[c]; r->p1[c] += off[c]; }
+                if (!any) for (; late < x; late++) for (int c = 0; c < 3; c++) f->r[p[late].rec].p1[c] += off[c];
+                any = true;
+            } else if (any) for (int c = 0; c < 3; c++) r->p1[c] += off[c];     /* the game left it out of the next frame: goes with its neighbour */
+        }
+    }
 }
 /* Works out where every vertex of f will be in the next frame, n. */
 static void match_frames(Frame *f, Frame *n) {
@@ -689,6 +795,7 @@ static void match_frames(Frame *f, Frame *n) {
             if (dist2(still, r->p1) > far * far) memcpy(r->p1, still, sizeof still);                          /* slot reused by a new particle */
         }
     }
+    match_strokes(f, n, cam);
 }
 /* Positions of all queued vertices at moment t: 0 = as the game drew them, 1 = next frame. */
 static void place_vertex(Vtx *v, const VSrc *s, const Frame *f) {

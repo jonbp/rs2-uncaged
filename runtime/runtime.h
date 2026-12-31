@@ -87,10 +87,10 @@ void gpu_screenshot(u32 *argb, int *w, int *h); /* buffer >= 1024*512 */
 /* vertex provenance (prov.c) */
 #define PROV_RECS 262144u
 #define PROV_GROUPS 16384u
-typedef struct { u32 id, sxy, key, grp; s16 v[3]; } ProvRec;
+typedef struct { u32 id, sxy, key, grp, stroke, spot, obj, from; s16 v[3]; } ProvRec;   /* the last four are for shapes that the game makes up in the scratchpad: see prov.c */
 typedef struct { u32 id; float r[9], t[3], h, ox, oy; } ProvGroup;     /* view = r * v + t */
 extern bool g_prov_dirty;
-void prov_vertex(Cpu *c, const s32 v[3], u32 src);
+void prov_vertex(Cpu *c, const s32 v[3], u32 src, bool alone);                /* alone: not one of three at once, as in most models */
 const ProvRec *prov_rec(u32 id);
 const ProvGroup *prov_group(u32 id);
 u32 prov_key(s32 x, s32 y, s32 z);                                            /* key of a vertex that is not model data */

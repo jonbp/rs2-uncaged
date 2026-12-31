@@ -61,7 +61,7 @@ The warnings appear because the downloads are not signed with a paid certificate
 
 This project was called rs2-recomp up to version 1.1.0, and those downloads still have the old name. On Linux, the program in them is `./rs2-recomp`.
 
-So far the game has only been played on an Apple silicon Mac. On Windows and Linux it has only been through automatic tests without a window, so expect that something there may need fixing.
+So far the game has been played on an Apple silicon Mac and a Linux laptop. On Windows it has only been through automatic tests without a window, so expect that something there may need fixing.
 
 ### Updates
 

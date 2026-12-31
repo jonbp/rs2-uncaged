@@ -8,13 +8,14 @@
 u32 g_tag_ram[RAM_SIZE / 4], g_tag_spad[256];
 static ProvRec rec[PROV_RECS];
 static ProvGroup grp[PROV_GROUPS];
-static u32 next_rec = 1, next_grp = 1;
+static u32 next_rec = 1, next_grp = 1, stroke, last_spot;
 bool g_prov_dirty = true;
 
 static float m16(const Cpu *c, int k) { return (float)(s16)(k & 1 ? c->gc[k >> 1] >> 16 : c->gc[k >> 1]) / 4096.f; }
 
 u32 prov_key(s32 x, s32 y, s32 z) { return 0x80000000u | (((u32)x * 0x9E3779B1u) ^ ((u32)y * 0x85EBCA77u) ^ ((u32)z * 0xC2B2AE3Du)) >> 1; }
-void prov_vertex(Cpu *c, const s32 v[3], u32 src) {
+static bool is_object(u32 a) { return a && a < RAM_SIZE && !(a & 0x7F) && rd32(a) - 2 < 0x23; }      /* 128 bytes, the first word says what it is */
+void prov_vertex(Cpu *c, const s32 v[3], u32 src, bool alone) {
     if (g_prov_dirty) {
         ProvGroup *g = &grp[++next_grp % PROV_GROUPS];
         g->id = next_grp;
@@ -31,6 +32,18 @@ void prov_vertex(Cpu *c, const s32 v[3], u32 src) {
     u32 p = PHYS(src);
     /* Model data keeps its address from frame to frame; scratch copies do not. */
     r->key = src && IS_RAM(p) ? (p & 0x1FFFFF) : prov_key(v[0], v[1], v[2]);
+    /* Effects are made up there again for every picture, corner after corner. Sparks, smoke and flames
+     * belong to small objects with a fixed place in memory, and the function that draws those (0x8004B8E0)
+     * keeps the address in r16. That is as good as the address of the vertex (obj). The corners of others,
+     * such as arcs of electricity, are told apart by where they were (spot): on the stack of a function,
+     * which has its fixed place too. One shape is a stroke. Pieces of track are also made there, so this
+     * is only for the shapes that turn out to be effects: see is_effect() in render.c, which needs to know
+     * the function that they are from. */
+    r->spot = alone && (p & ~0x3FFu) == 0x1F800000u ? (c->r[29] & 0x3FFu) << 10 | (p & 0x3FF) | 1u << 31 : 0;
+    r->obj = r->spot && is_object(c->r[16]) ? 1u << 30 | c->r[16] | (p & 0x7F) : 0;
+    r->from = c->r[31];
+    if (!r->spot || r->spot >> 10 != last_spot >> 10 || r->spot <= last_spot) stroke++;
+    last_spot = r->spot; r->stroke = stroke;
     c->gt[0] = c->gt[1]; c->gt[1] = c->gt[2]; c->gt[2] = next_rec;
 }
 const ProvRec *prov_rec(u32 id) {
