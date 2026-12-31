@@ -444,6 +444,7 @@ bool render_init(SDL_Window *win) {
     t_vram = texture(SDL_GPU_TEXTUREFORMAT_R16_UINT, 1024, 512, SDL_GPU_TEXTUREUSAGE_SAMPLER, SDL_GPU_SAMPLECOUNT_1);
     make_targets();
     gpu_set_backend(&backend);
+    g_exact_cull = g_render.precise;
     gpu_sync();
     q_vram(g_vram[0], 1024, 0, 0, 1024, 512);
     return true;

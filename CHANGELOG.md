@@ -21,6 +21,10 @@ Race against up to four others over a network, each on their own computer with t
 
 Two players on one computer still share a split screen, as before.
 
+### Fixed
+
+- Walls next to the camera no longer vanish at the edges of the screen. It was worst in the combat arena, where up to a quarter of the picture could be missing for a moment.
+
 ## [1.2.1] - 2026-12-31
 
 Smooth motion now includes the weapon effects. Your settings, mods and saved games carry over.

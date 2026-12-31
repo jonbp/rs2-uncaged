@@ -27,7 +27,7 @@ void prov_vertex(Cpu *c, const s32 v[3], u32 src, bool alone) {
     }
     if (!++next_rec) next_rec = 1;
     ProvRec *r = &rec[next_rec % PROV_RECS];
-    r->id = next_rec; r->sxy = c->gd[14]; r->grp = next_grp;
+    r->id = next_rec; r->sxy = c->gd[14]; r->grp = next_grp; r->clamped = (c->gc[26] & 0xFFFF) >= c->gd[19] * 2;
     for (int i = 0; i < 3; i++) r->v[i] = (s16)v[i];
     u32 p = PHYS(src);
     /* Model data keeps its address from frame to frame; scratch copies do not. */
@@ -56,3 +56,22 @@ const ProvGroup *prov_group(u32 id) {
     return g->id == id ? g : NULL;
 }
 u32 prov_latest(void) { return next_rec; }
+/* Which way a triangle faces, for the game's own test (NCLIP). The GTE projects nothing closer than half
+ * the lens distance: corners beside or behind the camera come out in the wrong place, so a wall next to the camera
+ * can seem to face away, and the game leaves it out. The true corners say which side of it the camera is on. */
+bool g_exact_cull;
+s32 prov_facing(const Cpu *c, s32 area) {
+    const ProvRec *r[3]; float p[3][3]; bool clamped = false;
+    for (int i = 0; i < 3; i++) {
+        if (!(r[i] = prov_rec(c->gt[i])) || r[i]->sxy != c->gd[12 + i]) return area;
+        clamped |= r[i]->clamped;
+    }
+    if (!clamped) return area;
+    for (int i = 0; i < 3; i++) {
+        const ProvGroup *g = prov_group(r[i]->grp);
+        if (!g) return area;
+        for (int k = 0; k < 3; k++) p[i][k] = g->r[k * 3] * r[i]->v[0] + g->r[k * 3 + 1] * r[i]->v[1] + g->r[k * 3 + 2] * r[i]->v[2] + g->t[k];
+    }
+    float d = p[0][0] * (p[1][1] * p[2][2] - p[1][2] * p[2][1]) - p[0][1] * (p[1][0] * p[2][2] - p[1][2] * p[2][0]) + p[0][2] * (p[1][0] * p[2][1] - p[1][1] * p[2][0]);
+    return (d > 0 && area < 0) || (d < 0 && area > 0) ? -area : area;
+}

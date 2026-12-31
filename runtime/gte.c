@@ -166,7 +166,8 @@ void gte_op(Cpu *c, u32 cmd) {
     case 0x06: {                                              /* NCLIP */
         s64 x0 = SX16(c->gd[12]), y0 = SX16(c->gd[12] >> 16), x1 = SX16(c->gd[13]), y1 = SX16(c->gd[13] >> 16),
             x2 = SX16(c->gd[14]), y2 = SX16(c->gd[14] >> 16);
-        set_mac0(c, x0 * (y1 - y2) + x1 * (y2 - y0) + x2 * (y0 - y1));
+        s32 area = set_mac0(c, x0 * (y1 - y2) + x1 * (y2 - y0) + x2 * (y0 - y1));
+        if (g_exact_cull) MAC(0) = (u32)prov_facing(c, area);
         break;
     }
     case 0x0C: {                                              /* OP */
