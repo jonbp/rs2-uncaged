@@ -240,7 +240,7 @@ static void type_text(const char *t) {
         k = 1;
         while (((u8)t[k] & 0xC0) == 0x80) k++;            /* a whole letter */
         const size_t n = strlen(typed); const u8 c = (u8)*t;
-        if (c < 32 || c == 127 || (c == ' ' && (!n || typing != T_NAME)) || (typing == T_PORT && !SDL_isdigit(c)) || (int)n + k > text_settings[typing].max) continue;
+        if (c < 32 || c == 127 || (c == ' ' && (!n || (typing != T_NAME && typing != T_PASSWORD))) || (typing == T_PORT && !SDL_isdigit(c)) || (int)n + k > text_settings[typing].max) continue;
         memcpy(typed + n, t, (size_t)k); typed[n + (size_t)k] = 0;
     }
     stale = true;

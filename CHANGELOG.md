@@ -14,8 +14,10 @@ Race against up to four others over a network, each on their own computer with t
 - A list of who is still racing when you have finished before the others, and a list of results after every shared race, with times or points.
 - Names above the other players' cars, with their ping in milliseconds and bars. *Names above the cars* on the Multiplayer page turns them off.
 - Hold Tab for a list of everybody's place, lap, points and connection.
+- A password for hosted games. The others need it to join, and it is never sent itself.
+- Lost messages do not hold up a race: what the players do goes by UDP as well as TCP, and each message repeats the last few steps. If only TCP gets through, that is enough to play.
 - Races run evenly over a connection that stops for a moment again and again, and the log says who the others had to wait for.
-- `--host`, `--join`, `--port`, `--name`, `--car` and `--names` do the same from the command line.
+- `--host`, `--join`, `--port`, `--password`, `--name`, `--car` and `--names` do the same from the command line.
 
 Two players on one computer still share a split screen, as before.
 

@@ -37,9 +37,11 @@ typedef struct {
     struct addrinfo *found, *trying;                     /* a name can have several addresses */
     u8 in[IN_SIZE]; size_t in_n, taken;                  /* taken: bytes of the message that net_next gave out last */
     u8 *out; size_t out_n, out_cap;
+    enum { NO_QUICK, KEY_KNOWN, QUICK } quick; bool own_q;      /* KEY_KNOWN: the host does not know yet where to send them */
+    u8 key[NET_KEY]; Sock q; struct sockaddr_storage to; socklen_t to_n;      /* own_q: a guest's own socket, otherwise q is one of quick_doors */
 } Link;
 static Link links[NET_LINKS];
-static Sock doors[2] = {NO_SOCK, NO_SOCK};               /* listening: IPv6 and IPv4 */
+static Sock doors[2] = {NO_SOCK, NO_SOCK}, quick_doors[2] = {NO_SOCK, NO_SOCK};      /* listening: IPv6 and IPv4 */
 static char error[256];
 const char *net_error(void) { return error; }
 
@@ -51,7 +53,7 @@ static bool start(void) {
 #endif
     return true;
 }
-static void set_up(Sock s) {                              /* never wait; send small messages at once */
+static void set_up(Sock s, bool tcp) {                    /* never wait; send small messages at once */
     int on = 1;
 #ifdef _WIN32
     u_long yes = 1;
@@ -63,11 +65,13 @@ static void set_up(Sock s) {                              /* never wait; send sm
 #ifdef SO_NOSIGPIPE
     setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
 #endif
-    setsockopt(s, IPPROTO_TCP, TCP_NODELAY, (const void *)&on, sizeof on);
+    if (tcp) setsockopt(s, IPPROTO_TCP, TCP_NODELAY, (const void *)&on, sizeof on);
 }
 static void drop(Link *l) {
     if (l->s != NO_SOCK) close_sock(l->s);
     l->s = NO_SOCK; l->state = NET_CLOSED;
+    if (l->own_q) close_sock(l->q);
+    l->own_q = false; l->quick = NO_QUICK;
     if (l->found) freeaddrinfo(l->found);
     l->found = l->trying = NULL;
 }
@@ -80,8 +84,10 @@ bool net_listen(int port) {
     char p[16]; int e = 0; bool ok = false;
     if (!start()) return false;
     snprintf(p, sizeof p, "%d", port);
-    for (int i = 0; i < 2; i++) {
-        struct addrinfo want = {.ai_flags = AI_PASSIVE, .ai_family = i ? AF_INET : AF_INET6, .ai_socktype = SOCK_STREAM}, *a = NULL;
+    for (int k = 0; k < 4; k++) {
+        const int i = k & 1; const bool tcp = k < 2;
+        if (!tcp && doors[i] == NO_SOCK) continue;
+        struct addrinfo want = {.ai_flags = AI_PASSIVE, .ai_family = i ? AF_INET : AF_INET6, .ai_socktype = tcp ? SOCK_STREAM : SOCK_DGRAM}, *a = NULL;
         if (getaddrinfo(NULL, p, &want, &a) || !a) continue;
         int on = 1;
         Sock s = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
@@ -90,11 +96,12 @@ bool net_listen(int port) {
 #ifdef _WIN32
             setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const void *)&on, sizeof on);
 #else
-            setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on);     /* right after an earlier game ended */
+            if (tcp) setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on);      /* right after an earlier game ended */
 #endif
-            set_up(s);
-            if (!bind(s, a->ai_addr, (socklen_t)a->ai_addrlen) && !listen(s, 8)) { doors[i] = s; ok = true; }
-            else { e = last_error(); close_sock(s); }
+            set_up(s, tcp);
+            if (bind(s, a->ai_addr, (socklen_t)a->ai_addrlen) || (tcp && listen(s, 8))) { if (tcp) e = last_error(); close_sock(s); }
+            else if (tcp) { doors[i] = s; ok = true; }
+            else quick_doors[i] = s;                     /* without it everything goes by TCP */
         }
         freeaddrinfo(a);
     }
@@ -108,7 +115,7 @@ int net_accept(void) {
         if (s == NO_SOCK) continue;
         int k = free_link();
         if (k < 0) { close_sock(s); continue; }
-        set_up(s);
+        set_up(s, true);
         links[k].s = s; links[k].state = NET_OPEN; links[k].in_n = links[k].taken = links[k].out_n = 0;
         return k;
     }
@@ -120,7 +127,7 @@ static void try_next(Link *l) {                           /* the next address of
         if (l->s != NO_SOCK) close_sock(l->s);
         l->s = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
         if (l->s == NO_SOCK) continue;
-        set_up(l->s);
+        set_up(l->s, true);
         if (!connect(l->s, a->ai_addr, (socklen_t)a->ai_addrlen) || later(last_error())) return;
     }
     snprintf(error, sizeof error, "nobody is hosting a game there");
@@ -216,9 +223,52 @@ void net_close(int k) {
     drop(l);
     l->state = NET_NONE; l->in_n = l->taken = l->out_n = 0;
 }
+/* A quick message is the key of its link and its data. */
+void net_quick_open(int k, const u8 key[NET_KEY]) {
+    if (k < 0 || links[k].state != NET_OPEN || links[k].quick) return;
+    Link *l = &links[k];
+    memcpy(l->key, key, NET_KEY); l->quick = KEY_KNOWN;
+    if (doors[0] != NO_SOCK || doors[1] != NO_SOCK) return;      /* the host answers to where the guest's come from, since routers change that */
+    l->to_n = sizeof l->to;
+    if (getpeername(l->s, (struct sockaddr *)&l->to, &l->to_n)) return;
+    l->q = socket(l->to.ss_family, SOCK_DGRAM, 0);
+    if (l->q == NO_SOCK) return;
+    set_up(l->q, false);
+    if (connect(l->q, (struct sockaddr *)&l->to, l->to_n)) { close_sock(l->q); return; }
+    l->own_q = true; l->quick = QUICK;
+}
+void net_quick_send(int k, const void *data, size_t n) {
+    u8 b[NET_KEY + NET_QUICK];
+    if (k < 0 || n > NET_QUICK || links[k].quick != QUICK) return;
+    const Link *l = &links[k];
+    memcpy(b, l->key, NET_KEY); memcpy(b + NET_KEY, data, n); n += NET_KEY;
+    if (l->own_q) (void)!send(l->q, (const char *)b, n, MSG_NOSIGNAL);
+    else (void)!sendto(l->q, (const char *)b, n, MSG_NOSIGNAL, (const struct sockaddr *)&l->to, l->to_n);
+}
+const u8 *net_quick_next(int *k, size_t *n) {
+    static u8 b[NET_KEY + NET_QUICK];
+    for (int i = -2; i < NET_LINKS; i++) {
+        const Sock s = i < 0 ? quick_doors[i + 2] : links[i].own_q ? links[i].q : NO_SOCK;
+        for (int most = 100; s != NO_SOCK && most--;) {  /* strangers can send as many as they like */
+            struct sockaddr_storage from; socklen_t from_n = sizeof from;
+            const long got = (long)recvfrom(s, (char *)b, sizeof b, 0, (struct sockaddr *)&from, &from_n);
+            if (got < 0) break;
+            if (got < NET_KEY) continue;
+            for (int j = i < 0 ? 0 : i; j < (i < 0 ? NET_LINKS : i + 1); j++) {
+                Link *l = &links[j];
+                if (l->state != NET_OPEN || !l->quick || memcmp(b, l->key, NET_KEY)) continue;
+                if (i < 0) { l->q = s; l->to = from; l->to_n = from_n; l->quick = QUICK; }
+                *k = j; *n = (size_t)got - NET_KEY;
+                return b + NET_KEY;
+            }
+        }
+    }
+    return NULL;
+}
 void net_wait(int ms) {
-    struct pollfd f[NET_LINKS + 2]; unsigned n = 0;
-    for (int i = 0; i < 2; i++) if (doors[i] != NO_SOCK) f[n++] = (struct pollfd){.fd = doors[i], .events = POLLIN};
+    struct pollfd f[2 * NET_LINKS + 4]; unsigned n = 0;
+    for (int i = 0; i < 2; i++) { if (doors[i] != NO_SOCK) f[n++] = (struct pollfd){.fd = doors[i], .events = POLLIN}; if (quick_doors[i] != NO_SOCK) f[n++] = (struct pollfd){.fd = quick_doors[i], .events = POLLIN}; }
+    for (int i = 0; i < NET_LINKS; i++) if (links[i].own_q) f[n++] = (struct pollfd){.fd = links[i].q, .events = POLLIN};
     for (int i = 0; i < NET_LINKS; i++) if (links[i].state == NET_OPEN || links[i].state == NET_CONNECTING) f[n++] = (struct pollfd){.fd = links[i].s, .events = links[i].state == NET_OPEN ? POLLIN : POLLOUT};
     if (n) poll_socks(f, n, ms);
 #ifdef _WIN32

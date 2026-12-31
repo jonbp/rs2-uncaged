@@ -40,6 +40,7 @@ static void usage(void) {
          "  --host             play with others: they join this computer\n"
          "  --join ADDRESS     play in the game that is hosted at ADDRESS, a name or number, with :PORT if it is not the usual one\n"
          "  --port N           the port for --host and --join (default 25022)\n"
+         "  --password WORD    with --host: the others need it to join; with --join: the host's\n"
          "  --name NAME        your name for the others\n"
          "  --car 0..59        the car you start with when you join\n"
          "  --names on|off     names above the other players' cars (default on)\n"

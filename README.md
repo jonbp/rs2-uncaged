@@ -111,6 +111,7 @@ Version 1.0.0 kept them in the folder you unpacked. To go on with those saved ga
 | `--key cross=Space` | Keyboard control |
 | `--host`, `--join ADDRESS` | Play with others: host a game, or join the one at that address |
 | `--port N` | The port for that, 25022 if you leave it out |
+| `--password WORD` | The password of the hosted game |
 | `--name NAME`, `--car 0..59` | Your name, and the car you start with when you join |
 | `--names on\|off` | Names above the other players' cars |
 | `--card FILE` | Memory card image |
@@ -125,8 +126,8 @@ Up to five players can race each other, each on their own computer. Everybody ne
 
 ![One player hosts and picks a race. The others join with the host's address and choose a car. The race starts for everybody, and after the results the host picks the next one.](docs/diagrams/playing-together.svg)
 
-1. One player opens the launcher's Multiplayer page and chooses *Host a game*. The host's address is at the top of the game's menus.
-2. The others choose *Join a game*, type in that address, and choose a car while they wait.
+1. One player opens the launcher's Multiplayer page, sets a password if there should be one, and chooses *Host a game*. The host's address is at the top of the game's menus.
+2. The others type in the same password, choose *Join a game*, type in that address, and choose a car while they wait.
 3. The host picks a race in the game's own menus. It starts for everybody who is there.
 
 Good to know:
@@ -144,14 +145,16 @@ Every computer runs the whole race itself, and only the controls travel. The rac
 
 ![Four computers are connected to the host. Each sends what its player presses, and the host passes on what everybody presses. Every computer runs the whole race itself.](docs/diagrams/one-race.svg)
 
-So nobody can go on before everybody's controls have arrived. What you press counts a little later to leave time for that: hard to notice at home, and about a tenth of a second at 80 ms there and back. If something still comes too late, the race waits, which looks like a dropped frame on all computers. When that keeps happening, the game leaves more time, up to a sixth of a second.
+So nobody can go on before everybody's controls have arrived. What you press counts a little later to leave time for that: hard to notice at home, and about a tenth of a second at 80 ms there and back. If something still comes too late, the race waits, which looks like a dropped frame on all computers. When that keeps happening, the game leaves more time, usually up to a sixth of a second.
+
+Messages can also get lost on the way. So each one repeats what the player pressed in the last few steps, and the next message makes up for a lost one.
 
 ![What you press counts a few steps later, so that it can reach everybody. If it arrives too late, the race waits on all computers. When that happens again and again, the game leaves more time, and the race runs on.](docs/diagrams/steady-race.svg)
 
 - **Connection.** The number is the time to that player and back in milliseconds (ping), and the bars also count gaps. Few bars with a low number mean a connection that goes quiet now and then, which can happen on Wi-Fi as well as over the internet. A network cable instead of Wi-Fi helps, above all for the host. After each race, `rs2.log` in the data folder says how often it had to wait, and for whom.
 - **At home** nothing has to be set up, but the host's firewall may ask whether the program can be reached from outside: allow it.
-- **Over the internet**, the host's router has to pass TCP port 25022 on to the host's computer (port forwarding). The others join at the host's internet address.
-- **Privacy.** Nothing is encrypted and there is no password: whoever knows the address can join while you host. Only names, cars, the chosen race, the controls and, for those who wait, the picture of the host's game are sent, and only between the players. That picture needs up to 150 KB a second for each player who waits.
+- **Over the internet**, set a password first. Then the host's router has to pass port 25022 on to the host's computer, both TCP and UDP (port forwarding), and the others join at the host's internet address. With TCP alone it works too, but lost messages then hold the race up. `rs2.log` says *only by TCP* if that is so.
+- **Privacy.** Without a password, whoever knows the address can join while you host. The password itself is never sent, only a proof that a player knows it, and wrong ones can only be tried once a second. The rest is not encrypted. Only names, cars, the chosen race, the controls and, for those who wait, the picture of the host's game are sent, and only between the players. That picture needs up to 150 KB a second for each player who waits.
 
 ## Mods
 
@@ -171,7 +174,7 @@ Mods with a `library` contain code that runs with the same access to your comput
 - **The longer view covers the track itself.** Trees, lamps and other objects still appear at the distance the game chose, and on foggy tracks there is little to gain.
 - **Two players on one computer need two gamepads.** The first one always belongs to player 1.
 - **Five players at most.** The game has room for five cars in a race.
-- **Playing with others is new.** It has been played between three computers at home, but not yet over the internet.
+- **Playing with others is new.** It has been played between three computers at home, but over the internet only in simulations.
 - **Not every track has been played to the end.** Each one has been through an automatic test of its first seconds.
 
 ## How it works

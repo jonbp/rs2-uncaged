@@ -48,8 +48,9 @@ const int n_settings = SDL_arraysize(settings_table);
 #define QUOTED_(x) #x
 const TextSetting text_settings[N_TEXTS] = {
     {"address", "Host's address", "The number the host sees at the top of the game's menus, or the host's address on the internet.", "", 120},
+    {"password", "Password", "Whoever joins needs the host's password. If the host has none, the address is enough.", "", 40},
     {"name", "Your name", "The others see it above your car.", "Player", ONLINE_NAME},
-    {"port", "Port", "The same for everybody. To play over the internet, the host's router must pass this TCP port on to the host's computer.", QUOTED(ONLINE_PORT_), 5}};
+    {"port", "Port", "The same for everybody. To play over the internet, the host's router must pass this port on to the host's computer, TCP and UDP.", QUOTED(ONLINE_PORT_), 5}};
 const PadKey pad_keys[N_PAD_KEYS] = {
     {"up", "Up", 0x10, SDL_SCANCODE_UP}, {"down", "Down", 0x40, SDL_SCANCODE_DOWN}, {"left", "Left", 0x80, SDL_SCANCODE_LEFT}, {"right", "Right", 0x20, SDL_SCANCODE_RIGHT},
     {"cross", "Cross", 0x4000, SDL_SCANCODE_X}, {"circle", "Circle", 0x2000, SDL_SCANCODE_C}, {"square", "Square", 0x8000, SDL_SCANCODE_Z}, {"triangle", "Triangle", 0x1000, SDL_SCANCODE_S},
@@ -176,6 +177,7 @@ int settings_args(char **out, int max) {
     ADD("--car"); ADD("%d", settings_car());
     ADD("--name"); ADD("%s", settings_text(T_NAME));
     ADD("--port"); ADD("%s", settings_text(T_PORT));
+    if (*settings_text(T_PASSWORD)) { ADD("--password"); ADD("%s", settings_text(T_PASSWORD)); }
     const char *r = settings_chosen("rate");
     ADD("--vsync"); ADD("%s", strcmp(r, "display") ? "off" : "on");
     if (atoi(r)) { ADD("--max-fps"); ADD("%s", r); }
