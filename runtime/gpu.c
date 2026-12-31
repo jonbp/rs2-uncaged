@@ -320,7 +320,7 @@ static void draw_poly(void) {
     }
     p.dither = gs.dither && (g || (p.textured && !p.raw));
     Cmd c = {.kind = C_PRIM, .p = p};
-    if (packet && p.textured && gs.tp.depth == 2 && shock_exact(packet, &p, &gs)) c.exact = memcpy(take(sizeof p), &p, sizeof p);
+    if (packet && (p.textured ? gs.tp.depth == 2 && shock_exact(packet, &p, &gs) : wipe_exact(packet, &p, &gs))) c.exact = memcpy(take(sizeof p), &p, sizeof p);
     add(&c);
 }
 static void draw_rect(void) {

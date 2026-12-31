@@ -46,6 +46,9 @@ void view_init(void);
 /* cars.c */
 void cars_init(void);
 
+/* wipe.c */
+void wipe_init(void);
+
 extern bool g_ntsc_speed;
 u64  vblank_ns(void);                          /* length of a video frame */
 void ev_at(int ev, u64 when);

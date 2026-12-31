@@ -24,6 +24,7 @@ Two players on one computer still share a split screen, as before.
 ### Fixed
 
 - Walls next to the camera no longer vanish at the edges of the screen. It was worst in the combat arena, where up to a quarter of the picture could be missing for a moment.
+- The wipes at the start and the end of a race cover the whole picture on wide screens, and move as smoothly as the rest with smooth motion on. The round one is now round, not a shape with 16 corners.
 - The mouse pointer is hidden while the game is in fullscreen.
 - The lettering of the *Vector interface* mod is closer to the game's own. The J was too thin, and in the small menu font so were the 7, 1, I, T, V and Y. That font also has the game's own shapes for A, E, M, N, W, Y and 4, and a zero without a stroke through it. The letters in races are as heavy as the original ones, their full stop is no longer a thin line, and several accents have the right shape.
 

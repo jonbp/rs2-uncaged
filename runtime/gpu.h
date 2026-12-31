@@ -8,7 +8,7 @@ typedef struct {
     u8 r, g, b;
     s16 u, v;
 } GpuVertex;
-enum { PRIM_POLY, PRIM_RECT, PRIM_LINE };
+enum { PRIM_POLY, PRIM_RECT, PRIM_LINE, PRIM_WIPE };           /* the last one only for the hardware renderer (wipe_exact) */
 typedef struct {
     int kind, n;         /* polygons with 4 vertices are strips: 0 1 2, 1 3 2 */
     bool textured, semi, raw, dither;
@@ -36,5 +36,11 @@ typedef struct {
 } GpuBackend;
 static inline u16 gpu_rgb15(u32 c) { return (u16)((c >> 3 & 31) | (c >> 11 & 31) << 5 | (c >> 19 & 31) << 10); }
 bool shock_exact(u32 packet, GpuPrim *p, const GpuState *s);
+/* wipe.c */
+enum { WIPE_STAR = 1, WIPE_ROUND, WIPE_SHEET };          /* the game's numbers */
+enum { WIPE_ROUND_PARTS = 128, WIPE_VERTICES = WIPE_ROUND_PARTS * 6 };
+typedef struct { int kind; float x, y; } Wipe;           /* the middle of the hole, or the corner the sheet comes from */
+bool wipe_exact(u32 packet, GpuPrim *p, const GpuState *s);     /* p becomes a PRIM_WIPE: n is the kind, or 0 for nothing; v[0] the place; row0 how far it is */
+int  wipe_shape(const Wipe *w, float at, float left, float right, float width, float (*xy)[2]);
 void gpu_set_backend(const GpuBackend *b);
 GpuDisplay gpu_display(const GpuState *s);

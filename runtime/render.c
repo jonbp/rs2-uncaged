@@ -60,6 +60,7 @@ typedef struct {
     float lens0, lens, near_z;                         /* projection distance of the main view, now and next */
     u32 n_3d, n_point, n_fixed;
     u32 copies, misfits;                                 /* objects matched by position; those that ended up over 40 units off */
+    struct { Wipe w; float at, to; u32 first; bool whole; } wipe[2]; u32 nw;     /* see wipe.c: how far it is in this frame and in the next, its vertices, whether it may use the wide margins */
 } Frame;
 static Frame frames[2], *cur = &frames[0], *prv = &frames[1];
 
@@ -169,11 +170,22 @@ static void use_drawing(Vtx *v, const VecPart *d, u32 tex, const u8 lim[4]) {
     v->tex = (tex & 0xFFFu) | 1u << 7 | TEX_VECTOR | (u32)d->layer << 16; v->win = x0 | y0 << 16;
     v->lim[0] = (u8)x1; v->lim[1] = (u8)(x1 >> 8); v->lim[2] = (u8)y1; v->lim[3] = (u8)(y1 >> 8);
 }
+static void q_wipe(const GpuPrim *p, const GpuState *s, int sf) {      /* place_wipe gives it its shape */
+    if (!p->n || cur->nw == SDL_arraysize(cur->wipe)) return;
+    const float at = (float)p->row0;
+    cur->wipe[cur->nw].w = (Wipe){p->n, (float)p->v[0].x, (float)(p->v[0].y - sf * 256)};
+    cur->wipe[cur->nw].at = cur->wipe[cur->nw].to = at; cur->wipe[cur->nw].first = cur->nv;
+    cur->wipe[cur->nw++].whole = s->clip_x0 <= 0 && whole_width(s->clip_x1 + 1);
+    const u32 first = cur->nv;
+    for (int i = 0; i < WIPE_VERTICES; i++) add_vertex(&(Vtx){.w = 1, .col = {0, 0, 0, 255}}, &(VSrc){0});
+    draw_op(s, 0, 0, first, WIPE_VERTICES);
+}
 static void q_prim(const GpuPrim *p, const GpuState *s, const GpuTexels *wiped) {
     Vtx v[4];
     if (wiped) q_vram(wiped->px, wiped->w, wiped->x, wiped->y, wiped->w, wiped->h);
     int sf = surface_at(s->clip_x0, s->clip_y0);
     if (sf < 0) return;
+    if (p->kind == PRIM_WIPE) { q_wipe(p, s, sf); return; }
     float oy = (float)(sf * 256);
     u32 tex = (u32)(s->tp.x / 64) | (u32)(s->tp.y / 256) << 4 | (u32)s->tp.depth << 5 | (u32)p->textured << 7 | (u32)p->raw << 8 |
               (u32)p->semi << 9 | (u32)s->tp.blend << 10 | (u32)(s->clut_x / 16) << 16 | (u32)s->clut_y << 22;
@@ -487,7 +499,7 @@ static void blit(SDL_GPUGraphicsPipeline *p, float x0, float y0, float x1, float
     SDL_PushGPUFragmentUniformData(cmd, 0, fu, sizeof fu);
     SDL_DrawGPUPrimitives(rp, 4, 1, 0, 0);
 }
-static void reset_frame(Frame *f) { f->no = f->nv = f->nl = f->npx = f->nr = f->ng = f->done_o = f->indexed = f->matched_nr = 0; f->n_3d = f->n_point = f->n_fixed = 0; f->cleared = f->cut = false; f->lens = 0; }
+static void reset_frame(Frame *f) { f->no = f->nv = f->nl = f->npx = f->nr = f->ng = f->done_o = f->indexed = f->matched_nr = 0; f->n_3d = f->n_point = f->n_fixed = f->nw = 0; f->cleared = f->cut = false; f->lens = 0; }
 
 /* ---- motion between frames -------------------------------------------- */
 static void to_view(const float r[9], const float t[3], const float v[3], float out[3]) {
@@ -774,6 +786,7 @@ static void match_frames(Frame *f, Frame *n) {
     f->matched_nr = n->nr;
     for (u32 i = 0; i < f->nr; i++) memcpy(f->r[i].p1, f->r[i].p0, sizeof f->r[i].p1);
     f->cut = true; f->lens = 0; f->copies = f->misfits = 0;
+    for (u32 i = 0; i < f->nw; i++) f->wipe[i].to = i < n->nw && !memcmp(&f->wipe[i].w, &n->wipe[i].w, sizeof f->wipe[i].w) ? n->wipe[i].at : f->wipe[i].at;
     if (!f->nr || !n->nr || !f->cleared || n->vb - f->vb > 6) return;
     int cam = match_objects(f, n);
     u32 found = 0;
@@ -821,6 +834,12 @@ static void place_vertex(Vtx *v, const VSrc *s, const Frame *f) {
     v->x = hx / z + s->ox + s->dx * k; v->y = hy / z + s->oy + s->dy * k; v->w = 1;
 }
 static bool passed(const Frame *f, const VSrc *s) { return s->rec && f->r[s->rec - 1].z < f->near_z; }
+static void place_wipe(const Frame *f, u32 k, float t) {
+    static float xy[WIPE_VERTICES][2];
+    const float m = f->wipe[k].whole ? render_wide_margin() : 0, w = (float)fb_w;
+    int n = wipe_shape(&f->wipe[k].w, f->wipe[k].at + (f->wipe[k].to - f->wipe[k].at) * t, -m, w + m, w, xy);
+    for (int i = 0; i < WIPE_VERTICES; i++) { Vtx *v = &f->v[f->wipe[k].first + (u32)i]; v->x = i < n ? xy[i][0] : 0; v->y = i < n ? xy[i][1] : 0; }
+}
 static void place_all(Frame *f, float t) {
     float h = 0; u32 most = 0;
     for (u32 i = 0; i < f->ng; i++) {                    /* the lens zooms with speed: blend it too */
@@ -837,6 +856,7 @@ static void place_all(Frame *f, float t) {
         r->hx = x * m->h + m->ox * r->z; r->hy = y * m->h + m->oy * r->z;
     }
     for (u32 i = 0; i < f->nv; i++) place_vertex(&f->v[i], &f->s[i], f);
+    for (u32 i = 0; i < f->nw; i++) place_wipe(f, i, t);
     for (u32 i = 0; i + 2 < f->nv; i += 3) {             /* sprites would fill the screen as they pass the camera; solid shapes the GPU cuts off properly */
         const VSrc *q = &f->s[i]; Vtx *v = &f->v[i];
         if (q[0].mode == V_POINT && q[1].mode == V_POINT && q[2].mode == V_POINT && passed(f, &q[0]) && passed(f, &q[1]) && passed(f, &q[2])) for (int k = 0; k < 3; k++) v[k].x = v[k].y = v[k].w = 0;
