@@ -12,5 +12,6 @@ bool online_hurry(void);                                    /* the way to the wa
 u64  online_trim(u64 period);                               /* the length of a video frame, changed a little to stay level with the host */
 void online_sleep(u64 ns);                                  /* waits, and passes on what arrives meanwhile */
 void online_report(void);
+int  online_car(void);                                      /* the car this player has chosen as a guest, or -1 */
 const char *online_failed(void);                            /* why there is no connection to the host any more; NULL if all is well */
 const char *online_address(void);                           /* of this computer in its own network, "" if there is none */

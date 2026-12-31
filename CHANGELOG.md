@@ -8,7 +8,8 @@ Race against up to four others over a network, each on their own computer with t
 
 ### Added
 
-- *Multiplayer*, a new page in the launcher. One player chooses *Host a game* and picks the races in the game's own menus. The others choose *Join a game*, type in the host's address, and are in the next race. Up to five players can take part, and the computer drives the other cars. Single races, leagues, tournaments and combat all work, and the games for two players are open to all five. [How to play with others](README.md#play-with-others) says more.
+- *Multiplayer*, a new page in the launcher. One player chooses *Host a game* and picks the races in the game's own menus. The others choose *Join a game*, type in the host's address, choose a car while they wait, and are in the next race. Up to five players can take part, and the computer drives the other cars. Single races, leagues, tournaments and combat all work, and the games for two players are open to all five. [How to play with others](README.md#play-with-others) says more.
+- A list of results after every shared race, for all players, with times or points.
 - Names above the other players' cars. *Names above the cars* on the Multiplayer page turns them off.
 - `--host`, `--join`, `--port`, `--name`, `--car` and `--names` do the same from the command line.
 

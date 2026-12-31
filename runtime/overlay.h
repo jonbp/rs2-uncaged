@@ -7,6 +7,8 @@ extern bool g_names;                                   /* names above the cars: 
 extern u32 g_overlay_view;                             /* counts the views of the track that the game has worked out */
 void overlay_note(const char *text);                   /* a line at the top left; "" for none */
 void overlay_panel(const char *title, const char *text);      /* in the middle; "" for none */
+typedef struct { char place[4], name[40], value[16]; bool mine; } BoardRow;
+void overlay_board(const char *title, const BoardRow *row, int n, const char *text);      /* a list in the same place, with the text below it */
 void overlay_name(int car, const char *name);          /* "" for none */
 /* Where the names belong in the view that is being worked out. x and y are in the game's pixels, z is the distance. */
 void overlay_view(void);                               /* a new view: no names yet */

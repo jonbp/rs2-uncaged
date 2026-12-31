@@ -76,7 +76,7 @@ static void build(void) {
         const char *own = online_address(), *port = settings_text(T_PORT);
         const bool usual = !strcmp(port, text_settings[T_PORT].def);
         snprintf(add(R_HOST, 0, "Host a game")->help, sizeof rows->help, "You choose the races in the game's own menus. Up to four others can join%s%s%s%s.", *own ? " at " : "", own, *own && !usual ? ":" : "", *own && !usual ? port : "");
-        snprintf(add(R_JOIN, 0, "Join a game")->help, sizeof rows->help, "Joins the host at %s. You are in the next race that the host starts.", *settings_text(T_ADDRESS) ? settings_text(T_ADDRESS) : "the address you type in");
+        snprintf(add(R_JOIN, 0, "Join a game")->help, sizeof rows->help, "Joins the host at %s. You choose a car and are in the next race that the host starts.", *settings_text(T_ADDRESS) ? settings_text(T_ADDRESS) : "the address you type in");
         for (int i = 0; i < T_PORT; i++) add_text(i);
         add_settings();
         add_text(T_PORT);
@@ -176,6 +176,7 @@ static void start_game(Kind how) {
 }
 static void game_ended(int code) {
     SDL_DestroyProcess(game); game = NULL;
+    settings_load();                                     /* the game keeps the car that was chosen last */
     if (win) { SDL_ShowWindow(win); SDL_RaiseWindow(win); }
     stale = true;
     if (!code) return;

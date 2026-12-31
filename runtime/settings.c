@@ -26,12 +26,6 @@ CHOICES(distance_, {"original", "As on a PlayStation"}, {"far", "Far"}, {"full",
 CHOICES(speed_, {"pal", "PAL"}, {"ntsc", "NTSC"});
 CHOICES(cpu_, {"1", "As on a PlayStation"}, {"2", "2× faster"}, {"4", "4× faster"}, {"8", "8× faster"});
 CHOICES(volume_, {"0", "Off"}, {"10", "10%"}, {"20", "20%"}, {"30", "30%"}, {"40", "40%"}, {"50", "50%"}, {"60", "60%"}, {"70", "70%"}, {"80", "80%"}, {"90", "90%"}, {"100", "100%"});
-CHOICES(car_, {"Taipan", "SubSonic Taipan"}, {"Python", "Vostok Python"}, {"Viking", "Richter Viking"}, {"Knight", "Unity Knight"}, {"Panther", "Patriot Panther"},
-        {"Nemesis", "SubSonic Nemesis"}, {"Cutter", "Vostok Cutter"}, {"Viper", "Richter Viper"}, {"Blade", "Unity Blade"}, {"Raptor", "Patriot Raptor"},
-        {"Claw Fist", "SubSonic Claw Fist"}, {"Cobra", "Vostok Cobra"}, {"Stinger", "Richter Stinger"}, {"Reaper", "Unity Reaper"}, {"Phoenix", "Patriot Phoenix"},
-        {"Hawk", "SubSonic Hawk"}, {"Black Widow", "Vostok Black Widow"}, {"Scorpion", "Richter Scorpion"}, {"Wolf", "Unity Wolf"}, {"Genesis", "Unity Genesis"});      /* in the game's order */
-CHOICES(type_, {"1", "I"}, {"2", "II"}, {"3", "III"});
-
 const Setting settings_table[] = {
     {"window", "Picture", "Show the game in", "F11 switches while you play.", C(window_), 0},
     {"size", "Picture", "Window size", "You can also drag the window to any size.", C(size_), 1},
@@ -47,8 +41,6 @@ const Setting settings_table[] = {
     {"cpu", "Game", "Console processor", "A faster one removes slowdown. Races and menus keep their speed.", C(cpu_), 1},
     {"volume", "Game", "Volume", "M turns the sound off and on while you play.", C(volume_), 10},
     {"updates", "Game", "Look for updates", "The launcher asks GitHub for the newest version when it starts. Nothing is downloaded.", C(on_off), 0},
-    {"car", "Multiplayer", "Your car", "For games you join. The host chooses a car in the game's menus.", C(car_), 0},
-    {"cartype", "Multiplayer", "Car type", "Each car comes in three types, as in the game's menus.", C(type_), 0},
     {"names", "Multiplayer", "Names above the cars", "Shows who drives which car during a race.", C(on_off), 0},
 };
 const int n_settings = SDL_arraysize(settings_table);
@@ -159,6 +151,8 @@ int settings_get(int i) {
 void settings_set(int i, int c) { json_set(file, settings_table[i].key, json_text(settings_table[i].choice[c].value)); }
 const char *settings_text(int i) { const char *t = json_str(file, text_settings[i].key, ""); return *t ? t : text_settings[i].def; }
 void settings_set_text(int i, const char *text) { json_set(file, text_settings[i].key, *text && strcmp(text, text_settings[i].def) ? json_text(text) : NULL); }
+int settings_car(void) { const Json *c = json_find(file, "car", J_NUM); return c ? (int)c->num : 0; }
+void settings_set_car(int car) { json_set(file, "car", json_number(car)); }
 const char *settings_disc(void) { return json_str(file, "disc", ""); }
 void settings_set_disc(const char *cue) { json_set(file, "disc", json_text(cue)); }
 SDL_Scancode settings_key(int i) {
@@ -179,9 +173,7 @@ int settings_args(char **out, int max) {
     if (*settings_disc()) { ADD("--disc"); ADD("%s", settings_disc()); }
     for (size_t i = 0; i < SDL_arraysize(same); i++) { ADD("--%s", same[i]); ADD("%s", settings_chosen(same[i])); }
     if (!strcmp(settings_chosen("window"), "full")) ADD("--fullscreen");
-    int car = 0;
-    while (strcmp(settings_table[car].key, "car")) car++;
-    ADD("--car"); ADD("%d", settings_get(car) * 3 + settings_get(car + 1));
+    ADD("--car"); ADD("%d", settings_car());
     ADD("--name"); ADD("%s", settings_text(T_NAME));
     ADD("--port"); ADD("%s", settings_text(T_PORT));
     const char *r = settings_chosen("rate");

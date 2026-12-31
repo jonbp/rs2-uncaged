@@ -7,8 +7,8 @@
  *
  *   host    chooses a race in the game's own menus. That choice, the players' cars and
  *           controller layouts and the random numbers go to everybody (START).
- *   guest   skips the menus: it waits, puts the host's choice in place of its own, and
- *           from there on the game starts that race as always.
+ *   guest   waits in the menus' screen for choosing a car, puts the host's choice in place
+ *           of its own, and from there on the game starts that race as always.
  *
  * All messages go through the host, who passes them on. What a player does now counts a few
  * steps later (race.delay), so that it has time to arrive. If it is late, everybody waits.
@@ -28,17 +28,23 @@
 #include <math.h>
 #include <stdlib.h>
 
-enum { PROTOCOL = 1 };                                   /* one more whenever a race can come out differently, or a message changes */
+enum { PROTOCOL = 2 };                                   /* one more whenever a race can come out differently, or a message changes */
 enum { CARS = 5, PAD = 7, RING = 256, LAYOUT = 0x30, SILENCE = 12 };      /* most cars in a race; bytes of a controller; steps kept; seconds */
 
 /* ---- the game's memory --------------------------------------------------------------- */
 #define RACE 0x80019A00u                                 /* what race to run, and the options; in both parts of the game */
-enum { R_DRIVER = 0, R_PLACE = 6, R_MODEL = 0x30, R_FULL = 0x268, R_CARS = 0x269, R_MODE = 0x26D, R_SPLIT = 0x26E, R_PHASE = 0x29C,
+enum { R_DRIVER = 0, R_PLACE = 6, R_MODEL = 0x30, R_TEAM = 0x48, R_FULL = 0x268, R_POINTS = 0xDC, R_ROUNDS = 0x108, R_TIMES = 0x110, TIMES = 0x34, R_WON = 0x264, R_CARS = 0x269, R_MODE = 0x26D, R_SPLIT = 0x26E, R_PHASE = 0x29C,
        R_TIMER = 0x2A0, R_KIND = 0x2AC, R_SEED = 0x2B8, R_LAYOUT = 0xEA0, R_OPTIONS = 0xF0A, BLOCK = 0x2C0 };
 static const struct { u16 at, end; } chosen[] = {{0, 0x110}, {0x248, 0x274}, {0x28C, 0x2C0}};      /* the race; the rest is addresses and records */
 enum { ENTRY = 0x800D226C, ENTRY_SIZE = 0x1B0, SEED_VIEW = 0x800B252C, SEED_RACE = 0x800B2530, SEED_AI = 0x800B2424, PORT_1 = 0x800C2A4A };
 enum { C_PLACE = 0x2C, C_NUMBER = 0x63A, C_PORT = 0x6DE, C_DRIVER = 0x6E0, C_MOTORS = 0x6E4, C_PAD = 0x6F0, FIRST_MODEL = 0x45 };
-enum { D_PAD = 10, D_COMPUTER = 8, TIME_ATTACK = 1, REPLAY = 2 };      /* kinds of driver; a kind of game; a kind of race */
+enum { E_PLACE = 9, E_CLOCK = 0x18, E_FLAGS = 0x19C, FINISHED = 1, SECOND = 20480 };      /* of an entry in the list of cars; the race clock's unit */
+enum { D_PAD = 10, D_COMPUTER = 8, REPLAY = 2 };         /* kinds of driver; a kind of race */
+enum { TIME_ATTACK = 1, COMBAT = 3, COMBAT_2 = 7, ROUNDS = 8, TOURNAMENT = 12, CAMPAIGN = 15 };      /* kinds of game */
+enum { RACING = 4, OVER = 7 };                           /* phases */
+/* The menus. A screen's list: which line is chosen, the same for drawing, the screen to go back to, and on the car screen, which of a team's cars. */
+enum { M_PLAYERS = 0x801CEC04, M_SCREEN = 0x801CED5C, M_CAR = 0x801CEBA4, M_CAR_2 = 0x801CEBA5, M_PRESSED = 0x801F8D36, M_READY = 0x801CEBBC, M_READY_2 = 0x801CEC10, M_DRAW_2 = 0x801CEC20,
+       BEGIN_SCREEN = 10, CAR_SCREEN = 11, CAR_LIST = 0x801B5C3C, L_LINE = 0x10, L_DRAWN = 0x11, L_BACK = 0x13, L_CAR = 0x1A, TEAMS = 0x801B6BF0, TEAM_CARS = 12, B_CROSS = 0x40, B_START = 0x800, B_TRIANGLE = 0x10 };
 #define PADS 0x8000C000u                                 /* unused kernel memory: the players' controllers, as the game reads them from a port */
 #define PAD_STEP 0x24u
 
@@ -87,7 +93,7 @@ bool online_option(const char *k, const char *v) {
     return true;
 }
 /* ---- players and messages ------------------------------------------------------------------ */
-enum { HELLO = 1, WELCOME, REFUSED, PLAYERS, READY, START, INPUT, CHECK, LEFT, PING, PONG, PACE, NEWS };
+enum { HELLO = 1, WELCOME, REFUSED, PLAYERS, READY, START, INPUT, CHECK, LEFT, PING, PONG, PACE, NEWS, CAR };
 static const char magic[8] = "RS2U-MP";
 /* The host's list: everybody who is here. player[0] is the host; a guest only has the names. */
 typedef struct { bool here, ready; int link, car, slot; char name[ONLINE_NAME + 1]; u8 layout[LAYOUT]; u64 heard, asked; float trip, off; } Player;
@@ -112,6 +118,8 @@ static u32 step; static u16 run;      /* a shared race is running */
 static u32 sums[RING], checks[RING], summed; static bool checked[RING]; static bool strayed;
 static u64 taken_at[RING], came_at[CARS][RING]; static float off, host_off; static bool off_known, host_off_known;
 static struct { u32 waits; u64 waited, worst; } stats;
+/* How the last race ended, for the board that everybody gets. */
+static BoardRow board[CARS]; static int n_board, best_other = 1; static bool host_won; static u32 done_at[CARS];
 
 static u64 now_ns(void) { return SDL_GetTicksNS(); }
 static u16 g16(const u8 *p) { return (u16)(p[0] | p[1] << 8); }
@@ -221,6 +229,7 @@ static void from_guest(int i, u8 type, const u8 *d, size_t n) {
     } else if (!*p->name) { net_close(p->link); p->here = false; }
     else if (type == LEFT && p->slot) { char t[120]; snprintf(t, sizeof t, "%s is out of the race: it was not the same there any more", p->name); leave_slot(i); tell(t); }
     else if (type == READY && n == LAYOUT) { memcpy(p->layout, d, LAYOUT); p->ready = true; }
+    else if (type == CAR && n == 1) p->car = SDL_min(d[0], ONLINE_CARS - 1);
     else if (type == INPUT && n == 7 + PAD && p->slot && p->slot < race.n && !left[p->slot]) {
         u16 r = g16(d + 1); u32 s = g32(d + 3);
         if (r != run && r != (u16)(run + 1)) return;
@@ -365,7 +374,7 @@ static void list_names(char *out, size_t n, int from) {
     *out = 0;
     for (int i = from; i < n_names && k < n; i++) k += (size_t)snprintf(out + k, n - k, "%s%s", i > from ? ", " : "", names[i]);
 }
-static bool waiting_room;                                 /* a guest between races */
+static bool waiting_room, board_away;                     /* a guest between races; it has put the last race's results away */
 static char waiting_for[80], lost_why[200]; static u64 lost_at;
 static void show_messages(void) {
     char all[200], t[400] = "";
@@ -377,13 +386,15 @@ static void show_messages(void) {
         if (now - lost_at > 4000000000u) g_quit = true;
         return;
     }
-    if (role == GUEST && waiting_room) {
-        snprintf(t, sizeof t, "The next race starts when %s has chosen it.\nIn the game: %s", n_names ? names[0] : "the host", all);
-        overlay_panel(welcome ? "Waiting for the host" : "Joining", welcome ? t : address);
-    } else if (role == GUEST && !on && !race.n) overlay_panel("Joining", address);
+    if (role == GUEST && !welcome) overlay_panel("Joining", address);
     else if (*waiting_for) overlay_panel("", waiting_for);
-    else overlay_panel("", "");
+    else if (n_board && waiting_room && !board_away) overlay_board("Results", board, n_board, "Press Cross to choose your car");
+    else if (n_board && on && rd32(RACE + R_PHASE) == OVER && rd8(RACE + R_MODE) != CAMPAIGN) {      /* there the game's own points are in the same place */
+        snprintf(t, sizeof t, "%s goes on to the next race", race.name[0]);
+        overlay_board("Results", board, n_board, race.me ? t : "");
+    } else overlay_panel("", "");
     if (now < news_until) snprintf(t, sizeof t, "%s", news);
+    else if (waiting_room && welcome) snprintf(t, sizeof t, "The car you see is yours. %s chooses the race · In the game: %s%s", n_names ? names[0] : "the host", all, n_board ? " · Triangle: results" : "");
     else if (role == HOST && g_in_menus) {
         const char *own = online_address();
         int k = port == ONLINE_PORT ? snprintf(t, sizeof t, "Others can join at %s", *own ? own : "this computer") : snprintf(t, sizeof t, "Others can join at %s:%d", *own ? own : "this computer", port);
@@ -500,6 +511,63 @@ static void take_step(bool paused) {
     step++;
     if (last_step && step >= last_step) g_quit = true;
 }
+/* The game has these only as pictures. In its own order; each comes in three types. */
+static const char *car_name(int car) {
+    static const char *const name[ONLINE_CARS / 3] = {"Taipan", "Python", "Viking", "Knight", "Panther", "Nemesis", "Cutter", "Viper", "Blade", "Raptor",
+                                                      "Claw Fist", "Cobra", "Stinger", "Reaper", "Phoenix", "Hawk", "Black Widow", "Scorpion", "Wolf", "Genesis"};
+    return car >= 0 && car < ONLINE_CARS ? name[car / 3] : "Car";
+}
+/* Who won. All computers have the same race, so they all come to the same list. */
+static void note_results(void) {
+    const u32 phase = rd32(RACE + R_PHASE), mode = rd8(RACE + R_MODE); const int n = (int)SDL_min(rd8(RACE + R_CARS), (u32)CARS);
+    const bool points = mode == COMBAT || mode == COMBAT_2 || mode == ROUNDS;
+    u32 key[CARS]; int order[CARS];
+    for (int i = 0; i < n; i++) if (!done_at[i] && rd8(entry(i) + E_FLAGS) & FINISHED) done_at[i] = SDL_max(rd32(entry(i) + E_CLOCK), 1);
+    bool any = points;
+    for (int i = 0; i < n; i++) any |= done_at[i] != 0;
+    if (phase < RACING || phase > OVER || !any) return;  /* the host may also end it before all have finished */
+    for (int i = 0; i < n; i++) {                        /* the smallest is first */
+        const u32 p = mode == ROUNDS ? rd16(RACE + R_ROUNDS + (u32)i * 2) : rd32(RACE + R_POINTS + (u32)i * 8), place = rd8(entry(i) + E_PLACE);
+        key[i] = points ? ~p : mode == CAMPAIGN ? place : (done_at[i] ? done_at[i] : 0x1FFFFFFF) * 8 + place;
+        order[i] = i;
+    }
+    for (int i = 1; i < n; i++) for (int k = i; k && key[order[k]] < key[order[k - 1]]; k--) { const int o = order[k]; order[k] = order[k - 1]; order[k - 1] = o; }
+    n_board = n;
+    best_other = order[0] || n < 2 ? order[0] : order[1]; host_won = key[0] <= key[best_other];
+    for (int k = 0; k < n; k++) {
+        const int i = order[k]; BoardRow *b = &board[k];
+        snprintf(b->place, sizeof b->place, "%d", k && key[i] == key[order[k - 1]] ? atoi(b[-1].place) : k + 1);
+        if (i < race.n) snprintf(b->name, sizeof b->name, "%s", race.name[i]);
+        else snprintf(b->name, sizeof b->name, "%s (computer)", car_name((int)rd8(RACE + R_MODEL + (u32)i) - FIRST_MODEL));
+        const u32 t = (u32)((u64)done_at[i] * 100 / SECOND);
+        if (points) snprintf(b->value, sizeof b->value, "%u", ~key[i]);
+        else if (mode == CAMPAIGN) snprintf(b->value, sizeof b->value, "%u", rd32(RACE + R_POINTS + (u32)i * 8) + rd16(RACE + R_POINTS - 2 + (u32)i * 8));
+        else if (done_at[i]) snprintf(b->value, sizeof b->value, "%u:%02u.%02u", t / 6000, t / 100 % 60, t % 100);
+        else strcpy(b->value, "–");
+        b->mine = i == race.me;
+    }
+}
+/* The game's own winner screen has the first two players only. So the second one there is the
+ * best of all others, until the action replay, which can be started from there, or the next race. */
+static const struct { u16 at, size; } of_player[] = {{R_MODEL, 1}, {R_TEAM, 1}, {R_POINTS - 4, 8}, {R_ROUNDS, 2}, {R_TIMES, TIMES}};
+static bool was_split, winner_screen, moved; static u8 second_was[80];
+static int team_of(int car) { for (u32 i = 0; i < 5 * TEAM_CARS; i++) if (rd8(TEAMS + i * 2) == (u32)(FIRST_MODEL + car)) return (int)(i / TEAM_CARS); return 0; }
+static void show_second(int i) {
+    u8 *k = second_was;
+    for (size_t f = 0; f < SDL_arraysize(of_player); f++) {
+        const u32 n = of_player[f].size; u8 *first = g_ram + PHYS(RACE) + of_player[f].at;
+        memcpy(k, first + n, n); k += n;
+        memmove(first + n, first + (u32)i * n, n);
+    }
+    wr8(RACE + R_TEAM + 1, (u32)team_of((int)rd8(RACE + R_MODEL + 1) - FIRST_MODEL));
+    wr8(RACE + R_PLACE, host_won ? 1 : 2); wr8(RACE + R_PLACE + 1, host_won ? 2 : 1);
+    moved = true;
+}
+static void second_back(void) {
+    const u8 *k = second_was;
+    for (size_t f = 0; moved && f < SDL_arraysize(of_player); f++) { memcpy(g_ram + PHYS(RACE) + of_player[f].at + of_player[f].size, k, of_player[f].size); k += of_player[f].size; }
+    moved = false;
+}
 static bool sharing(void) { return race.n > 0 && !rd8(RACE + R_KIND); }
 static void leave_race(void) { wr32(RACE + R_PHASE, 8); wr32(RACE + R_TIMER, 0); }      /* as "Quit race" does */
 
@@ -509,11 +577,16 @@ static void before_setup(Rs2Regs *r, void *u) {          /* the race is about to
     game = u;
     on = sharing();
     replay = shared && rd8(RACE + R_KIND) == REPLAY;
-    if (!replay) shared = on ? race.n : 0;
+    if (replay) {
+        second_back();
+        if (rd8(RACE + R_SPLIT)) { was_split = true; wr8(RACE + R_SPLIT, 0); wr8(RACE + R_FULL, 1); }      /* as in the race itself */
+    } else { shared = on ? race.n : 0; winner_screen = moved = false; }
     for (int i = 0; i < CARS; i++) overlay_name(i, on && i < race.n && i != race.me ? race.name[i] : "");
+    overlay_view();                                      /* nothing to see yet: the last race's names are gone */
     step = 0;
     if (on || replay) for (int i = 0; i < CARS; i++) use_pad(i, idle);
     if (!on) return;
+    n_board = 0; best_other = 1; memset(done_at, 0, sizeof done_at);
     summed = film_n = 0; strayed = false; race.pending = false; off_known = host_off_known = false;
     memset(checked, 0, sizeof checked); memset(taken_at, 0, sizeof taken_at);
     for (int i = 1; i < MAX_PLAYERS; i++) player[i].off = 0;
@@ -544,6 +617,7 @@ static void before_step(Rs2Regs *r, void *u) {
         wr32(entry(race.me) + 4, cam); wr32(cam + 4, rd32(entry(race.me)));
     }
     take_step(false);
+    note_results();
     if (strayed) { say("Your race is not the same as the host's any more. Do you all have the same mods?"); leave_race(); on = false; race.n = 0; net_send(server, LEFT, NULL, 0); }
 }
 static void after_step(Rs2Regs *r, void *u) {
@@ -582,6 +656,17 @@ static void my_car_out(Rs2Regs *r, void *u) { (void)u; if (on && race.me && r->r
  * first one's, and the others get no labels, of which there can be 24. */
 static void display_in(Rs2Regs *r, void *u) { my_car_in(r, u); if (on && race.me) wr16(rd32(entry(race.me)) + C_NUMBER, 0); }
 static void display_out(Rs2Regs *r, void *u) { (void)r; (void)u; if (on && race.me) wr16(rd32(entry(race.me)) + C_NUMBER, (u32)race.me); }
+/* Points, rounds and races won are kept by the car's number, so these are swapped as well while they are drawn. One of the two functions calls itself. */
+static int points_depth;
+static void swap_points(void) {
+    static const struct { u16 at, size; } kept[] = {{R_POINTS, 8}, {R_ROUNDS, 2}, {R_WON, 1}};
+    for (size_t i = 0; i < SDL_arraysize(kept); i++) for (u32 k = 0; k < (kept[i].size == 8 ? 4 : kept[i].size); k++) {
+        const u32 a = RACE + kept[i].at + k, b = a + (u32)race.me * kept[i].size, v = rd8(a);
+        wr8(a, rd8(b)); wr8(b, v);
+    }
+}
+static void points_in(Rs2Regs *r, void *u) { (void)r; (void)u; if (on && race.me && !points_depth++) swap_points(); }
+static void points_out(Rs2Regs *r, void *u) { (void)r; (void)u; if (on && race.me && !--points_depth) swap_points(); }
 static void new_label(Rs2Regs *r, void *u) {
     (void)u;
     for (int i = 0; on && i < race.n; i++) if (i != race.me && r->r[RS2_A1] == entry(i)) { hooks_skip(); r->r[RS2_V0] = 23; }      /* its place in the list: the last one, always free */
@@ -641,26 +726,92 @@ static void put_block(const u8 *b, const u8 options[2]) {
     for (size_t i = 0; i < SDL_arraysize(chosen); i++) memcpy(g_ram + PHYS(RACE) + chosen[i].at, b + chosen[i].at, (size_t)(chosen[i].end - chosen[i].at));
     memcpy(g_ram + PHYS(RACE) + R_OPTIONS, options, 2);
 }
-static bool own_speed, was_split;
+static bool own_speed;
 static void menus_start(Rs2Regs *r, void *u) {           /* at the start, and after every race */
     (void)r; (void)u;
     if (borrowed) { put_block(own_block, own_options); g_ntsc_speed = own_speed; }
-    if (was_split) { wr8(RACE + R_SPLIT, 1); wr8(RACE + R_FULL, 0); }      /* the results, and the next race of a tournament */
+    if (was_split) {                                     /* the results, and the next race of a tournament */
+        wr8(RACE + R_SPLIT, 1); wr8(RACE + R_FULL, 0);
+        winner_screen = n_board > 2 && rd8(RACE + R_MODE) != TOURNAMENT;
+    }
+    if (winner_screen && !moved) show_second(best_other);
     borrowed = on = was_split = false;
     race.n = race.pending ? race.n : 0;
 }
-static void menu_frame(Rs2Regs *r, void *u) {            /* a guest does not see the menus */
+/* The screen for choosing a car. A guest waits there and has it for itself. The host gets it
+ * the same way: in the games for two it would also ask for the second player's car. All cars
+ * can be chosen while there are others, as nobody knows who has won which ones. */
+static bool lent, one_panel; static u8 locks[5 * TEAM_CARS];
+static void car_screen_in(void) {
+    lent = rd32(M_SCREEN) == CAR_SCREEN;
+    if (!lent) return;
+    for (u32 i = 0; i < sizeof locks; i++) { locks[i] = (u8)rd8(TEAMS + i * 2 + 1); wr8(TEAMS + i * 2 + 1, 0); }
+    if ((one_panel = rd8(M_PLAYERS) == 2)) { wr8(M_PLAYERS, 1); wr8(M_READY, 0); wr8(M_READY_2, 0); }
+}
+static void car_screen_out(void) {
+    if (!lent) return;
+    for (u32 i = 0; i < sizeof locks; i++) wr8(TEAMS + i * 2 + 1, locks[i]);
+    if (one_panel) wr8(M_PLAYERS, 2);
+    lent = one_panel = false;
+}
+static void show_car(int car) {                          /* moves the car screen to it */
+    for (u32 i = 0; i < 5 * TEAM_CARS; i++) if (rd8(TEAMS + i * 2) == (u32)(FIRST_MODEL + car)) {
+        wr8(CAR_LIST + L_LINE, i / TEAM_CARS); wr8(CAR_LIST + L_DRAWN, i / TEAM_CARS); wr8(CAR_LIST + L_CAR, i % TEAM_CARS);
+    }
+}
+static u32 waited_frames; static bool told;
+static void first_screen(Rs2Regs *r, void *u) { (void)u; if (role == GUEST) { r->r[RS2_V0] = CAR_SCREEN; wr8(M_PLAYERS, 1); } }      /* where the menus begin */
+static void menu_frame(Rs2Regs *r, void *u) {
     (void)u;
-    if (role != GUEST) return;
-    hooks_skip();
-    waiting_room = true;
-    for (bool told = false; !race.pending && !g_quit; call(0x801A90CC, 0, 0)) {      /* VSync */
-        if (!welcome || told) continue;                  /* the host may not be there yet */
-        net_send(server, READY, g_ram + PHYS(RACE) + R_LAYOUT, LAYOUT);
+    if (role == HOST) {
+        const Player *second = NULL;
+        for (int i = MAX_PLAYERS - 1; i > 0; i--) if (player[i].here && player[i].ready) second = &player[i];
+        static bool there, shared_there;                 /* decided when the car screen opens: somebody may come or go while it is there */
+        const bool now_there = rd32(M_SCREEN) == CAR_SCREEN;
+        if (now_there && !there) shared_there = second != NULL;
+        there = now_there;
+        if (there && shared_there) car_screen_in();
+        static int shown;                                /* the car next to the host's */
+        if (rd32(M_SCREEN) != BEGIN_SCREEN || rd8(M_PLAYERS) != 2 || !second) shown = -1;
+        else if (shown != second->car) {
+            shown = second->car;
+            wr8(M_CAR_2, (u32)shown); wr8(RACE + R_TEAM + 1, (u32)team_of(shown)); wr32(M_DRAW_2, 1);
+        }
+        return;
+    }
+    if (race.pending) {                                  /* a race was chosen */
+        hooks_skip();
+        waiting_room = false;
+        r->r[RS2_V0] = 0;
+        return;
+    }
+    if (!waiting_room) { waiting_room = true; board_away = told = false; waited_frames = 0; }
+    if (welcome && !told) {                              /* the host may not be there yet */
+        const u8 c = (u8)my_car;
+        net_send(server, READY, g_ram + PHYS(RACE) + R_LAYOUT, LAYOUT); net_send(server, CAR, &c, 1);
         told = true;
     }
-    waiting_room = false;
-    r->r[RS2_V0] = 0;                                    /* a race was chosen */
+    wr32(M_SCREEN, CAR_SCREEN); wr8(CAR_LIST + L_BACK, 0xFF);      /* there is no way out but a race */
+    if (waited_frames++ < 3) show_car(my_car);
+    car_screen_in();
+}
+static void menu_done(Rs2Regs *r, void *u) {
+    (void)u;
+    car_screen_out();
+    if (role != GUEST || !waiting_room) return;
+    r->r[RS2_V0] = 1;
+    const int car = (int)rd8(M_CAR);
+    if (waited_frames < 6 || car == my_car || car >= ONLINE_CARS) return;
+    const u8 c = (u8)(my_car = car);
+    if (told) net_send(server, CAR, &c, 1);
+}
+static void menu_input(Rs2Regs *r, void *u) {            /* a guest's buttons, just before a screen reacts to them */
+    (void)r; (void)u;
+    if (role != GUEST) return;
+    const u32 b = rd16(M_PRESSED); const bool results = n_board && !board_away;
+    if (b & (B_CROSS | B_START)) board_away = true;
+    if (b & B_TRIANGLE) board_away = !board_away;
+    wr16(M_PRESSED, results ? 0 : b & ~(u32)(B_CROSS | B_START | B_TRIANGLE));
 }
 static void before_choice(Rs2Regs *r, void *u) {         /* the game writes down what was chosen: for a guest, the host has done that */
     (void)r; (void)u;
@@ -737,7 +888,7 @@ bool online_init(void) {
     static const struct { u32 at; Rs2Hook before, after; } hook[] = {
         {0x80039F34, before_setup, NULL}, {0x80069E30, NULL, pads_found}, {0x800979F8, before_step, after_step}, {0x8003BE68, before_pause_step, NULL},
         {0x8006C138, any_button, NULL}, {0x8006A998, before_control, after_control},
-        {0x80044EDC, my_car_in, NULL}, {0x800953B8, display_in, display_out}, {0x800906A8, display_in, display_out}, {0x80095D10, new_label, NULL}, {0x80043F5C, my_car_in, NULL}, {0x8005573C, my_car_in, NULL}, {0x80044DB4, NULL, my_car_out}, {0x80053D2C, NULL, view_done},
+        {0x80044EDC, my_car_in, NULL}, {0x800953B8, display_in, display_out}, {0x800906A8, display_in, display_out}, {0x80095D10, new_label, NULL}, {0x80091E10, points_in, points_out}, {0x80091CA0, points_in, points_out}, {0x80043F5C, my_car_in, NULL}, {0x8005573C, my_car_in, NULL}, {0x80044DB4, NULL, my_car_out}, {0x80053D2C, NULL, view_done},
         {0x80047B74, push, NULL}, {0x80047854, pop, NULL}, {0x80047954, drop_event, NULL}};
     for (int b = 0; b < 2; b++) {
         builds[b] = (Build){image_find(b ? "game_b" : "game_a"), b ? 0xCC : 0};
@@ -745,10 +896,13 @@ bool online_init(void) {
     }
     const RecompImage *front = image_find("front");
     hooks_add(front, 0x801A42EC, menus_start, NULL, NULL, NULL);
-    hooks_add(front, 0x801A4B10, menu_frame, NULL, NULL, NULL);
+    hooks_add(front, 0x80183D80, NULL, first_screen, NULL, NULL);
+    hooks_add(front, 0x801A4B10, menu_frame, menu_done, NULL, NULL);
+    hooks_add(front, 0x80191578, menu_input, NULL, NULL, NULL);
     hooks_add(front, 0x80186D84, before_choice, after_choice, NULL, NULL);
     return true;
 }
+int online_car(void) { return role == GUEST ? my_car : -1; }
 const char *online_failed(void) { return *lost_why ? lost_why : NULL; }
 void online_report(void) {
     if (role == ALONE) return;

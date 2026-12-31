@@ -26,6 +26,8 @@ void settings_set(int i, int choice);
 const char *settings_chosen(const char *key);          /* the value, by the name in settings.json */
 const char *settings_text(int i);                      /* what was typed in, or the usual */
 void settings_set_text(int i, const char *text);       /* "": back to the usual */
+int  settings_car(void);                               /* the last one chosen for a game that was joined */
+void settings_set_car(int car);
 const char *settings_disc(void);                       /* "" if none */
 void settings_set_disc(const char *cue);
 SDL_Scancode settings_key(int i);

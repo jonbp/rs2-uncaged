@@ -41,7 +41,7 @@ static void usage(void) {
          "  --join ADDRESS     play in the game that is hosted at ADDRESS, a name or number, with :PORT if it is not the usual one\n"
          "  --port N           the port for --host and --join (default 25022)\n"
          "  --name NAME        your name for the others\n"
-         "  --car 0..59        your car when you join\n"
+         "  --car 0..59        the car you start with when you join\n"
          "  --names on|off     names above the other players' cars (default on)\n"
          "  --delay N          steps between the controller and the car in a shared race (default: as few as the connection allows)\n"
          "  --headless         no window\n"
@@ -122,6 +122,7 @@ int main(int argc, char **argv) {
     rs_run(&g_cpu);
     clock_gettime(CLOCK_MONOTONIC, &b);
     online_report();
+    if (play && online_car() >= 0) { settings_set_car(online_car()); settings_save(); }      /* for the next time */
     if (headless) headless_report((double)(b.tv_sec - a.tv_sec) + (double)(b.tv_nsec - a.tv_nsec) * 1e-9);
     else { window_report(); window_quit(); }
     if (!online_failed()) return 0;

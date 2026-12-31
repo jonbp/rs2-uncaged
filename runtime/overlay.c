@@ -8,8 +8,9 @@ u32 g_overlay_view;
 
 /* Everything is drawn on one picture, in units of 1/720 of the output's height, and only
  * again when a text or the size changes. The parts of that picture then go where they belong. */
-enum { SHEET_W = 1200, NAME_W = 240, NAME_H = 40, NOTE_Y = 46, NOTE_H = 32, PANEL_Y = 86, PANEL_W = 640, PANEL_H = 190, SHEET_H = PANEL_Y + PANEL_H };
+enum { SHEET_W = 1200, NAME_W = 240, NAME_H = 40, NOTE_Y = 46, NOTE_H = 32, PANEL_Y = 86, PANEL_W = 640, PANEL_H = 270, SHEET_H = PANEL_Y + PANEL_H };
 static char name[OVERLAY_CARS][64], note[400], title[80], text[400];
+static BoardRow rows[OVERLAY_CARS]; static int n_rows;
 static float name_w[OVERLAY_CARS], note_w, panel_h;
 static bool stale = true; static float scale;
 static SDL_Surface *sheet; static SDL_Renderer *ren;
@@ -23,7 +24,14 @@ static void set(char *to, size_t n, const char *s) {
     snprintf(to, n, "%s", s); stale = true;
 }
 void overlay_note(const char *s) { set(note, sizeof note, s); }
-void overlay_panel(const char *t, const char *s) { set(title, sizeof title, t); set(text, sizeof text, s); }
+void overlay_board(const char *t, const BoardRow *r, int n, const char *s) {
+    n = SDL_clamp(n, 0, OVERLAY_CARS);
+    set(title, sizeof title, t); set(text, sizeof text, s);
+    stale |= n != n_rows;
+    for (int i = 0; i < n; i++) if (strcmp(rows[i].place, r[i].place) || strcmp(rows[i].name, r[i].name) || strcmp(rows[i].value, r[i].value) || rows[i].mine != r[i].mine) { rows[i] = r[i]; stale = true; }
+    n_rows = n;
+}
+void overlay_panel(const char *t, const char *s) { overlay_board(t, NULL, 0, s); }
 void overlay_name(int i, const char *s) { if (i >= 0 && i < OVERLAY_CARS) set(name[i], sizeof name[i], s); }
 void overlay_view(void) { g_overlay_view++; views[g_overlay_view & 7] = (View){.no = g_overlay_view}; }
 void overlay_mark(int i, float x, float y, float z) {
@@ -56,11 +64,18 @@ static void draw(void) {
     panel_h = 0;
     if (*title || *text) {
         const int lines = ui_wrap(F_TEXT, 19, 0, -1000, PANEL_W - 80, 27, 4, white, text);      /* only counts */
-        const float head = *title ? 52 : 16;
-        panel_h = head + (float)lines * 27 + 18;
+        const float top = *title ? 52 : 16, head = top + (float)n_rows * 30 + (n_rows && *text ? 6 : 0);
+        panel_h = head + (*text ? (float)lines * 27 : 0) + 18;
         ui_rect(0, PANEL_Y, PANEL_W, panel_h, dark);
         ui_rect(0, PANEL_Y, 5, panel_h, orange);
         if (*title) ui_text(F_TITLE, 22, 40, PANEL_Y + 40, white, title);
+        for (int i = 0; i < n_rows; i++) {
+            const BoardRow *r = &rows[i]; const float y = PANEL_Y + top + (float)i * 30 + 21; const SDL_FColor c = r->mine ? orange : white;
+            ui_text(F_TEXT, 19, 40, y, c, r->place);
+            ui_fit(F_TEXT, 19, PANEL_W - 250, r->name, fit, sizeof fit);
+            ui_text(F_TEXT, 19, 80, y, c, fit);
+            ui_text(F_TEXT, 19, PANEL_W - 40 - ui_width(F_TEXT, 19, r->value), y, c, r->value);
+        }
         ui_wrap(F_TEXT, 19, 40, PANEL_Y + head + 20, PANEL_W - 80, 27, 4, white, text);
     }
     SDL_RenderPresent(ren);

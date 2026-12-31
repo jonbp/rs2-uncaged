@@ -111,11 +111,12 @@ Player 1 has the keyboard and the first gamepad, and can use either. Player 2 ne
 Up to five players can race each other, each on their own computer. Everybody needs this program in the same version, their own disc image, and the same mods if those change cars, tracks or the way the game plays.
 
 1. One player opens the launcher's Multiplayer page and chooses *Host a game*. The game starts as always, and the host's address is at the top of its menus.
-2. The others choose *Join a game* and type in that address. They get a waiting room instead of the menus.
-3. The host picks a race in the game's own menus. It starts for everybody who is there. After the results the host picks the next one.
+2. The others choose *Join a game* and type in that address. They wait in the game's own screen for choosing a car: the one on the screen is theirs. All cars can be chosen.
+3. The host picks a race in the game's own menus. It starts for everybody who is there. After the race everybody sees who won, and the host picks the next one while the others can change their cars.
 
-- **Which races?** All kinds where cars race or fight each other: single races, leagues, tournaments and combat. In the games for one player, the computer drives the cars that are left. The games for two players are for everybody who has joined. The host chooses the cars of both players there, but only the first choice counts: the others drive the car from their own Multiplayer page. Time attack and training are for the host alone, and the others wait.
+- **Which races?** All kinds where cars race or fight each other: single races, leagues, tournaments and combat. In the games for one player, the computer drives the cars that are left. The games for two players are for everybody who has joined. Time attack and training are for the host alone, and the others wait.
 - **Joining and leaving.** You can join at any time and are in the next race. If somebody leaves, the computer takes over their car. If the host leaves, the game is over for all.
+- **Results.** The list at the end has all players and the computer's cars, with their times or points. In the campaign it comes on the waiting screen, after the game's own points. While you wait, Triangle shows it again. The host then gets the game's own winner screen, which has room for two: the host and the best of the others.
 - **Pausing.** Only the host can pause, and then the race stops for everybody.
 - **Names** are above the other players' cars. *Names above the cars* turns them off, for you only.
 - **Over the internet**, the host's router has to pass TCP port 25022 on to the host's computer, which is called port forwarding. The others then join at the host's internet address. In a home network nothing has to be set up, but the host's firewall may ask whether the program can be reached from outside: allow it.
@@ -154,7 +155,7 @@ Version 1.0.0 kept them in the folder you unpacked. To go on with your saved gam
 | `--key cross=Space` | Keyboard control |
 | `--host`, `--join ADDRESS` | Play with others: host a game, or join the one at that address |
 | `--port N` | The port for that, 25022 if you leave it out |
-| `--name NAME`, `--car 0..59` | Your name, and your car when you join |
+| `--name NAME`, `--car 0..59` | Your name, and the car you start with when you join |
 | `--names on\|off` | Names above the other players' cars |
 | `--card FILE` | Memory card image |
 | `--mods DIR`, `--no-mods` | Where mods are, or none |
