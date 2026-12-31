@@ -8,9 +8,15 @@
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Weverything"
 #include "../third_party/stb_truetype.h"
+#include "../third_party/nanosvg.h"               /* the code of these two is in vectors.c */
+#include "../third_party/nanosvgrast.h"
 #pragma clang diagnostic pop
 #include "font_title.h"
 #include "font_text.h"
+#include "button_cross.h"
+#include "button_triangle.h"
+#include "button_square.h"
+#include "button_tab.h"
 
 static SDL_Renderer *ren;
 static float S = 1;                                      /* pixels per unit */
@@ -84,17 +90,45 @@ static int next_char(const char **s) {
     *s = (const char *)p;
     return c;
 }
-static const Glyph *get(Font f, int px, int index) {
+/* ---- buttons in a text ---- */
+enum { ICON = F_COUNT, ICONS = 4 };                      /* in place of a font; the characters 1 to 4 */
+static const struct { const unsigned char *svg; size_t n; } icon_file[ICONS] = {
+    {button_cross, sizeof button_cross}, {button_triangle, sizeof button_triangle}, {button_square, sizeof button_square}, {button_tab, sizeof button_tab}};
+static NSVGimage *icon[ICONS];
+static bool is_icon(int c) { return c >= 1 && c <= ICONS && icon[c - 1]; }
+static bool load_icons(void) {
+    for (int i = 0; i < ICONS; i++) if (!icon[i]) {
+        char *t = calloc(icon_file[i].n + 1, 1);         /* nanosvg writes into the text, and needs an end */
+        if (t) { memcpy(t, icon_file[i].svg, icon_file[i].n); icon[i] = nsvgParse(t, "px", 96); }
+        free(t);
+        if (!icon[i] || icon[i]->height <= 0) return false;
+    }
+    return true;
+}
+static int icon_height(int px) { return (int)lroundf((float)px * 1.32f); }      /* a little higher than the letters, around their middle */
+static int icon_width(int c, int px) { return (int)ceilf(icon[c - 1]->width / icon[c - 1]->height * (float)icon_height(px)); }
+static void draw_icon(int c, Uint32 *t, int w, int h) {
+    unsigned char *a = calloc((size_t)w * (size_t)h, 4); NSVGrasterizer *r = nsvgCreateRasterizer();
+    if (a && r) nsvgRasterize(r, icon[c - 1], 0, 0, (float)h / icon[c - 1]->height, a, w, h, w * 4);
+    for (int k = 0; k < w * h; k++) t[k] = a ? (Uint32)a[k * 4 + 3] << 24 | (Uint32)a[k * 4] << 16 | (Uint32)a[k * 4 + 1] << 8 | a[k * 4 + 2] : 0;
+    nsvgDeleteRasterizer(r); free(a);
+}
+
+static const Glyph *get(int f, int px, int index) {      /* f: a font, or ICON */
     Uint32 key = 1u << 31 | (Uint32)f << 28 | (Uint32)px << 16 | (Uint32)index;
     if (n_glyph > SLOTS * 3 / 4) forget_glyphs();
     Uint32 i = key * 0x9E3779B1u >> 21;
     for (; glyph[i].key; i = (i + 1) % SLOTS) if (glyph[i].key == key) return &glyph[i];
-    float sc = stbtt_ScaleForMappingEmToPixels(&font[f], (float)px);
-    float lean = f == F_TITLE ? UI_LEAN : 0;
-    int bx0 = 0, by0 = 0, bx1 = 0, by1 = 0;              /* in font units, y up */
-    stbtt_GetGlyphBox(&font[f], index, &bx0, &by0, &bx1, &by1);
-    int x0 = (int)floorf(((float)bx0 + lean * (float)by0) * sc), x1 = (int)ceilf(((float)bx1 + lean * (float)by1) * sc);
-    int y0 = (int)floorf((float)-by1 * sc), y1 = (int)ceilf((float)-by0 * sc);
+    float sc = 0, lean = f == F_TITLE ? UI_LEAN : 0;
+    int x0 = 0, x1, y0, y1;
+    if (f == ICON) { x1 = icon_width(index, px); y0 = -(int)lroundf((float)px * .364f + (float)icon_height(px) / 2); y1 = y0 + icon_height(px); }
+    else {
+        int bx0 = 0, by0 = 0, bx1 = 0, by1 = 0;          /* in font units, y up */
+        sc = stbtt_ScaleForMappingEmToPixels(&font[f], (float)px);
+        stbtt_GetGlyphBox(&font[f], index, &bx0, &by0, &bx1, &by1);
+        x0 = (int)floorf(((float)bx0 + lean * (float)by0) * sc); x1 = (int)ceilf(((float)bx1 + lean * (float)by1) * sc);
+        y0 = (int)floorf((float)-by1 * sc); y1 = (int)ceilf((float)-by0 * sc);
+    }
     int w = x1 - x0, h = y1 - y0;
     if (w >= ATLAS - 2 || h >= ATLAS - 2) w = h = 0;
     if (shelf_x + w + 1 > ATLAS) { shelf_x = 1; shelf_y += shelf_h + 1; shelf_h = 0; }
@@ -103,7 +137,8 @@ static const Glyph *get(Font f, int px, int index) {
     *g = (Glyph){key, (short)shelf_x, (short)shelf_y, (short)w, (short)h, (short)x0, (short)y0};
     if (w && h) {
         unsigned char *a = calloc((size_t)w, (size_t)h); Uint32 *t = malloc((size_t)w * (size_t)h * 4);
-        if (a && t) {
+        if (t && f == ICON) { draw_icon(index, t, w, h); SDL_UpdateTexture(atlas, &(SDL_Rect){shelf_x, shelf_y, w, h}, t, w * 4); }
+        else if (a && t) {
             stbtt_vertex *v; int n = stbtt_GetGlyphShape(&font[f], index, &v);
             for (int k = 0; k < n; k++) { v[k].x += (short)lroundf(lean * v[k].y); v[k].cx += (short)lroundf(lean * v[k].cy); }
             stbtt__bitmap bm = {w, h, w, a};
@@ -122,7 +157,17 @@ static float run(Font f, float size, float x, float y, const SDL_FColor *c, cons
     float sc = stbtt_ScaleForMappingEmToPixels(&font[f], (float)px), at = x * S, start = at;
     float base = roundf(y * S);
     while (*s && s < end) {
-        int g = stbtt_FindGlyphIndex(&font[f], next_char(&s)), adv, lsb;
+        const int ch = next_char(&s);
+        if (is_icon(ch)) {
+            if (c) {
+                const Glyph *q = get(ICON, px, ch);
+                SDL_SetTextureColorModFloat(atlas, 1, 1, 1); SDL_SetTextureAlphaModFloat(atlas, c->a);
+                SDL_RenderTexture(ren, atlas, &(SDL_FRect){q->x, q->y, q->w, q->h}, &(SDL_FRect){roundf(at), base + (float)q->oy, q->w, q->h});
+            }
+            at += (float)icon_width(ch, px); last = 0;
+            continue;
+        }
+        int g = stbtt_FindGlyphIndex(&font[f], ch), adv, lsb;
         stbtt_GetGlyphHMetrics(&font[f], g, &adv, &lsb);
         if (last) at += sc * (float)stbtt_GetGlyphKernAdvance(&font[f], last, g);
         if (c) {
@@ -174,7 +219,7 @@ int ui_wrap(Font f, float size, float x, float y, float width, float line, int m
 
 bool ui_init(SDL_Renderer *r) {
     ren = r;
-    if (!stbtt_InitFont(&font[F_TITLE], font_title, 0) || !stbtt_InitFont(&font[F_TEXT], font_text, 0)) return false;
+    if (!stbtt_InitFont(&font[F_TITLE], font_title, 0) || !stbtt_InitFont(&font[F_TEXT], font_text, 0) || !load_icons()) return false;
     atlas = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, ATLAS, ATLAS);
     if (!atlas) return false;
     SDL_SetTextureBlendMode(atlas, SDL_BLENDMODE_BLEND);

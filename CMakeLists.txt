@@ -46,6 +46,16 @@ foreach(f title:Orbitron-Black text:Inter-Medium)
   list(APPEND SPV ${o})
 endforeach()
 
+foreach(f cross:mods/vector-ui/vectors/button-cross triangle:mods/vector-ui/vectors/button-triangle square:assets/buttons/square tab:assets/buttons/tab)
+  string(REPLACE ":" ";" f ${f})
+  list(GET f 0 n)
+  list(GET f 1 t)
+  set(o ${CMAKE_BINARY_DIR}/shaders/button_${n}.h)
+  add_custom_command(OUTPUT ${o} COMMAND ${CMAKE_COMMAND} -DIN=${CMAKE_SOURCE_DIR}/${t}.svg -DOUT=${o} -DNAME=button_${n} -P ${CMAKE_SOURCE_DIR}/cmake/embed.cmake
+    DEPENDS ${CMAKE_SOURCE_DIR}/${t}.svg ${CMAKE_SOURCE_DIR}/cmake/embed.cmake VERBATIM)
+  list(APPEND SPV ${o})
+endforeach()
+
 if(UNIX AND NOT APPLE)                 # macOS takes the icon from the app, Windows from the program file
   set(o ${CMAKE_BINARY_DIR}/shaders/window_icon.h)
   add_custom_command(OUTPUT ${o} COMMAND ${CMAKE_COMMAND} -DIN=${CMAKE_SOURCE_DIR}/assets/icons/window.bmp -DOUT=${o} -DNAME=window_icon_bmp -P ${CMAKE_SOURCE_DIR}/cmake/embed.cmake
