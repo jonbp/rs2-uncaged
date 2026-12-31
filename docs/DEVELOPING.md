@@ -1,0 +1,62 @@
+# Working on rs2-uncaged
+
+How the project is put together, how it is checked, and how releases are made. The [README](../README.md#build-it-yourself) says how to build it, and [MODDING.md](MODDING.md) how to make mods.
+
+## Folders
+
+| Folder | |
+|---|---|
+| `runtime/` | What stands in for the console: graphics, sound, disc, memory card, controllers, BIOS, timing, mods, races over a network. `play.c` runs the game's code in a standalone build |
+| `standalone/` | What `play.c` has to know about the game's code: addresses and checksums, made by the translator |
+| `recomp/` | The translator: finds every function in the game's code images and writes it as C |
+| `config/images.json` | Which code is on the disc and where it runs |
+| `sdk/` | The one header a code mod needs |
+| `mods/vector-ui/` | The *Vector interface* mod. Other mods you put in `mods/` are not part of the repository |
+| `tools/` | Setup, disc and archive extraction, mod building, the downloads |
+| `docs/` | This page, how to make mods, the diagrams and the screenshots |
+| `assets/`, `third_party/` | The logo, icons and launcher's fonts; two small libraries for fonts and drawings |
+
+## Details that are unusual
+
+- **Both ways give the same race.** `play.c` counts the same processor cycles and makes the same changes to the game as the translated C code, so a race comes out the same in both, down to the last pixel and sound sample. That is also how to test a change: run both with the same `--input` script and compare.
+- **In-between frames.** The game sends each picture to be drawn a little before it shows it. While one is on screen the next is already known, so every object is matched to where it will be next and the picture is redrawn part of the way there.
+- **Work and display overlap.** The pictures of one moment are shown while the game's code is already working on the next. What the game sends to be drawn waits in a log until then, so nothing on the screen can change halfway.
+- **The console's own picture is still drawn**, small and in software, because the game may read it back. A thread of its own does that, and only something that looks at video memory has to wait for it.
+- **Longer view.** The console's memory has a fixed place for every piece of distant track it can draw. The other pieces get places in extra memory that a PlayStation does not have.
+- **Races over a network.** Every computer runs the whole race itself, and only the controls travel. A step of the game depends on nothing but the step before it and the controls, so the race is the same everywhere, down to the last bit. A sum of all cars' positions is compared once a second to make sure. The start of `runtime/online.c` says how it works.
+- **Two race programs.** The disc holds two builds of the race code, the second for mirrored tracks. The runtime and mods work with either.
+- **A second, simpler interpreter** runs code that neither of them knows, such as functions that a mod has patched in a translated build.
+
+## Building again after a change
+
+In a translated build, `cmake --build build/release` is enough after changing the runtime, and on macOS `python3 tools/make_app.py` makes the app again. A program you built yourself has no version, so it never looks for updates.
+
+After a change to `config/images.json` or to what the translator changes in the game, make `standalone/` again, which needs the disc:
+
+```sh
+python3 recomp/recomp.py --standalone config/images.json disc standalone
+```
+
+## Checks
+
+`.github/workflows/check.yml` runs on every push and pull request. It makes the standalone build on macOS, Linux and Windows, then runs `tools/check.py`, which checks that no game files were committed, that the tools and the example mod build, that the program starts and has its icon, and that it finds out about newer versions. There is no disc there, so it cannot play the game, and it uploads nothing. To run the same check yourself:
+
+```sh
+cmake -S . -B build/check -G Ninja -DCMAKE_C_COMPILER=clang -DRS2_STANDALONE=ON
+cmake --build build/check
+python3 tools/check.py build/check/rs2
+```
+
+## Releases
+
+`.github/workflows/release.yml` makes the downloads. Pushing a tag such as `v1.0.0` builds them on macOS, Linux and Windows, then starts each one on clean computers without any developer tools, and puts them on the Releases page if all of that worked. Started by hand from the Actions page, it does the same without publishing anything.
+
+`tools/make_download.py` makes a download: the standalone program, the libraries it needs and the *Vector interface* mod. It has no code from the game in it.
+
+Versions follow [Semantic Versioning](https://semver.org). The tag is the only place where the version is set: `tools/make_download.py` puts it in the program, whose launcher compares it with the newest release. Pre-releases are not offered to anyone. Before making one, move the *Unreleased* part of [CHANGELOG.md](../CHANGELOG.md) under the new version, which the release page then shows:
+
+- **Major** (`2.0.0`): mods, settings or saved games from the version before no longer work.
+- **Minor** (`1.1.0`): something new, and everything from before still works.
+- **Patch** (`1.0.1`): only fixes.
+
+A tag such as `v1.1.0-beta.1` is published as a pre-release.

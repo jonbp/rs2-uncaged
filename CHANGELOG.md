@@ -14,7 +14,7 @@ Race against up to four others over a network, each on their own computer with t
 - A list of who is still racing when you have finished before the others, and a list of results after every shared race, with times or points.
 - Names above the other players' cars, with their ping in milliseconds and bars. *Names above the cars* on the Multiplayer page turns them off.
 - Hold Tab for a list of everybody's place, lap, points and connection.
-- Races run evenly over Wi-Fi that stops for a moment again and again, and the log says who the others had to wait for.
+- Races run evenly over a connection that stops for a moment again and again, and the log says who the others had to wait for.
 - `--host`, `--join`, `--port`, `--name`, `--car` and `--names` do the same from the command line.
 
 Two players on one computer still share a split screen, as before.

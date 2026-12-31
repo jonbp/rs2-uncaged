@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 616" role="img" aria-label="What you press counts a few steps later, so that it can reach everybody. If it arrives too late, the race waits on all computers. When that happens again and again, the game leaves more time, and the race runs on." font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">
+<defs><marker id="o" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#F89B00"/></marker><marker id="b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#5FB4E0"/></marker><marker id="r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#CE3A3F"/></marker><marker id="g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#4CC38A"/></marker></defs>
+<rect width="960" height="616" rx="14" fill="#0B4F78"/>
+<text x="30" y="40" font-size="18" fill="#FFFFFF" font-weight="600">A steady connection</text>
+<text x="30" y="64" font-size="16" fill="#C3DCEB">What you press counts a step or two later. By then it has reached everybody.</text>
+<rect x="66" y="124" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="93.0" y="150" font-size="16" fill="#C3DCEB" text-anchor="middle">1</text>
+<rect x="126" y="124" width="54" height="40" rx="6" fill="#F89B00"/>
+<text x="153.0" y="150" font-size="16" fill="#00263B" font-weight="700" text-anchor="middle">2</text>
+<rect x="186" y="124" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="213.0" y="150" font-size="16" fill="#C3DCEB" text-anchor="middle">3</text>
+<rect x="246" y="124" width="54" height="40" rx="6" fill="#F89B00"/>
+<text x="273.0" y="150" font-size="16" fill="#00263B" font-weight="700" text-anchor="middle">4</text>
+<rect x="306" y="124" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="333.0" y="150" font-size="16" fill="#C3DCEB" text-anchor="middle">5</text>
+<rect x="366" y="124" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="393.0" y="150" font-size="16" fill="#C3DCEB" text-anchor="middle">6</text>
+<rect x="426" y="124" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="453.0" y="150" font-size="16" fill="#C3DCEB" text-anchor="middle">7</text>
+<rect x="486" y="124" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="513.0" y="150" font-size="16" fill="#C3DCEB" text-anchor="middle">8</text>
+<rect x="546" y="124" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="573.0" y="150" font-size="16" fill="#C3DCEB" text-anchor="middle">9</text>
+<rect x="606" y="124" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="633.0" y="150" font-size="16" fill="#C3DCEB" text-anchor="middle">10</text>
+<rect x="666" y="124" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="693.0" y="150" font-size="16" fill="#C3DCEB" text-anchor="middle">11</text>
+<rect x="726" y="124" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="753.0" y="150" font-size="16" fill="#C3DCEB" text-anchor="middle">12</text>
+<rect x="786" y="124" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="813.0" y="150" font-size="16" fill="#C3DCEB" text-anchor="middle">13</text>
+<rect x="846" y="124" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="873.0" y="150" font-size="16" fill="#C3DCEB" text-anchor="middle">14</text>
+<path d="M153.0 120C173.0 88 253.0 88 273.0 118" fill="none" stroke="#F89B00" stroke-width="2.5" marker-end="url(#o)"/>
+<text x="153.0" y="185" font-size="16" fill="#F89B00" font-weight="600" text-anchor="middle">you press</text>
+<text x="273.0" y="185" font-size="16" fill="#F89B00" font-weight="600" text-anchor="middle">it counts</text>
+<text x="30" y="230" font-size="18" fill="#FFFFFF" font-weight="600">The connection goes quiet for a moment</text>
+<text x="30" y="254" font-size="16" fill="#C3DCEB">What you pressed comes too late for step 4, so the race stops on all computers.</text>
+<rect x="66" y="314" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="93.0" y="340" font-size="16" fill="#C3DCEB" text-anchor="middle">1</text>
+<rect x="126" y="314" width="54" height="40" rx="6" fill="#F89B00"/>
+<text x="153.0" y="340" font-size="16" fill="#00263B" font-weight="700" text-anchor="middle">2</text>
+<rect x="186" y="314" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="213.0" y="340" font-size="16" fill="#C3DCEB" text-anchor="middle">3</text>
+<rect x="247" y="315" width="172" height="38" rx="6" fill="none" stroke="#CE3A3F" stroke-width="2.5" stroke-dasharray="6 5"/>
+<text x="333.0" y="340" font-size="16" fill="#FFFFFF" font-weight="600" text-anchor="middle">the race waits</text>
+<rect x="426" y="314" width="54" height="40" rx="6" fill="#F89B00"/>
+<text x="453.0" y="340" font-size="16" fill="#00263B" font-weight="700" text-anchor="middle">4</text>
+<rect x="486" y="314" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="513.0" y="340" font-size="16" fill="#C3DCEB" text-anchor="middle">5</text>
+<rect x="546" y="314" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="573.0" y="340" font-size="16" fill="#C3DCEB" text-anchor="middle">6</text>
+<rect x="606" y="314" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="633.0" y="340" font-size="16" fill="#C3DCEB" text-anchor="middle">7</text>
+<rect x="666" y="314" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="693.0" y="340" font-size="16" fill="#C3DCEB" text-anchor="middle">8</text>
+<rect x="726" y="314" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="753.0" y="340" font-size="16" fill="#C3DCEB" text-anchor="middle">9</text>
+<rect x="786" y="314" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="813.0" y="340" font-size="16" fill="#C3DCEB" text-anchor="middle">10</text>
+<rect x="846" y="314" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="873.0" y="340" font-size="16" fill="#C3DCEB" text-anchor="middle">11</text>
+<path d="M153.0 310C173.0 278 433.0 278 453.0 308" fill="none" stroke="#F89B00" stroke-width="2.5" marker-end="url(#o)"/>
+<text x="153.0" y="375" font-size="16" fill="#F89B00" font-weight="600" text-anchor="middle">you press</text>
+<text x="453.0" y="375" font-size="16" fill="#F89B00" font-weight="600" text-anchor="middle">it counts</text>
+<rect x="200" y="360" width="205" height="22" rx="4" fill="#CE3A3F"/>
+<text x="302.5" y="376" font-size="15" fill="#FFFFFF" font-weight="600" text-anchor="middle">connection is quiet</text>
+<text x="30" y="420" font-size="18" fill="#FFFFFF" font-weight="600">When that happens again and again</text>
+<text x="30" y="444" font-size="16" fill="#C3DCEB">The game leaves more time, for everybody alike. The gap fits in, and the race runs on.</text>
+<rect x="66" y="504" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="93.0" y="530" font-size="16" fill="#C3DCEB" text-anchor="middle">1</text>
+<rect x="126" y="504" width="54" height="40" rx="6" fill="#F89B00"/>
+<text x="153.0" y="530" font-size="16" fill="#00263B" font-weight="700" text-anchor="middle">2</text>
+<rect x="186" y="504" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="213.0" y="530" font-size="16" fill="#C3DCEB" text-anchor="middle">3</text>
+<rect x="246" y="504" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="273.0" y="530" font-size="16" fill="#C3DCEB" text-anchor="middle">4</text>
+<rect x="306" y="504" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="333.0" y="530" font-size="16" fill="#C3DCEB" text-anchor="middle">5</text>
+<rect x="366" y="504" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="393.0" y="530" font-size="16" fill="#C3DCEB" text-anchor="middle">6</text>
+<rect x="426" y="504" width="54" height="40" rx="6" fill="#F89B00"/>
+<text x="453.0" y="530" font-size="16" fill="#00263B" font-weight="700" text-anchor="middle">7</text>
+<rect x="486" y="504" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="513.0" y="530" font-size="16" fill="#C3DCEB" text-anchor="middle">8</text>
+<rect x="546" y="504" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="573.0" y="530" font-size="16" fill="#C3DCEB" text-anchor="middle">9</text>
+<rect x="606" y="504" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="633.0" y="530" font-size="16" fill="#C3DCEB" text-anchor="middle">10</text>
+<rect x="666" y="504" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="693.0" y="530" font-size="16" fill="#C3DCEB" text-anchor="middle">11</text>
+<rect x="726" y="504" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="753.0" y="530" font-size="16" fill="#C3DCEB" text-anchor="middle">12</text>
+<rect x="786" y="504" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="813.0" y="530" font-size="16" fill="#C3DCEB" text-anchor="middle">13</text>
+<rect x="846" y="504" width="54" height="40" rx="6" fill="#00263B"/>
+<text x="873.0" y="530" font-size="16" fill="#C3DCEB" text-anchor="middle">14</text>
+<path d="M153.0 500C173.0 468 433.0 468 453.0 498" fill="none" stroke="#F89B00" stroke-width="2.5" marker-end="url(#o)"/>
+<text x="153.0" y="565" font-size="16" fill="#F89B00" font-weight="600" text-anchor="middle">you press</text>
+<text x="453.0" y="565" font-size="16" fill="#F89B00" font-weight="600" text-anchor="middle">it counts</text>
+<rect x="200" y="550" width="205" height="22" rx="4" fill="#CE3A3F"/>
+<text x="302.5" y="566" font-size="15" fill="#FFFFFF" font-weight="600" text-anchor="middle">connection is quiet</text>
+<text x="480" y="596" font-size="15" fill="#C3DCEB" text-anchor="middle">Each box is a step of the race. There are 30 in a second.</text>
+</svg>
