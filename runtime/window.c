@@ -67,6 +67,8 @@ static void events(void) {
     SDL_Event e;
     while (SDL_PollEvent(&e)) switch (e.type) {
     case SDL_EVENT_QUIT: g_quit = true; break;
+    case SDL_EVENT_WINDOW_ENTER_FULLSCREEN: SDL_HideCursor(); break;
+    case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN: SDL_ShowCursor(); break;
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: render_resize(e.window.data1, e.window.data2); break;
     case SDL_EVENT_GAMEPAD_ADDED:
         for (int i = 0; i < 2; i++) if (!pads[i]) { pads[i] = SDL_OpenGamepad(e.gdevice.which); break; }
@@ -241,6 +243,7 @@ const HostApi *window_init(int argc, char **argv) {
     win = SDL_CreateWindow("Rollcage Stage II", g_render.width, g_render.height, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (full ? SDL_WINDOW_FULLSCREEN : 0));
     if (!win) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return NULL; }
     window_icon(win);
+    if (full) SDL_HideCursor();
     SDL_GetWindowSizeInPixels(win, &g_render.width, &g_render.height);
     if (!render_init(win)) return NULL;
     SDL_AudioSpec sp = {SDL_AUDIO_S16, 2, 44100};

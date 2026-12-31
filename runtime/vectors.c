@@ -89,6 +89,30 @@ static int utf8(const char *s) {
     if (p[0] >> 5 == 6) return (p[0] & 31) << 6 | (p[1] & 63);
     return p[0] >> 4 == 14 ? (p[0] & 15) << 12 | (p[1] & 63) << 6 | (p[2] & 63) : 0;
 }
+/* An outline of the mod's own, as if it were a character of the font: 1000 units for each of its own, y up. */
+static stbtt_vertex *shape_of(const char *d, int *n, int *x0, int *y0, int *x1, int *y1) {
+    enum { UNIT = 1000, MOST = 32 };
+    char *t = NULL; stbtt_vertex *v = NULL; int k = 0;
+    if (SDL_asprintf(&t, "<svg width=\"1\" height=\"1\" viewBox=\"0 0 1 1\"><path d=\"%s\"/></svg>", d) < 0) return NULL;
+    NSVGimage *im = nsvgParse(t, "px", 96); const NSVGshape *s = im ? im->shapes : NULL;
+    SDL_free(t);
+    if (s && s->bounds[0] >= -MOST && s->bounds[1] >= -MOST && s->bounds[2] <= MOST && s->bounds[3] <= MOST && s->bounds[2] > s->bounds[0] && s->bounds[3] > s->bounds[1]) {
+        #define AT(F) (short)lrintf((F) * UNIT)
+        *x0 = AT(s->bounds[0]); *x1 = AT(s->bounds[2]); *y0 = AT(-s->bounds[3]); *y1 = AT(-s->bounds[1]);
+        for (const NSVGpath *p = s->paths; p; p = p->next) k += 1 + (p->npts - 1) / 3;
+        if (!(v = malloc((size_t)k * sizeof *v))) rs_fatal("out of memory");
+        k = 0;
+        for (const NSVGpath *p = s->paths; p; p = p->next) {
+            const float *q = p->pts;
+            v[k++] = (stbtt_vertex){.type = STBTT_vmove, .x = AT(q[0]), .y = AT(-q[1])};
+            for (int i = 1; i + 2 < p->npts; i += 3) v[k++] = (stbtt_vertex){.type = STBTT_vcubic, .cx = AT(q[i * 2]), .cy = AT(-q[i * 2 + 1]), .cx1 = AT(q[i * 2 + 2]), .cy1 = AT(-q[i * 2 + 3]), .x = AT(q[i * 2 + 4]), .y = AT(-q[i * 2 + 5])};
+        }
+        #undef AT
+    }
+    nsvgDelete(im);
+    *n = k;
+    return v;
+}
 static int by_value(const void *a, const void *b) { float x = *(const float *)a, y = *(const float *)b; return (x > y) - (x < y); }
 static char *font_drawing(const char *path, const Json *f, const Json *group, const float at[4], char *why, size_t nw) {
     size_t size; u8 *data = SDL_LoadFile(path, &size); stbtt_fontinfo fi;
@@ -98,7 +122,8 @@ static char *font_drawing(const char *path, const Json *f, const Json *group, co
     if (*shade) numbers(json_find(f, "shadow_offset", J_ARR) ? json_find(f, "shadow_offset", J_ARR) : json_find(group, "shadow_offset", J_ARR), sh, 2);
     Text t = {0};
     put(&t, "<svg viewBox=\"0 0 %g %g\">", at[2], at[3]);
-    const Json *cells = json_find(f, "cells", J_ARR);
+    const Json *cells = json_find(f, "cells", J_ARR), *shapes = json_find(f, "shapes", J_OBJ);
+    if (!shapes) shapes = json_find(group, "shapes", J_OBJ);
     for (int pass = 0; pass < 2; pass++) {               /* first the usual width of a character, then the drawing */
         float usual = 1;
         if (pass && n) { qsort(scale, (size_t)n, sizeof *scale, by_value); usual = scale[n / 2]; }
@@ -108,7 +133,9 @@ static char *font_drawing(const char *path, const Json *f, const Json *group, co
             Json box = {.kind = J_ARR, .child = k ? k->next : NULL};
             based = numbers(&box, b, 5);                 /* with the line it stands on: what hangs below that is fitted on its own */
             if (!k || k->kind != J_STR || (!based && !numbers(&box, b, 4))) { snprintf(why, nw, "a cell is not [\"character\", x, y, width, height] or that and a baseline"); break; }
-            if (!(g = stbtt_FindGlyphIndex(&fi, utf8(k->str))) || !stbtt_GetGlyphBox(&fi, g, &x0, &y0, &x1, &y1)) { if (!pass) printf("mods: %s has no character %s\n", path, k->str); continue; }
+            const char *own = json_str(shapes, k->str, NULL); stbtt_vertex *v = NULL; int nv = 0;
+            if (own && !(v = shape_of(own, &nv, &x0, &y0, &x1, &y1))) { snprintf(why, nw, "the shape of \"%s\" is not a path of at most 32 by 32", k->str); break; }
+            if (!own && (!(g = stbtt_FindGlyphIndex(&fi, utf8(k->str))) || !stbtt_GetGlyphBox(&fi, g, &x0, &y0, &x1, &y1))) { if (!pass) printf("mods: %s has no character %s\n", path, k->str); continue; }
             float gx0 = (float)x0 + lean * (float)y0, gx1 = (float)x1 + lean * (float)y1;             /* of a leaning character, roughly */
             float w = b[2] - 2 * line - fabsf(sh[0]), h = b[3] - 2 * line - fabsf(sh[1]), ky = h / (float)(y1 - y0), kx = w / (gx1 - gx0);
             float hang = ky;
@@ -116,11 +143,11 @@ static char *font_drawing(const char *path, const Json *f, const Json *group, co
                 float up = b[4] - (b[1] + line + (sh[1] < 0 ? -sh[1] : 0));
                 ky = up / (float)y1; hang = y0 < 0 ? SDL_clamp((h - up) / (float)-y0, 0, ky) : ky;
             }
-            if (!pass) { if (n < 256) scale[n++] = kx / ky; continue; }
+            if (!pass) { if (n < 256 && !own) scale[n++] = kx / ky; free(v); continue; }
             float r = kx / ky / usual;
-            if (r > 1.25f) kx *= 1.25f / r;               /* a full stop does not become a bar */
+            if (r > 1.25f && !own) kx *= 1.25f / r;       /* a full stop does not become a bar */
             float ox = b[0] - at[0] + line + (sh[0] < 0 ? -sh[0] : 0) + (w - kx * (gx1 - gx0)) / 2 - gx0 * kx, oy = b[1] - at[1] + line + (sh[1] < 0 ? -sh[1] : 0) + (float)y1 * ky;
-            stbtt_vertex *v; int nv = stbtt_GetGlyphShape(&fi, g, &v);
+            if (!own) nv = stbtt_GetGlyphShape(&fi, g, &v);
             for (int layer = 0; layer < 3; layer++) {
                 float dx = layer ? 0 : sh[0], dy = layer ? 0 : sh[1];
                 if ((layer == 0 && !*shade) || (layer == 1 && !*stroke)) continue;
@@ -137,7 +164,7 @@ static char *font_drawing(const char *path, const Json *f, const Json *group, co
                 if (layer < 2 && line > 0) put(&t, " stroke=\"%s\" stroke-width=\"%g\"", layer ? stroke : shade, (double)line * 2);
                 put(&t, "/>");
             }
-            stbtt_FreeShape(&fi, v);
+            if (own) free(v); else stbtt_FreeShape(&fi, v);
         }
     }
     put(&t, "</svg>");

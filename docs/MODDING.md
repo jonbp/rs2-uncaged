@@ -182,6 +182,12 @@ same height above the line. Outline and shadow count as part of the box. Stay in
 original's own area, and leave its empty columns empty: the game draws from even columns
 only, so a letter that starts on an odd one also shows the last column of the one before.
 
+Where the font's character does not look like the game's, draw it yourself: `shapes` gives
+an SVG path for a character, such as `"shapes": {"I": "M0-5H2.4V0H0Z"}`. The unit is up to you,
+as long as it stays within 32 by 32, and y = 0 is the line it stands on. The path is fitted
+into the box like a character of the font, but always fills its width. Holes go
+anticlockwise and everything else clockwise.
+
 **Screens** are laid over a full picture the game copies to the screen, such as a loading
 screen. Where the drawing is transparent, the original stays visible.
 
