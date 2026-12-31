@@ -104,7 +104,7 @@ Player 1 has the keyboard and the first gamepad, and can use either. Player 2 ne
 | F11, or Alt+Enter | Fullscreen |
 | F12 | Save a picture of the screen in the data folder |
 | M | Sound off and on |
-| Tab | Hold to fast-forward. With others: hold to see who is there and how far away they are |
+| Tab | Hold to fast-forward. With others: hold to see places, points and connections |
 
 ### Play with others
 
@@ -122,9 +122,10 @@ Up to five players can race each other, each on their own computer. Everybody ne
 - **When you have finished** before the others, a list shows who is still racing and in which lap. If you are out of a race before its end, you see another player's car.
 - **Results.** The list at the end has all players and the computer's cars, with their times or points. In the campaign it comes on the waiting screen, after the game's own points. While you wait, Triangle shows it again. The host then gets the game's own winner screen, which has room for two: the host and the best of the others.
 - **Pausing.** Only the host can pause, and then the race stops for everybody.
-- **Names** are above the other players' cars, and next to them the time that a message takes to them and back, in milliseconds (ping). *Names above the cars* turns them off, for you only. Hold Tab for a list of all players with the same times.
+- **Names** are above the other players' cars, and next to them the connection: the time that a message takes to them and back, in milliseconds (ping), and one to four bars. *Names above the cars* turns them off, for you only.
+- **Tab** shows a list for as long as you hold it: during a race everybody's place, lap, points or goals and connection, otherwise who is there and what they are doing.
 - **Over the internet**, the host's router has to pass TCP port 25022 on to the host's computer, which is called port forwarding. The others then join at the host's internet address. In a home network nothing has to be set up, but the host's firewall may ask whether the program can be reached from outside: allow it.
-- **Slow connections.** What you do counts a little later the further away the others are, so that all computers can keep in step. It is hard to notice at home, and about a tenth of a second at 80 ms there and back. If a connection stops for a moment, the race waits.
+- **Slow connections.** What you do counts a little later the further away the others are, so that all computers can keep in step. It is hard to notice at home, and about a tenth of a second at 80 ms there and back. If a connection stops for a moment, the race waits, which looks like a dropped frame on all computers. Wi-Fi can do that several times a second even when the ping is low: the bars count it, so somebody with few bars and a low ping has such a connection. The game then lets everybody's controls count a little later still, up to a sixth of a second, so that the race runs evenly. A network cable is better than that, above all for the host. After each race `rs2.log` in the data folder says how often it had to wait, and for whom.
 
 Nothing is encrypted, and there is no password: whoever knows the address can join while you host. Only the players' names and cars, the chosen race, the controls, and for those who wait the picture of the host's game are sent, and nothing goes to anybody but the players. The picture needs up to 150 KB a second for each player who waits.
 

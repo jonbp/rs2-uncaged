@@ -3,11 +3,12 @@
 #pragma once
 #include <SDL3/SDL.h>
 typedef enum { F_TITLE, F_TEXT, F_COUNT } Font;                               /* titles have no accented letters: use F_TEXT for names */
-/* Buttons as pictures, for use in any text: they count as letters. Text from others must not have control characters in it. */
+/* Small pictures for use in any text: they count as letters. Text from others must not have control characters in it. */
 #define UI_CROSS "\1"
 #define UI_TRIANGLE "\2"
 #define UI_SQUARE "\3"
 #define UI_TAB "\4"
+enum { UI_SIGNAL = 4 };                                    /* + 1 to 4: the letter for a signal with that many bars */
 #define UI_LEAN 0.45f                                                        /* of the bars in the logo, and of titles */
 bool ui_init(SDL_Renderer *r);
 void ui_quit(void);

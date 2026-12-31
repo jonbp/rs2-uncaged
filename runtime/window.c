@@ -172,6 +172,7 @@ static void vblank(void) {
     }
     next_ns += period;
 }
+void window_pictures(u64 *shown, u64 *late) { *shown = pace.n; *late = pace.late; }
 void window_report(void) {
     if (!pace.n) return;
     double n = (double)pace.n;

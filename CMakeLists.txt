@@ -46,7 +46,8 @@ foreach(f title:Orbitron-Black text:Inter-Medium)
   list(APPEND SPV ${o})
 endforeach()
 
-foreach(f cross:mods/vector-ui/vectors/button-cross triangle:mods/vector-ui/vectors/button-triangle square:assets/buttons/square tab:assets/buttons/tab)
+foreach(f cross:mods/vector-ui/vectors/button-cross triangle:mods/vector-ui/vectors/button-triangle square:assets/buttons/square tab:assets/buttons/tab
+    signal_1:assets/buttons/signal-1 signal_2:assets/buttons/signal-2 signal_3:assets/buttons/signal-3 signal_4:assets/buttons/signal-4)
   string(REPLACE ":" ";" f ${f})
   list(GET f 0 n)
   list(GET f 1 t)

@@ -12,7 +12,9 @@ Race against up to four others over a network, each on their own computer with t
 - All games, tracks and cars can be chosen while you host, whatever you have won. Your own progress does not change. The Type I and Type II campaigns stay limited to cars of that type, for everybody.
 - Who waits sees the host's screen in a small picture, which Square makes larger.
 - A list of who is still racing when you have finished before the others, and a list of results after every shared race, with times or points.
-- Names above the other players' cars, with their ping. *Names above the cars* on the Multiplayer page turns them off. Hold Tab for a list of all players.
+- Names above the other players' cars, with their ping in milliseconds and bars. *Names above the cars* on the Multiplayer page turns them off.
+- Hold Tab for a list of everybody's place, lap, points and connection.
+- Races run evenly over Wi-Fi that stops for a moment again and again, and the log says who the others had to wait for.
 - `--host`, `--join`, `--port`, `--name`, `--car` and `--names` do the same from the command line.
 
 Two players on one computer still share a split screen, as before.

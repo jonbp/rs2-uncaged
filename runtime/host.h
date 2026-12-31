@@ -14,4 +14,5 @@ bool script_has_pad(int pad);
 bool script_shot(void);
 const char *script_shot_dir(void);
 void window_report(void);
+void window_pictures(u64 *shown, u64 *late);              /* so far; late: after more than one and a half times as long as usual */
 int launcher_main(int argc, char **argv);

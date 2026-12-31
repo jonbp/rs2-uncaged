@@ -17,6 +17,10 @@
 #include "button_triangle.h"
 #include "button_square.h"
 #include "button_tab.h"
+#include "button_signal_1.h"
+#include "button_signal_2.h"
+#include "button_signal_3.h"
+#include "button_signal_4.h"
 
 static SDL_Renderer *ren;
 static float S = 1;                                      /* pixels per unit */
@@ -90,10 +94,11 @@ static int next_char(const char **s) {
     *s = (const char *)p;
     return c;
 }
-/* ---- buttons in a text ---- */
-enum { ICON = F_COUNT, ICONS = 4 };                      /* in place of a font; the characters 1 to 4 */
+/* ---- pictures in a text ---- */
+enum { ICON = F_COUNT, ICONS = 8 };                      /* in place of a font; the characters 1 to 8 */
 static const struct { const unsigned char *svg; size_t n; } icon_file[ICONS] = {
-    {button_cross, sizeof button_cross}, {button_triangle, sizeof button_triangle}, {button_square, sizeof button_square}, {button_tab, sizeof button_tab}};
+    {button_cross, sizeof button_cross}, {button_triangle, sizeof button_triangle}, {button_square, sizeof button_square}, {button_tab, sizeof button_tab},
+    {button_signal_1, sizeof button_signal_1}, {button_signal_2, sizeof button_signal_2}, {button_signal_3, sizeof button_signal_3}, {button_signal_4, sizeof button_signal_4}};
 static NSVGimage *icon[ICONS];
 static bool is_icon(int c) { return c >= 1 && c <= ICONS && icon[c - 1]; }
 static bool load_icons(void) {

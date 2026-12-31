@@ -2,13 +2,14 @@
 #pragma once
 #include "recomp.h"
 #include <SDL3/SDL.h>
-enum { OVERLAY_CARS = 5 };
+enum { OVERLAY_CARS = 5, BOARD_ROWS = 8 };
 extern bool g_names;                                   /* names above the cars: --names */
 extern u32 g_overlay_view;                             /* counts the views of the track that the game has worked out */
 void overlay_note(const char *text);                   /* a line at the top left; "" for none */
 void overlay_panel(const char *title, const char *text);      /* in the middle; "" for none */
-typedef struct { char place[4], name[40], more[32], value[16]; bool mine; } BoardRow;      /* more: less bright, between the name and the value */
-void overlay_board(const char *title, const BoardRow *row, int n, const char *text);      /* a list in the same place, with the text below it */
+typedef struct { char place[4], name[40], more[32], score[16], value[16]; bool mine; } BoardRow;      /* more: less bright, behind the name */
+/* A list in the same place, with the text below it; NULL: no text, and at the bottom edge. heads: what is above the scores and the values, or NULL. */
+void overlay_board(const char *title, const char *const heads[2], const BoardRow *row, int n, const char *text);
 void overlay_name(int car, const char *name, const char *more);      /* "" for none; more: smaller, behind the name */
 /* A picture of 4:3 with a title: at the bottom right, or large in the middle. px: 0xAARRGGBB, w by h, and has to stay there; no: another number whenever it has changed. NULL: none */
 void overlay_picture(const char *title, const u32 *px, int w, int h, u32 no, bool large);
