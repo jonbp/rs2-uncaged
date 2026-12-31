@@ -1028,7 +1028,7 @@ bool render_frame(double when, int how) {
     else { finish(prv); finish(cur); }
     int shown = live ? prv->surf : d.y >> 8 & 1;
     if (!cur->cleared || when - (double)cur->vb >= 8) reset_frame(cur);                 /* movies and loading screens draw piecemeal */
-    SDL_GPUTexture *text = overlay_prepare(dev, cmd, out_h);
+    const bool over = overlay_prepare(dev, cmd, out_h);
     /* show the framebuffer the guest is displaying */
     SDL_GPUColorTargetInfo ct = {.texture = t_out, .load_op = SDL_GPU_LOADOP_CLEAR, .store_op = SDL_GPU_STOREOP_STORE, .clear_color = {0, 0, 0, 1}};
     rp = SDL_BeginGPURenderPass(cmd, &ct, 1, NULL);
@@ -1041,10 +1041,10 @@ bool render_frame(double when, int how) {
             blit(p_show, 0, 0, (float)out_w, (float)out_h, s, 1, 0, 0, t_surf[shown], 0);
         }
     }
-    OverlayQuad q[OVERLAY_CARS + 2];
+    OverlayQuad q[OVERLAY_QUADS];
     const Frame *seen = prv->cleared && (live || prv->surf == shown) ? prv : cur;
-    const int nq = text ? overlay_quads(q, SDL_arraysize(q), is_scene(seen) ? seen->view : 0, live ? cur->view : seen->view, t, out_w, out_h, sx, sy, ox) : 0;
-    for (int i = 0; i < nq; i++) blit(p_over, q[i].x0, q[i].y0, q[i].x1, q[i].y1, (float[4]){q[i].u0, q[i].v0, q[i].u1, q[i].v1}, 0, 0, 0, text, q[i].alpha);
+    const int nq = over ? overlay_quads(q, SDL_arraysize(q), is_scene(seen) ? seen->view : 0, live ? cur->view : seen->view, t, out_w, out_h, sx, sy, ox) : 0;
+    for (int i = 0; i < nq; i++) blit(p_over, q[i].x0, q[i].y0, q[i].x1, q[i].y1, (float[4]){q[i].u0, q[i].v0, q[i].u1, q[i].v1}, 0, 0, 0, q[i].tex, q[i].alpha);
     SDL_EndGPURenderPass(rp); rp = NULL;
     if (sw) SDL_BlitGPUTexture(cmd, &(SDL_GPUBlitInfo){.source = {.texture = t_out, .w = (Uint32)out_w, .h = (Uint32)out_h}, .destination = {.texture = sw, .w = sw_w, .h = sw_h},
                                                        .load_op = SDL_GPU_LOADOP_DONT_CARE, .filter = SDL_GPU_FILTER_LINEAR});

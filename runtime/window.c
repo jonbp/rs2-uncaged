@@ -77,11 +77,11 @@ static void events(void) {
     case SDL_EVENT_KEY_DOWN:
         if (e.key.repeat) break;
         if (e.key.scancode == SDL_SCANCODE_F11 || (e.key.scancode == SDL_SCANCODE_RETURN && e.key.mod & SDL_KMOD_ALT)) SDL_SetWindowFullscreen(win, !(SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN));
-        else if (e.key.scancode == SDL_SCANCODE_TAB) turbo = true;
+        else if (e.key.scancode == SDL_SCANCODE_TAB) { if (online_wanted()) online_list(true); else turbo = true; }      /* nobody can be faster than the others */
         else if (e.key.scancode == SDL_SCANCODE_F12) screenshot(data_path(""), g_frame);
         else if (e.key.scancode == SDL_SCANCODE_M) muted = !muted;
         break;
-    case SDL_EVENT_KEY_UP: if (e.key.scancode == SDL_SCANCODE_TAB) turbo = false; break;
+    case SDL_EVENT_KEY_UP: if (e.key.scancode == SDL_SCANCODE_TAB) { turbo = false; online_list(false); } break;
     }
 }
 static u64 refresh_ns(void) {

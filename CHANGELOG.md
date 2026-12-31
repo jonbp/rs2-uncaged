@@ -8,9 +8,11 @@ Race against up to four others over a network, each on their own computer with t
 
 ### Added
 
-- *Multiplayer*, a new page in the launcher. One player chooses *Host a game* and picks the races in the game's own menus. The others choose *Join a game*, type in the host's address, choose a car while they wait, and are in the next race. Up to five players can take part, and the computer drives the other cars. Single races, leagues, tournaments and combat all work, and the games for two players are open to all five. [How to play with others](README.md#play-with-others) says more.
-- A list of results after every shared race, for all players, with times or points.
-- Names above the other players' cars. *Names above the cars* on the Multiplayer page turns them off.
+- *Multiplayer*, a new page in the launcher. One player chooses *Host a game* and picks the races in the game's own menus. The others choose *Join a game*, type in the host's address, choose a car while they wait, and are in the next race. Up to five players can take part, and the computer drives the other cars. Campaigns, single races, tournaments, combat and the other games for two players are open to all five. [How to play with others](README.md#play-with-others) says more.
+- All games, tracks and cars can be chosen while you host, whatever you have won. Your own progress does not change. The Type I and Type II campaigns stay limited to cars of that type, for everybody.
+- Who waits sees the host's screen in a small picture, which Square makes larger.
+- A list of who is still racing when you have finished before the others, and a list of results after every shared race, with times or points.
+- Names above the other players' cars, with their ping. *Names above the cars* on the Multiplayer page turns them off. Hold Tab for a list of all players.
 - `--host`, `--join`, `--port`, `--name`, `--car` and `--names` do the same from the command line.
 
 Two players on one computer still share a split screen, as before.

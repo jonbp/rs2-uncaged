@@ -104,25 +104,29 @@ Player 1 has the keyboard and the first gamepad, and can use either. Player 2 ne
 | F11, or Alt+Enter | Fullscreen |
 | F12 | Save a picture of the screen in the data folder |
 | M | Sound off and on |
-| Tab | Hold to fast-forward |
+| Tab | Hold to fast-forward. With others: hold to see who is there and how far away they are |
 
 ### Play with others
 
 Up to five players can race each other, each on their own computer. Everybody needs this program in the same version, their own disc image, and the same mods if those change cars, tracks or the way the game plays.
 
 1. One player opens the launcher's Multiplayer page and chooses *Host a game*. The game starts as always, and the host's address is at the top of its menus.
-2. The others choose *Join a game* and type in that address. They wait in the game's own screen for choosing a car: the one on the screen is theirs. All cars can be chosen.
+2. The others choose *Join a game* and type in that address. They wait in the game's own screen for choosing a car: the one on the screen is theirs. In a corner they see what the host is doing.
 3. The host picks a race in the game's own menus. It starts for everybody who is there. After the race everybody sees who won, and the host picks the next one while the others can change their cars.
 
-- **Which races?** All kinds where cars race or fight each other: single races, leagues, tournaments and combat. In the games for one player, the computer drives the cars that are left. The games for two players are for everybody who has joined. Time attack and training are for the host alone, and the others wait.
+- **Which races?** All kinds where cars race or fight each other: campaigns, arcade, Survivor, single races, tournaments, Pursuit, Demolition, combat and Rubble Soccer. In the games for one player, the computer drives the cars that are left. The games for two players are for everybody who has joined. Time attack, training, Scramble and Demolition for one player are for the host alone, and the others watch.
+- **Everything is unlocked** while you host: all games, tracks and cars. What you have really won stays as it is, and is what you see when you play alone. The Type I and Type II campaigns are only for cars of that type, as in the original. If yours is another, you get the same car in the right type, and yours comes back afterwards.
+- **The host's screen.** While you wait, a small picture shows what the host sees: the menus, a game for one, or the race you have come too late for. Square makes it larger and smaller.
+- **Pursuit** with three or more players starts with everybody the same distance apart. Who is caught is out, and the last one wins.
 - **Joining and leaving.** You can join at any time and are in the next race. If somebody leaves, the computer takes over their car. If the host leaves, the game is over for all.
+- **When you have finished** before the others, a list shows who is still racing and in which lap. If you are out of a race before its end, you see another player's car.
 - **Results.** The list at the end has all players and the computer's cars, with their times or points. In the campaign it comes on the waiting screen, after the game's own points. While you wait, Triangle shows it again. The host then gets the game's own winner screen, which has room for two: the host and the best of the others.
 - **Pausing.** Only the host can pause, and then the race stops for everybody.
-- **Names** are above the other players' cars. *Names above the cars* turns them off, for you only.
+- **Names** are above the other players' cars, and next to them the time that a message takes to them and back, in milliseconds (ping). *Names above the cars* turns them off, for you only. Hold Tab for a list of all players with the same times.
 - **Over the internet**, the host's router has to pass TCP port 25022 on to the host's computer, which is called port forwarding. The others then join at the host's internet address. In a home network nothing has to be set up, but the host's firewall may ask whether the program can be reached from outside: allow it.
 - **Slow connections.** What you do counts a little later the further away the others are, so that all computers can keep in step. It is hard to notice at home, and about a tenth of a second at 80 ms there and back. If a connection stops for a moment, the race waits.
 
-Nothing is encrypted, and there is no password: whoever knows the address can join while you host. Only the players' names and cars, the chosen race and the controls are sent, and nothing goes to anybody but the players.
+Nothing is encrypted, and there is no password: whoever knows the address can join while you host. Only the players' names and cars, the chosen race, the controls, and for those who wait the picture of the host's game are sent, and nothing goes to anybody but the players. The picture needs up to 150 KB a second for each player who waits.
 
 ### Where your files are
 
@@ -181,7 +185,7 @@ Mods with a `library` contain code that runs with the same access to your comput
 - **The longer view covers the track itself.** Trees, lamps and other objects still appear at the distance the game chose. On foggy tracks there is little to gain, because the fog hides what is far away.
 - **Two players on one computer need two gamepads.** The first gamepad always belongs to player 1, so one player cannot use the keyboard while the other has the only gamepad.
 - **Five players at most.** The game has room for five cars in a race.
-- **Playing with others is new.** It has been tested with several copies of the game on one computer, also with a delay like that of the internet, but not yet between different computers.
+- **Playing with others is new.** It has been tested between two computers at home, and with several copies of the game on one computer, also with a delay like that of the internet, but not yet over the internet itself.
 - **Not every track has been played to the end.** Each one has been through an automatic test, but only of its first seconds.
 
 ## How it works
