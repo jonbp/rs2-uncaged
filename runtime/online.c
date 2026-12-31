@@ -216,12 +216,13 @@ static void came(const Inputs *in, int slot, u32 s) {
  * a step earlier again when nothing has happened for a while. Every player sends one thing for
  * each step in any case, so this changes nothing about the race being the same everywhere. */
 enum { MOST_DELAY = 5, SETTLED = 90 };                   /* steps; from which step on a race runs evenly */
-static u64 last_stop, calm_since, calm; static int hopeless;      /* calm: how long nothing has to happen, in ns */
+static u64 last_stop, calm_since, calm;                  /* calm: how long nothing has to happen, in ns */
 static float tick_ms(void) { return 2 * (float)vblank_ns() / 1e6f; }
 static void set_delay(int d) {
     u8 m[3];
     race.delay = d; stops.least = SDL_min(stops.least, d); stops.most = SDL_max(stops.most, d); calm_since = now_ns();
     p16(m, run); m[2] = (u8)d;
+    printf("online: from step %u on, what players do counts %d steps later\n", step, d);
     to_all(DELAY, m, 3, 0);
 }
 static void held_up(float ms) {                          /* the host: somebody has had to wait */
@@ -231,11 +232,9 @@ static void held_up(float ms) {                          /* the host: somebody h
     if (t - last_stop < 300000000u) return;              /* the same gap, on another computer */
     const bool again = t - last_stop < 5000000000u;
     last_stop = t;
-    if (!again || hopeless > 20) return;
-    if (race.delay < most) {
-        if (stops.most > race.delay) calm = SDL_min(calm * 2, 160000000000u);      /* it was too early to go back */
-        set_delay(SDL_min(race.delay + (ms > tick_ms() ? 2 : 1), most));
-    } else if (++hopeless > 20) set_delay(race.first);   /* it does not help: maybe a computer is too slow */
+    if (!again || race.delay >= most) return;            /* it stays at the most then: going back would only make it stop more often */
+    if (stops.most > race.delay) calm = SDL_min(calm * 2, 160000000000u);          /* it was too early to go back */
+    set_delay(SDL_min(race.delay + (ms > tick_ms() ? 2 : 1), most));
 }
 static void calm_down(void) { if (!fixed_delay && race.delay > race.least && now_ns() - calm_since > calm) set_delay(race.delay - 1); }
 static void race_report(void) {
@@ -819,7 +818,7 @@ static void before_setup(Rs2Regs *r, void *u) {          /* the race is about to
     inputs_of(run);
     for (int i = 0; i < CARS; i++) film_gone[i] = ~0u;
     memset(&stops, 0, sizeof stops); stops.least = stops.most = race.delay; window_pictures(&stops.shown, &stops.late);
-    calm = 20000000000u; calm_since = now_ns(); last_stop = 0; hopeless = 0;
+    calm = 20000000000u; calm_since = now_ns(); last_stop = 0;
     const u32 seed = mix(race.seed + run) & 0x7FFFFFFF;
     wr32(V(SEED_VIEW), seed); wr32(V(SEED_RACE), seed); wr32(RACE + R_SEED, seed);
     printf("online: race %u with %d players, this is number %d, delay %d, mode %u\n", run, race.n, race.me + 1, race.delay, rd8(RACE + R_MODE)); fflush(stdout);
