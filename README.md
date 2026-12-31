@@ -7,11 +7,24 @@
 
 *Rollcage Stage II* (PlayStation, Europe, SCES-01922) for Windows, macOS and Linux, let out of the console: widescreen, smooth motion at your display's rate, a sharp picture, a longer view of the track, and mods, with a launcher to set it all up.
 
+![A race in widescreen, with an explosion on the track ahead](docs/screenshots/race.jpg)
+
 It is still the original game. The program runs the game's own code from your disc, and a runtime made for this one game takes the place of the PlayStation. Because the runtime knows the game, it can improve what a console or a general emulator has to leave alone. [How it works](#how-it-works) says more.
 
 **You need your own copy of the disc.** No files from the game are in this project or its downloads.
 
-[Download](#download) · [Play](#play) · [Mods](#mods) · [Known limits](#known-limits) · [Build it yourself](#build-it-yourself) · [Changelog](CHANGELOG.md)
+[Screenshots](#screenshots) · [Download](#download) · [Play](#play) · [Mods](#mods) · [Known limits](#known-limits) · [Build it yourself](#build-it-yourself) · [Changelog](CHANGELOG.md)
+
+## Screenshots
+
+The same moment of the same race: the console's own picture on the left, rs2-uncaged on the right.
+
+![The same view of a mountain road twice: coarse and in 4:3, then sharp and in 16:9 with more of the track to the sides](docs/screenshots/before-after.jpg)
+
+| ![The start of a race beside a harbour](docs/screenshots/start.jpg) | ![A car about to enter a tunnel under water](docs/screenshots/tunnel.jpg) |
+|---|---|
+| ![The start of a race in the desert, among wind turbines](docs/screenshots/desert.jpg) | ![The menu where you choose a car, redrawn by the Vector interface mod](docs/screenshots/menu.jpg) |
+| ![The launcher's Play page](docs/screenshots/launcher-play.jpg) | ![The launcher's Picture page](docs/screenshots/launcher-picture.jpg) |
 
 ## Features
 
@@ -164,6 +177,7 @@ Everything around that code is the same in both. The runtime does the work of th
 | `sdk/` | The one header a code mod needs |
 | `mods/vector-ui/` | The *Vector interface* mod |
 | `tools/` | Setup, disc and archive extraction, mod building, the downloads |
+| `docs/` | How to make mods, and the screenshots |
 | `assets/`, `third_party/` | The logo, icons and launcher's fonts; two small libraries for fonts and drawings |
 
 Some details that are unusual:
@@ -239,5 +253,6 @@ This project is not connected to the makers or publishers of the game.
 
 - Code, logo and icons: [MIT licence](LICENSE).
 - The drawings in `mods/vector-ui` are new, but they copy the game's designs. Those belong to the game's owners and are not covered by the licence.
+- The screenshots in `docs/screenshots` show the game. What is in them belongs to the game's owners too, and is not covered by the licence.
 - Fonts: Orbitron, Inter, Anton and Michroma, under the SIL Open Font License. The licence texts are beside the fonts, and the mod's [CREDITS.md](mods/vector-ui/CREDITS.md) lists what its lettering uses.
 - [stb_truetype](https://github.com/nothings/stb) (public domain) and [nanosvg](https://github.com/memononen/nanosvg) (zlib licence), in `third_party/`.
