@@ -254,7 +254,8 @@ addresses. `rs2_stack_arg` reads a function's fifth and later arguments.
 
 `python3 tools/build_mod.py <folder>` compiles every `.c` file in the folder. A library
 only runs on the kind of system it was built on (`.dylib` for macOS, `.so` for Linux,
-`.dll` for Windows); put one of each in the folder to support them all.
+`.dll` for Windows); put one of each in the folder to support them all. A `.dll` is for either
+x86-64 or ARM, whichever it was built on, and does not load in the other download.
 
 ### Two builds of the race code
 

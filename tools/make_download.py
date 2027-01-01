@@ -21,8 +21,16 @@ import make_app
 
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 SYSTEM = {"darwin": "macos", "win32": "windows"}.get(sys.platform, "linux")
-MACHINE = {"amd64": "x86_64", "aarch64": "arm64"}.get(platform.machine().lower(), platform.machine().lower())
 TEXTS = ("README.md", "CHANGELOG.md", "LICENSE")
+
+
+def machine(program):
+    """The processor that the program is for. MSYS2's shell is emulated on ARM, so there only the program itself is sure to tell."""
+    if SYSTEM == "windows":
+        d = open(program, "rb").read(4096)
+        return {0x8664: "x86_64", 0xAA64: "arm64"}[struct.unpack_from("<H", d, struct.unpack_from("<I", d, 0x3C)[0] + 4)[0]]
+    name = platform.machine().lower()
+    return {"amd64": "x86_64", "aarch64": "arm64"}.get(name, name)
 
 
 def imports(path):
@@ -82,7 +90,7 @@ def main():
     subprocess.run(["cmake", "--build", build], check=True)
     program = os.path.join(build, "rs2.exe" if SYSTEM == "windows" else "rs2")
 
-    name = f"rs2-uncaged-{version}-{SYSTEM}-{MACHINE}"
+    name = f"rs2-uncaged-{version}-{SYSTEM}-{machine(program)}"
     folder = os.path.join(ROOT, "build", name)
     shutil.rmtree(folder, ignore_errors=True)
     os.makedirs(folder)

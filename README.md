@@ -47,6 +47,7 @@ Get the latest version from the [Releases page](https://github.com/jonbp/rs2-unc
 | System | File | To start it |
 |---|---|---|
 | Windows 10 or 11, x86-64 | `…-windows-x86_64.zip` | Extract the zip, then open *Rollcage Stage II*. If Windows says it protected your PC, choose *More info*, then *Run anyway* |
+| Windows 11, ARM (Snapdragon) | `…-windows-arm64.zip` | The same |
 | macOS 15 or newer, Apple silicon | `…-macos-arm64.dmg` | Drag the app to Applications and open it. The first time macOS refuses: allow it in *System Settings → Privacy & Security* with *Open Anyway* |
 | Linux, x86-64 (Debian 12, Ubuntu 24.04 or newer) | `…-linux-x86_64.tar.gz` | Unpack it and run `./rs2-uncaged`. `./install.sh` adds it to your app menu, and `./install.sh --remove` takes it out again |
 
@@ -195,6 +196,7 @@ You need Python 3.9 or newer, CMake, Ninja, Clang, SDL3, `glslc` and a Vulkan dr
 | Linux (Debian 13, Ubuntu 26.04 or newer) | `sudo apt install python3 clang cmake ninja-build libsdl3-dev glslc mesa-vulkan-drivers` |
 | macOS, with [Homebrew](https://brew.sh) | `xcode-select --install`, then `brew install cmake ninja sdl3 shaderc molten-vk vulkan-loader` |
 | Windows, in the CLANG64 window of [MSYS2](https://www.msys2.org) | `pacman -S mingw-w64-clang-x86_64-{python,clang,cmake,ninja,sdl3,shaderc}` |
+| Windows on ARM, in the CLANGARM64 window of MSYS2 | `pacman -S mingw-w64-clang-aarch64-{python,clang,cmake,ninja,sdl3,shaderc}` |
 
 **Standalone**, as in the downloads. You can share this program:
 

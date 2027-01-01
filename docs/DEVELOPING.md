@@ -39,7 +39,7 @@ python3 recomp/recomp.py --standalone config/images.json disc standalone
 
 ## Checks
 
-`.github/workflows/check.yml` runs on every push and pull request. It makes the standalone build on macOS, Linux and Windows, then runs `tools/check.py`, which checks that no game files were committed, that the tools and the example mod build, that the program starts and has its icon, and that it finds out about newer versions. There is no disc there, so it cannot play the game, and it uploads nothing. To run the same check yourself:
+`.github/workflows/check.yml` runs on every push and pull request. It makes the standalone build on macOS, Linux and Windows (x86-64 and ARM), then runs `tools/check.py`, which checks that no game files were committed, that the tools and the example mod build, that the program starts and has its icon, and that it finds out about newer versions. There is no disc there, so it cannot play the game, and it uploads nothing. To run the same check yourself:
 
 ```sh
 cmake -S . -B build/check -G Ninja -DCMAKE_C_COMPILER=clang -DRS2_STANDALONE=ON
@@ -49,7 +49,7 @@ python3 tools/check.py build/check/rs2
 
 ## Releases
 
-`.github/workflows/release.yml` makes the downloads. Pushing a tag such as `v1.0.0` builds them on macOS, Linux and Windows, then starts each one on clean computers without any developer tools, and puts them on the Releases page if all of that worked. Started by hand from the Actions page, it does the same without publishing anything.
+`.github/workflows/release.yml` makes the downloads. Pushing a tag such as `v1.0.0` builds them on macOS, Linux and Windows (x86-64 and ARM), then starts each one on clean computers without any developer tools, and puts them on the Releases page if all of that worked. Started by hand from the Actions page, it does the same without publishing anything.
 
 `tools/make_download.py` makes a download: the standalone program, the libraries it needs and the *Vector interface* mod. It has no code from the game in it.
 
