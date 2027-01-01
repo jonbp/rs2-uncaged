@@ -41,6 +41,7 @@ const Setting settings_table[] = {
     {"speed", "Game", "Speed", "NTSC is 20% faster than PAL, the European disc's own speed, and keeps the race clock true. The USA disc always has NTSC speed.", C(speed_), 1},
     {"cpu", "Game", "Console processor", "A PlayStation slows down a little when there is a lot to draw.", C(cpu_), 1},
     {"lag", "Game", "Input lag", "Short shows what you press sooner. Original is for those used to earlier versions. Only if the frame rate matches the display.", C(lag_), 0},
+    {"skip-intro", "Game", "Skip intro videos", "Goes straight to the menus, without the two logos and the film. The films you win are always shown.", C(on_off), 0},
     {"volume", "Game", "Volume", "M turns the sound off and on while you play.", C(volume_), 10},
     {"updates", "Game", "Look for updates", "The launcher asks GitHub for the newest version when it starts. Nothing is downloaded.", C(on_off), 0},
     {"names", "Multiplayer", "Names above the cars", "Shows who drives which car during a race, and their ping.", C(on_off), 0},
@@ -170,7 +171,7 @@ const char *settings_chosen(const char *key) {
     return "";
 }
 int settings_args(char **out, int max) {
-    static const char *const same[] = {"size", "aspect", "smooth", "chip", "msaa", "filter", "precise", "distance", "speed", "cpu", "lag", "volume", "names"};     /* --key value */
+    static const char *const same[] = {"size", "aspect", "smooth", "chip", "msaa", "filter", "precise", "distance", "speed", "cpu", "lag", "skip-intro", "volume", "names"};     /* --key value */
     int n = 0; char b[1200];
     #define ADD(...) do { if (n < max) { snprintf(b, sizeof b, __VA_ARGS__); out[n++] = SDL_strdup(b); } } while (0)
     if (*settings_disc()) { ADD("--disc"); ADD("%s", settings_disc()); }

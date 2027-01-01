@@ -109,6 +109,7 @@ Version 1.0.0 kept them in the folder you unpacked. To go on with those saved ga
 | `--distance original\|far\|full` | How much of the track is drawn, and in what detail. The launcher starts with `far`, the command line with `original` |
 | `--speed ntsc\|pal` | `ntsc`, the default, is 20% faster than `pal`, the European disc's own speed, and keeps the race clock true to real time. The USA disc always has NTSC speed |
 | `--cpu 1..8` | Speed of the emulated processor in races. 1 is the console's, with its slowdown; the default is 2 |
+| `--skip-intro on\|off` | `on`, the default, starts without the three videos before the menus |
 | `--volume 0..100` | Sound volume |
 | `--key cross=Space` | Keyboard control |
 | `--host`, `--join ADDRESS` | Play with others: host a game, or join the one at that address |

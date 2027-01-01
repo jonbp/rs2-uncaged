@@ -11,6 +11,11 @@ void host_vblank(void) { mods_frame(); trace_frame(); host->vblank(); online_vbl
 void host_poll(void) { online_poll(); if (host->poll) host->poll(); }
 void host_audio(const s16 *s, int n) { host->audio(s, n); }
 
+/* The game plays all its videos with one function, by number: the first three are the two logos and the film
+ * before the menus, the others are won. */
+enum { PLAY_VIDEO = 0x8019FEA4, INTRO_VIDEOS = 3 };
+static void skip_intro(Rs2Regs *c, void *user) { (void)user; if (c->r[RS2_A0] < INTRO_VIDEOS) hooks_skip(); }
+
 static void usage(void) {
     puts("usage: rs2                          open the launcher\n"
          "       rs2 --play [options]         play with the launcher's settings\n"
@@ -22,6 +27,7 @@ static void usage(void) {
          "  --card FILE        saved games, as an image of a memory card (default: rs2.mcd in the data folder)\n"
          "  --speed ntsc|pal   speed of the European disc: ntsc keeps the race clock true (default), pal is slower, as on the console\n"
          "  --cpu 1..8         speed of the emulated processor (default 2; 1 = PS1, may slow down)\n"
+         "  --skip-intro on|off  start without the three videos before the menus (default on)\n"
          "  --verbose          log runtime and game debug output\n"
          "  --fullscreen       start in fullscreen (F11 toggles)\n"
          "  --size WxH         window size (default 1280x720)\n"
@@ -86,7 +92,7 @@ int main(int argc, char **argv) {
         argc = n; argv = all;
     }
     const char *disc = getenv("RS2_DISC"), *mods = data_path("mods"), *card = data_path("rs2.mcd");
-    bool headless = false; int cpu = 0, ntsc = -1;
+    bool headless = false; int cpu = 0, ntsc = -1, skip = -1;
     for (int i = 1; i < argc; i++) {
         const char *v = i + 1 < argc ? argv[i + 1] : NULL;
         if (!strcmp(argv[i], "--disc") && v) disc = v;
@@ -99,6 +105,10 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--speed") && v) {
             if (strcmp(v, "pal") && strcmp(v, "ntsc")) { fprintf(stderr, "--speed must be pal or ntsc\n"); return 2; }
             ntsc = !strcmp(v, "ntsc");
+        }
+        else if (!strcmp(argv[i], "--skip-intro") && v) {
+            if (strcmp(v, "on") && strcmp(v, "off")) { fprintf(stderr, "--skip-intro must be on or off\n"); return 2; }
+            skip = !strcmp(v, "on");
         }
         else if (!strcmp(argv[i], "--verbose")) g_verbose = true;
         else if (!strcmp(argv[i], "--headless")) headless = true;
@@ -122,6 +132,8 @@ int main(int argc, char **argv) {
     view_init();
     cars_init();
     wipe_init();
+    const RecompImage *front = image_find("front");
+    if (skip < 0 ? !headless : skip) hooks_add(front, mods_address(front, PLAY_VIDEO), skip_intro, NULL, NULL, NULL);
     if (!online_init()) return 3;
     boot();
     struct timespec a, b;
