@@ -246,7 +246,7 @@ RS2_EXPORT bool rs2_mod_init(const Rs2Api *api) {
 | `on_frame(self, fn, user)` | Every video frame |
 | `on_image(self, image, fn, user)` | Each time a part of the game was loaded, before it starts |
 | `call(self, addr, a0, a1, a2, a3)` | Calls a game function. Only inside a hook |
-| `address(self, image, addr)` | Where an address is right now; 0 if that part is not loaded |
+| `address(self, image, addr)` | Where an address is right now; 0 if that part is not loaded, or has nothing like it on this disc |
 | `option`, `option_text`, `folder`, `log` | The mod's settings, its folder, and a line in the terminal |
 
 `rs2_read32`, `rs2_write16` and so on read and write the game's memory by its own
@@ -263,6 +263,13 @@ The disc has two builds of the race code with the same functions at slightly dif
 addresses. The second runs when the tracks are mirrored. Always give addresses from the first (entry
 000, `game_a`): hooks and patches are translated for the other. If you keep an address
 yourself, pass it through `address()`.
+
+### Two versions of the disc
+
+The program runs the European and the USA version, in which things are at different addresses. Always
+give those of the European one: hooks, patches and `address()` are translated for the other. A few
+functions are not the same there. You can hook those, but a patch in the middle of one has no
+counterpart, so it is skipped and reported.
 
 ### Known addresses
 

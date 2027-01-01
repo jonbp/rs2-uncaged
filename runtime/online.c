@@ -42,6 +42,8 @@
 #include <stdlib.h>
 
 enum { PROTOCOL = 6 };                                   /* one more whenever a race can come out differently, or a message changes */
+/* In the race on the USA disc some times are longer. Everybody needs the same disc, so the other byte says which one it is. */
+static u32 version(void) { return PROTOCOL | (images_disc()->lines == 240 ? 0x100 : 0); }
 enum { CARS = 5, PAD = 7, RING = 256, LAYOUT = 0x30, SILENCE = 12 };      /* most cars in a race; bytes of a controller; steps kept; seconds */
 
 /* ---- the game's memory --------------------------------------------------------------- */
@@ -63,8 +65,10 @@ enum { M_PLAYERS = 0x801CEC04, M_SCREEN = 0x801CED5C, M_MODE = 0x801CEBAC, M_CAR
 
 typedef struct { const RecompImage *im; u32 more; } Build;      /* game_a, and game_b for mirrored tracks; how much further its variables are */
 static Build builds[2]; static const Build *game = &builds[0];
+/* From the addresses here, which are the European disc's, to where things are now: a variable and a function of the race, and anything in the menus. */
 static u32 V(u32 a) { return a + game->more; }
 static u32 F(u32 a) { return mods_address(game->im, a); }
+static u32 M(u32 a) { return mods_address(image_find("front"), a); }
 static u32 entry(int car) { return V(ENTRY) + (u32)car * ENTRY_SIZE; }
 static u32 call(u32 fn, u32 a0, u32 a1) {                /* a function of the game, from inside a hook */
     Cpu *c = &g_cpu;
@@ -355,7 +359,12 @@ static void at_the_door(int i, u8 type, const u8 *d, size_t n) {
     if (p->refused) return;
     if (type == HELLO && !p->hello) {
         if (n < 10 || memcmp(d, magic, 8)) refuse(p, "That is not a game of Rollcage Stage II.");
-        else if (g16(d + 8) != PROTOCOL) refuse(p, "The host has another version of rs2-uncaged. Everybody needs the same one.");
+        else if ((g16(d + 8) & 0xFF) != PROTOCOL) refuse(p, "The host has another version of rs2-uncaged. Everybody needs the same one.");
+        else if (g16(d + 8) != version()) {
+            char t[120];
+            snprintf(t, sizeof t, "The host plays with the %s disc. Everybody needs the same one.", images_disc()->name);
+            refuse(p, t);
+        }
         else if (n != 11 + ONLINE_NAME + SECRET_NUMBER) refuse(p, "That is not a game of Rollcage Stage II.");
         else {
             p->hello = true; p->car = SDL_min(d[10], ONLINE_CARS - 1);
@@ -463,7 +472,7 @@ static bool join(void) {
     tried = server_heard = now_ns();
     net_close(server);
     if ((server = net_connect(address, port)) < 0) return false;
-    memcpy(m, magic, 8); p16(m + 8, PROTOCOL); m[10] = (u8)my_car; memcpy(m + 11, my_name, strlen(my_name));
+    memcpy(m, magic, 8); p16(m + 8, version()); m[10] = (u8)my_car; memcpy(m + 11, my_name, strlen(my_name));
     if (*password && !secret_random(my_number, sizeof my_number)) return false;
     memcpy(m + 11 + ONLINE_NAME, my_number, sizeof my_number);
     net_send(server, HELLO, m, sizeof m);
@@ -554,12 +563,12 @@ static int fitting(int car, int types) {                 /* the same car, of a t
     return car;
 }
 static bool alone;                                       /* the host has gone into a race that is not for the others */
-static bool choosing_race(void) { const u32 s = rd32(M_SCREEN); return s >= 7 && s <= 15; }      /* what kind of game it is has been chosen */
+static bool choosing_race(void) { const u32 s = rd32(M(M_SCREEN)); return s >= 7 && s <= 15; }      /* what kind of game it is has been chosen */
 static void tell_state(void) {                           /* the host, at every video frame */
     static u64 last; static u8 sent[4 + MAX_PLAYERS]; static int sent_n;
     u8 m[4 + MAX_PLAYERS * 5], now[4 + MAX_PLAYERS]; int n = 0; const u64 t = now_ns();
     now[0] = race.n ? SHARED : alone ? DRIVING_ALONE : CHOOSING;
-    now[1] = (u8)(g_in_menus ? choosing_race() ? types_for(rd8(M_MODE), rd8(RACE + R_LEVEL)) : ALL_TYPES : race.n ? types_for(rd8(RACE + R_MODE), rd8(RACE + R_LEVEL)) : ALL_TYPES);
+    now[1] = (u8)(g_in_menus ? choosing_race() ? types_for(rd8(M(M_MODE)), rd8(RACE + R_LEVEL)) : ALL_TYPES : race.n ? types_for(rd8(RACE + R_MODE), rd8(RACE + R_LEVEL)) : ALL_TYPES);
     now[2] = 0;
     for (int i = 0; i < MAX_PLAYERS; i++) if (player[i].here && *player[i].name) now[4 + n++] = race.n && (!i || player[i].slot) ? (u8)player[i].slot : NOBODY;
     now[3] = (u8)n;
@@ -887,7 +896,7 @@ static void note_results(void) {
  * best of all others, until the action replay, which can be started from there, or the next race. */
 static const struct { u16 at, size; } of_player[] = {{R_MODEL, 1}, {R_TEAM, 1}, {R_POINTS - 4, 8}, {R_ROUNDS, 2}, {R_TIMES, TIMES}};
 static bool was_split, winner_screen, moved; static u8 second_was[80];
-static int team_of(int car) { for (u32 i = 0; i < 5 * TEAM_CARS; i++) if (rd8(TEAMS + i * 2) == (u32)(FIRST_MODEL + car)) return (int)(i / TEAM_CARS); return 0; }
+static int team_of(int car) { for (u32 i = 0; i < 5 * TEAM_CARS; i++) if (rd8(M(TEAMS) + i * 2) == (u32)(FIRST_MODEL + car)) return (int)(i / TEAM_CARS); return 0; }
 static void show_second(int i) {
     u8 *k = second_was;
     for (size_t f = 0; f < SDL_arraysize(of_player); f++) {
@@ -1199,31 +1208,31 @@ static void progress_out(Rs2Regs *r, void *u) { (void)r; (void)u; if (all_open) 
 /* The screen for choosing a car. A guest waits there and has it for itself. The host gets it
  * the same way: in the games for two it would also ask for the second player's car. */
 static bool one_panel;
-static void one_panel_in(void) { if ((one_panel = rd32(M_SCREEN) == CAR_SCREEN && rd8(M_PLAYERS) == 2)) { wr8(M_PLAYERS, 1); wr8(M_READY, 0); wr8(M_READY_2, 0); } }
-static void one_panel_out(void) { if (one_panel) wr8(M_PLAYERS, 2); one_panel = false; }
-static void lock_types(int types) { for (u32 i = 0; i < 5 * TEAM_CARS; i++) wr8(TEAMS + i * 2 + 1, !(types >> (rd8(TEAMS + i * 2) - FIRST_MODEL) % 3 & 1)); }
+static void one_panel_in(void) { if ((one_panel = rd32(M(M_SCREEN)) == CAR_SCREEN && rd8(M(M_PLAYERS)) == 2)) { wr8(M(M_PLAYERS), 1); wr8(M(M_READY), 0); wr8(M(M_READY_2), 0); } }
+static void one_panel_out(void) { if (one_panel) wr8(M(M_PLAYERS), 2); one_panel = false; }
+static void lock_types(int types) { for (u32 i = 0; i < 5 * TEAM_CARS; i++) wr8(M(TEAMS) + i * 2 + 1, !(types >> (rd8(M(TEAMS) + i * 2) - FIRST_MODEL) % 3 & 1)); }
 static void show_car(int car) {                          /* moves the car screen to it */
-    for (u32 i = 0; i < 5 * TEAM_CARS; i++) if (rd8(TEAMS + i * 2) == (u32)(FIRST_MODEL + car)) {
-        wr8(CAR_LIST + L_LINE, i / TEAM_CARS); wr8(CAR_LIST + L_DRAWN, i / TEAM_CARS); wr8(CAR_LIST + L_CAR, i % TEAM_CARS);
+    for (u32 i = 0; i < 5 * TEAM_CARS; i++) if (rd8(M(TEAMS) + i * 2) == (u32)(FIRST_MODEL + car)) {
+        wr8(M(CAR_LIST) + L_LINE, i / TEAM_CARS); wr8(M(CAR_LIST) + L_DRAWN, i / TEAM_CARS); wr8(M(CAR_LIST) + L_CAR, i % TEAM_CARS);
     }
 }
 static u32 waited_frames; static bool told;
-static void first_screen(Rs2Regs *r, void *u) { (void)u; if (role == GUEST) { r->r[RS2_V0] = CAR_SCREEN; wr8(M_PLAYERS, 1); } }      /* where the menus begin */
+static void first_screen(Rs2Regs *r, void *u) { (void)u; if (role == GUEST) { r->r[RS2_V0] = CAR_SCREEN; wr8(M(M_PLAYERS), 1); } }      /* where the menus begin */
 static void menu_frame(Rs2Regs *r, void *u) {
     (void)u;
     if (role == HOST) {
         const Player *second = NULL;
         for (int i = MAX_PLAYERS - 1; i > 0; i--) if (player[i].here && player[i].ready) second = &player[i];
         static bool there, shared_there;                 /* decided when the car screen opens: somebody may come or go while it is there */
-        const bool now_there = rd32(M_SCREEN) == CAR_SCREEN;
+        const bool now_there = rd32(M(M_SCREEN)) == CAR_SCREEN;
         if (now_there && !there) shared_there = second != NULL;
         there = now_there;
         if (there && shared_there) one_panel_in();
         static int shown;                                /* the car next to the host's */
-        if (rd32(M_SCREEN) != BEGIN_SCREEN || rd8(M_PLAYERS) != 2 || !second) shown = -1;
+        if (rd32(M(M_SCREEN)) != BEGIN_SCREEN || rd8(M(M_PLAYERS)) != 2 || !second) shown = -1;
         else if (shown != second->car) {
             shown = second->car;
-            wr8(M_CAR_2, (u32)shown); wr8(RACE + R_TEAM + 1, (u32)team_of(shown)); wr32(M_DRAW_2, 1);
+            wr8(M(M_CAR_2), (u32)shown); wr8(RACE + R_TEAM + 1, (u32)team_of(shown)); wr32(M(M_DRAW_2), 1);
         }
         return;
     }
@@ -1245,7 +1254,7 @@ static void menu_frame(Rs2Regs *r, void *u) {
         net_send(server, READY, g_ram + PHYS(RACE) + R_LAYOUT, LAYOUT); net_send(server, CAR, &c, 1);
         told = true;
     }
-    wr32(M_SCREEN, CAR_SCREEN); wr8(CAR_LIST + L_BACK, 0xFF);      /* there is no way out but a race */
+    wr32(M(M_SCREEN), CAR_SCREEN); wr8(M(CAR_LIST) + L_BACK, 0xFF);      /* there is no way out but a race */
     if (waited_frames++ < 3) show_car(my_car);
     lock_types(types);
 }
@@ -1254,7 +1263,7 @@ static void menu_done(Rs2Regs *r, void *u) {
     one_panel_out();
     if (role != GUEST || !waiting_room) return;
     r->r[RS2_V0] = 1;
-    const int car = (int)rd8(M_CAR);
+    const int car = (int)rd8(M(M_CAR));
     if (waited_frames < 6 || car == my_car || car >= ONLINE_CARS) return;
     const u8 c = (u8)(my_car = car);
     if (state.types == ALL_TYPES) my_type = car % 3;
@@ -1263,18 +1272,18 @@ static void menu_done(Rs2Regs *r, void *u) {
 static void menu_input(Rs2Regs *r, void *u) {            /* a guest's buttons, just before a screen reacts to them */
     (void)r; (void)u;
     if (role != GUEST) return;
-    const u32 b = rd16(M_DOWN), now = b & ~held;      /* b: everything that is down, at every frame until it is let go */
+    const u32 b = rd16(M(M_DOWN)), now = b & ~held;      /* b: everything that is down, at every frame until it is let go */
     const bool results = n_board && !board_away, big = large && has_picture;
     held = b;
     if (now & B_SQUARE) large = !large;
     if (big) {                                           /* the screen behind it does nothing */
         if (now & (B_CROSS | B_START | B_TRIANGLE | B_CIRCLE)) large = false;
-        wr16(M_DOWN, 0);
+        wr16(M(M_DOWN), 0);
         return;
     }
     if (now & (B_CROSS | B_START)) board_away = true;
     if (now & B_TRIANGLE) board_away = !board_away;
-    wr16(M_DOWN, results ? 0 : b & ~(u32)(B_CROSS | B_START | B_TRIANGLE | B_SQUARE | B_CIRCLE));
+    wr16(M(M_DOWN), results ? 0 : b & ~(u32)(B_CROSS | B_START | B_TRIANGLE | B_SQUARE | B_CIRCLE));
 }
 static void before_choice(Rs2Regs *r, void *u) {         /* the game writes down what was chosen: for a guest, the host has done that */
     (void)r; (void)u;
@@ -1292,7 +1301,7 @@ static void after_choice(Rs2Regs *r, void *u) {          /* the host has chosen 
     int who[CARS] = {0}, n = 1;
     race.n = 0;
     handle();
-    for (int here = 1; here < wait_for_players && !g_quit; call(0x801A90CC, 0, 0)) { here = 1; for (int i = 1; i < MAX_PLAYERS; i++) here += player[i].here && player[i].ready; }
+    for (int here = 1; here < wait_for_players && !g_quit; call(M(0x801A90CC), 0, 0)) { here = 1; for (int i = 1; i < MAX_PLAYERS; i++) here += player[i].here && player[i].ready; }
     for (int i = 1; i < MAX_PLAYERS; i++) { player[i].slot = 0; if (player[i].here && player[i].ready && n < CARS) who[n++] = i; }
     if (n == 1 || rd8(RACE + R_KIND)) return;            /* nobody else, or the game shows a race by itself */
     if (rd8(RACE + R_MODE) == TIME_ATTACK || (!rd8(RACE + R_SPLIT) && rd8(RACE + R_CARS) < 2)) {      /* no other cars, but ghosts */
@@ -1359,17 +1368,18 @@ bool online_init(void) {
         {0x80044EDC, seen_car_in, NULL}, {0x80041BD0, director_in, director_out}, {0x800953B8, display_in, display_out}, {0x800906A8, display_in, display_out}, {0x80095D10, new_label, NULL}, {0x80091E10, points_in, points_out}, {0x80091CA0, points_in, points_out}, {0x80043F5C, seen_car_in, NULL}, {0x8005573C, seen_car_in, NULL}, {0x80044DB4, NULL, seen_car_out}, {0x80053D2C, NULL, view_done},
         {0x80045520, turn_in, turn_out}, {0x80047B74, push, NULL}, {0x80047854, pop, NULL}, {0x80047954, drop_event, NULL}};
     for (int b = 0; b < 2; b++) {
-        builds[b] = (Build){image_find(b ? "game_b" : "game_a"), b ? 0xCC : 0};
-        if (builds[b].im) for (size_t i = 0; i < SDL_arraysize(hook); i++) hooks_add(builds[b].im, mods_address(builds[b].im, hook[i].at), hook[i].before, hook[i].after, NULL, &builds[b]);
+        const RecompImage *im = image_find(b ? "game_b" : "game_a");
+        builds[b] = (Build){im, mods_address(im, ENTRY) - ENTRY};
+        for (size_t i = 0; i < SDL_arraysize(hook); i++) hooks_add(builds[b].im, mods_address(builds[b].im, hook[i].at), hook[i].before, hook[i].after, NULL, &builds[b]);
     }
     const RecompImage *front = image_find("front");
-    hooks_add(front, 0x801A42EC, menus_start, NULL, NULL, NULL);
-    hooks_add(front, 0x80183D80, NULL, first_screen, NULL, NULL);
-    hooks_add(front, 0x801A4B10, menu_frame, menu_done, NULL, NULL);
-    hooks_add(front, 0x80191578, menu_input, NULL, NULL, NULL);
-    hooks_add(front, 0x80191578, progress_in, progress_out, NULL, NULL);
-    hooks_add(front, 0x8018B00C, progress_in, progress_out, NULL, NULL);
-    hooks_add(front, 0x80186D84, before_choice, after_choice, NULL, NULL);
+    hooks_add(front, M(0x801A42EC), menus_start, NULL, NULL, NULL);
+    hooks_add(front, M(0x80183D80), NULL, first_screen, NULL, NULL);
+    hooks_add(front, M(0x801A4B10), menu_frame, menu_done, NULL, NULL);
+    hooks_add(front, M(0x80191578), menu_input, NULL, NULL, NULL);
+    hooks_add(front, M(0x80191578), progress_in, progress_out, NULL, NULL);
+    hooks_add(front, M(0x8018B00C), progress_in, progress_out, NULL, NULL);
+    hooks_add(front, M(0x80186D84), before_choice, after_choice, NULL, NULL);
     return true;
 }
 int online_car(void) { return role == GUEST ? my_car / 3 * 3 + my_type : -1; }

@@ -1,7 +1,7 @@
 /* Made by: python3 recomp/recomp.py --standalone config/images.json disc standalone
  *
- * Where things are in the four parts of the game's code, for runtime/play.c. There is no
- * code from the game in here, only addresses and checksums. */
+ * Where things are in the four parts of the game's code on the European disc, for runtime/play.c.
+ * There is no code from the game in here, only addresses and checksums. */
 #include "images.h"
 
 #define N(a) (sizeof (a) / sizeof *(a))
@@ -43,7 +43,7 @@ static const RecompFunc loader_funcs[] = {
     {0x80020700, 0x80020700, 0x80020708, 0x7fd2a3d5, NULL}, {0x80020710, 0x80020710, 0x800207b8, 0x244cb6e9, NULL}, {0x800207b8, 0x800207b8, 0x80020824, 0x4ee9f2e5, NULL},
     {0x80020828, 0x80020828, 0x8002088c, 0x9389e9c, NULL}, {0x80020890, 0x80020890, 0x80020898, 0x7fd2a3d5, NULL},
 };
-const RecompImage image_loader = {
+static const RecompImage loader = {
     .name = "loader", .text_lo = 0x8001c5bc, .text_hi = 0x800208a0, .text_hash = 0x564ff8be,
     .funcs = loader_funcs, .n_funcs = N(loader_funcs), .image_entries = loader_entries, .n_image_entries = N(loader_entries),
 };
@@ -220,7 +220,7 @@ static const RecompFunc front_funcs[] = {
     {0x801b3db0, 0x801b3db0, 0x801b3db8, 0xdffa4a65, NULL}, {0x801b3dc0, 0x801b3dc0, 0x801b3dc8, 0xdffa4a65, NULL}, {0x801b3dd0, 0x801b3dd0, 0x801b3e78, 0xa02e3795, NULL},
     {0x801b3e7c, 0x801b3e7c, 0x801b3e80, 0xbe5f56d3, NULL},
 };
-const RecompImage image_front = {
+static const RecompImage front = {
     .name = "front", .text_lo = 0x80177c00, .text_hi = 0x801b3e80, .text_hash = 0x4ca09fd9,
     .funcs = front_funcs, .n_funcs = N(front_funcs), .image_entries = front_entries, .n_image_entries = N(front_entries),
 };
@@ -707,7 +707,7 @@ static const RecompSite game_a_sites[] = {
     {0x8008098c, SITE_LIMIT}, {0x80080aac, SITE_AND_ST}, {0x80080ab0, SITE_AND_T}, {0x80080ab4, SITE_AND_T}, {0x800864d8, SITE_LIMIT},
     {0x800864dc, SITE_VERTEX}, {0x80086568, SITE_AND_T},
 };
-const RecompImage image_game_a = {
+static const RecompImage game_a = {
     .name = "game_a", .text_lo = 0x8001d000, .text_hi = 0x800a90a8, .text_hash = 0xab30fac1,
     .funcs = game_a_funcs, .n_funcs = N(game_a_funcs), .image_entries = game_a_entries, .n_image_entries = N(game_a_entries),
     .sites = game_a_sites, .n_sites = N(game_a_sites),
@@ -1195,8 +1195,11 @@ static const RecompSite game_b_sites[] = {
     {0x80080a58, SITE_LIMIT}, {0x80080b78, SITE_AND_ST}, {0x80080b7c, SITE_AND_T}, {0x80080b80, SITE_AND_T}, {0x800865a4, SITE_LIMIT},
     {0x800865a8, SITE_VERTEX}, {0x80086634, SITE_AND_T},
 };
-const RecompImage image_game_b = {
+static const RecompImage game_b = {
     .name = "game_b", .text_lo = 0x8001d000, .text_hi = 0x800a9174, .text_hash = 0xc04774e4,
     .funcs = game_b_funcs, .n_funcs = N(game_b_funcs), .image_entries = game_b_entries, .n_image_entries = N(game_b_entries),
     .sites = game_b_sites, .n_sites = N(game_b_sites),
 };
+
+const RecompDisc disc_europe = {.name = "European", .code = "SCES-01922", .exe = "SCES_019.22", .lines = 256,
+    .images = {&loader, &front, &game_a, &game_b}};

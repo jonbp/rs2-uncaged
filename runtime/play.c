@@ -7,7 +7,7 @@
  * the same places, moves vertex tags along (prov.c), makes the changes for wide pictures
  * and the longer view, and follows the same rules for calls. A race therefore runs the
  * same way in both. What the translator had to work out about the game, such as where
- * those changes go, is in standalone/images.c. */
+ * those changes go, is in standalone/. */
 #include "runtime.h"
 
 typedef struct { u8 op, a, b, d; u32 imm; s32 jump; u32 cost; } Op;    /* cost: cycles from here to the end of the block */

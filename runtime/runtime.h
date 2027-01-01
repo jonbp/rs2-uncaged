@@ -22,6 +22,8 @@ extern u32 g_stop_pc;                          /* where the guest was when it wa
 extern u64 g_interp_entries;
 
 /* images */
+bool images_find_disc(char *why, size_t n);    /* which version is in the drive; false: none that this program knows */
+const RecompDisc *images_disc(void);
 void images_init(void);
 void images_refresh(void);                     /* re-check which images are resident */
 const RecompImage *image_find(const char *name);

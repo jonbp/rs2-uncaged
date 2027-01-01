@@ -21,6 +21,8 @@
 #include "button_signal_2.h"
 #include "button_signal_3.h"
 #include "button_signal_4.h"
+#include "flag_europe.h"
+#include "flag_usa.h"
 #include "logo.h"
 
 static SDL_Renderer *ren;
@@ -96,10 +98,11 @@ static int next_char(const char **s) {
     return c;
 }
 /* ---- pictures in a text ---- */
-enum { ICON = F_COUNT, ICONS = 8 };                      /* in place of a font; the characters 1 to 8 */
+enum { ICON = F_COUNT, ICONS = 12 };                     /* in place of a font; the characters 1 to 8, 11 and 12 */
 static const struct { const unsigned char *svg; size_t n; } icon_file[ICONS] = {
     {button_cross, sizeof button_cross}, {button_triangle, sizeof button_triangle}, {button_square, sizeof button_square}, {button_tab, sizeof button_tab},
-    {button_signal_1, sizeof button_signal_1}, {button_signal_2, sizeof button_signal_2}, {button_signal_3, sizeof button_signal_3}, {button_signal_4, sizeof button_signal_4}};
+    {button_signal_1, sizeof button_signal_1}, {button_signal_2, sizeof button_signal_2}, {button_signal_3, sizeof button_signal_3}, {button_signal_4, sizeof button_signal_4},
+    [10] = {flag_europe, sizeof flag_europe}, [11] = {flag_usa, sizeof flag_usa}};
 static NSVGimage *icon[ICONS];
 static NSVGimage *parse(const unsigned char *svg, size_t n) {
     char *t = calloc(n + 1, 1);                          /* nanosvg writes into the text, and needs an end */
@@ -110,7 +113,7 @@ static NSVGimage *parse(const unsigned char *svg, size_t n) {
 }
 static bool is_icon(int c) { return c >= 1 && c <= ICONS && icon[c - 1]; }
 static bool load_icons(void) {
-    for (int i = 0; i < ICONS; i++) if (!icon[i]) {
+    for (int i = 0; i < ICONS; i++) if (icon_file[i].svg && !icon[i]) {
         icon[i] = parse(icon_file[i].svg, icon_file[i].n);
         if (!icon[i] || icon[i]->height <= 0) return false;
     }

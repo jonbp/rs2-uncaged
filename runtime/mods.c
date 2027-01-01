@@ -33,16 +33,23 @@ static u32 twin(const RecompImage *a, const RecompImage *b, u32 addr) {
     }
     return 0;
 }
+/* From the European disc, whose addresses the runtime and mods use, to the one in the drive. */
+static u32 moved(const RecompImage *im, u32 addr) {
+    s32 by = 0;
+    for (size_t i = 0; i < im->n_moves && im->moves[i].from <= addr; i++) by = im->moves[i].by;
+    return by == MOVED_AWAY ? 0 : addr + (u32)by;
+}
 static bool is_image(const RecompImage *im, const char *name) {
     return !strcmp(im->name, name) || (!strcmp(name, "game") && !strncmp(im->name, "game_", 5));
 }
 static u32 resolve(const RecompImage *im, const char *name, u32 addr) {      /* 0: not in this image */
     if (!is_image(im, name)) return 0;
-    const RecompImage *a = image_find("game_a");
-    return !strcmp(name, "game") && im != a ? twin(a, im, addr) : addr;
+    const RecompImage *a = !strcmp(name, "game") ? image_find("game_a") : im;
+    addr = moved(a, addr);
+    return addr && im != a ? twin(a, im, addr) : addr;
 }
 static const char *const image_names[] = {"loader", "front", "game_a", "game_b"};
-u32 mods_address(const RecompImage *im, u32 addr) { return resolve(im, "game", addr); }
+u32 mods_address(const RecompImage *im, u32 addr) { return resolve(im, is_image(im, "game") ? "game" : im->name, addr); }
 static bool known_image(const char *name) {
     for (size_t i = 0; i < SDL_arraysize(image_names); i++) if (is_image(image_find(image_names[i]), name)) return true;
     return false;

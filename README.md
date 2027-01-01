@@ -5,7 +5,7 @@
 
 # Rollcage Stage II, uncaged
 
-*Rollcage Stage II* (PlayStation, Europe, SCES-01922) for Windows, macOS and Linux: widescreen, smooth motion, a sharp picture, a longer view of the track, races for up to five over a network, and mods.
+*Rollcage Stage II* (PlayStation, European and USA versions) for Windows, macOS and Linux: widescreen, smooth motion, a sharp picture, a longer view of the track, races for up to five over a network, and mods.
 
 ![A race in widescreen, with an explosion on the track ahead](docs/screenshots/race.jpg)
 
@@ -32,7 +32,7 @@ The same moment of the same race: the console's own picture on the left, rs2-unc
 - **Smooth motion** at your display's rate, in races and in the menus, although the game itself still runs at the console's 30 updates a second.
 - **Sharp and steady.** Everything is drawn at the size of your window with up to 8× anti-aliasing, and without the PlayStation's wobble and bent textures. You can bring those back.
 - **A longer view** of the track, in more detail, with fewer gaps and holes.
-- **NTSC or PAL speed.** NTSC is the default: 20% faster than the European disc, with a race clock that is true to real time. There is less slowdown than on the console.
+- **NTSC or PAL speed.** With the European disc, NTSC is the default: 20% faster than on the console, with a race clock that is true to real time. The USA disc always runs at that speed. There is less slowdown than on the console.
 - **Up to five players over a network**, or two on one computer.
 - **Keyboard or gamepad**, with sticks and rumble, saved games, and the music from your disc or your own.
 - **A launcher** for all settings, which also works with a gamepad.
@@ -40,7 +40,7 @@ The same moment of the same race: the console's own picture on the left, rs2-unc
 
 ## Download
 
-You need the game as a `.cue` file with its `.bin` files, European version, with all 13 tracks (the music is on tracks 2 to 13).
+You need the game as a `.cue` file with its `.bin` files, with all 13 tracks (the music is on tracks 2 to 13). The European version (SCES-01922) and the USA version (SLUS-00867) both work, and the program sees by itself which one it is.
 
 Get the latest version from the [Releases page](https://github.com/jonbp/rs2-uncaged/releases/latest). Nothing else has to be installed, except a graphics driver with Vulkan, which most computers already have.
 
@@ -107,7 +107,7 @@ Version 1.0.0 kept them in the folder you unpacked. To go on with those saved ga
 | `--filter sharp\|bilinear\|nearest` | How textures are enlarged |
 | `--precise on\|off` | `off` brings back the PlayStation's wobble |
 | `--distance original\|far\|full` | How much of the track is drawn, and in what detail. The launcher starts with `far`, the command line with `original` |
-| `--speed ntsc\|pal` | `ntsc`, the default, is 20% faster than `pal`, the European disc's own speed, and keeps the race clock true to real time |
+| `--speed ntsc\|pal` | `ntsc`, the default, is 20% faster than `pal`, the European disc's own speed, and keeps the race clock true to real time. The USA disc always has NTSC speed |
 | `--cpu 1..8` | Speed of the emulated processor in races. 1 is the console's, with its slowdown; the default is 2 |
 | `--volume 0..100` | Sound volume |
 | `--key cross=Space` | Keyboard control |
@@ -124,7 +124,7 @@ Version 1.0.0 kept them in the folder you unpacked. To go on with those saved ga
 
 ## Play with others
 
-Up to five players can race each other, each on their own computer. Everybody needs the same version of this program, their own disc image, and the same mods if those change cars, tracks or the way the game plays.
+Up to five players can race each other, each on their own computer. Everybody needs the same version of this program, their own image of the same disc, European or USA, and the same mods if those change cars, tracks or the way the game plays.
 
 ![One player hosts and picks a race. The others join with the host's address and choose a car. The race starts for everybody, and after the results the host picks the next one.](docs/diagrams/playing-together.svg)
 
@@ -172,7 +172,9 @@ Mods with a `library` contain code that runs with the same access to your comput
 
 ## Known limits
 
-- **Only the European version works**, because the program depends on where things are in that version.
+- **Only the European and USA versions work**, SCES-01922 and SLUS-00867, because the program depends on where things are in them. Demos, prototypes and the separate Windows game do not.
+- **The USA version is new here.** It has been through automatic tests of its menus, saving, races and games over a network, but nobody has played it from start to finish yet.
+- **The two versions do not share saved games or races.** Each has saved games of its own, as on the console. Over a network everybody needs the same one, because some times in a race are different.
 - **The longer view covers the track itself.** Trees, lamps and other objects still appear at the distance the game chose, and on foggy tracks there is little to gain.
 - **Two players on one computer need two gamepads.** The first one always belongs to player 1.
 - **Five players at most.** The game has room for five cars in a race.

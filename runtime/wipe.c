@@ -9,10 +9,10 @@
 #include "runtime.h"
 #include <math.h>
 
-typedef struct { const char *image; u32 draw, data; } Build;       /* the function that makes the polygons; how much further the variables are */
-static const Build builds[] = {{"game_a", 0x80096F28, 0}, {"game_b", 0x80096FF4, 0xCC}};
-enum { PACKETS = 0x800B2B70, KIND = 0x390, BUFFER = 0x392, AT = 0x74C };     /* the last three from gp */
-enum { PACKET = 0x18, OPEN = 1280, RIM = 320, HEIGHT = 256 };       /* a hole of that size is all open; the game's black ends that far out */
+static u32 packets[2];                                             /* where the packets' addresses are in game_a and game_b */
+enum { DRAW = 0x80096F28, PACKETS = 0x800B2B70, KIND = 0x390, BUFFER = 0x392, AT = 0x74C };     /* the last three from gp */
+enum { PACKET = 0x18, OPEN = 1280, RIM = 320 };                     /* a hole of that size is all open; the game's black ends that far out */
+static int height;                                                  /* of the game's picture */
 typedef struct { u32 base; int kind, x, y, at; u64 frame; bool seen; } Made;
 static Made made[2];                                                /* one per framebuffer */
 static struct { int kind; u32 view, split; } now;
@@ -24,15 +24,14 @@ static void before(Rs2Regs *regs, void *user) {
 }
 static void after(Rs2Regs *regs, void *user) {
     (void)regs;
-    const Build *b = user;
     u32 gp = g_cpu.r[28], k = rd8(gp + BUFFER) & 1;
     made[k].base = 0;
     if ((!g_wide && !g_tall) || now.kind < WIPE_STAR || now.kind > WIPE_SHEET) return;
     /* Two players: one wipe across both halves. */
     int x = 0, y = 0;
-    if (now.view == 2) { if (now.split == 1) y = HEIGHT / 2; else x = 160; }
-    if (now.kind != WIPE_SHEET) { x = 160 - x; y = HEIGHT / 2 - y; } else { x = -x; y = -y; }
-    made[k] = (Made){rd32(PACKETS + b->data + k * 4) & 0x1FFFFF, now.kind, x, y, (s32)rd32(gp + AT), g_frame, false};
+    if (now.view == 2) { if (now.split == 1) y = height / 2; else x = 160; }
+    if (now.kind != WIPE_SHEET) { x = 160 - x; y = height / 2 - y; } else { x = -x; y = -y; }
+    made[k] = (Made){rd32(*(const u32 *)user + k * 4) & 0x1FFFFF, now.kind, x, y, (s32)rd32(gp + AT), g_frame, false};
 }
 /* Whether a polygon belongs to a wipe. The first one then stands for all of it, and the others for nothing. */
 bool wipe_exact(u32 packet, GpuPrim *p, const GpuState *s) {
@@ -56,13 +55,13 @@ bool wipe_exact(u32 packet, GpuPrim *p, const GpuState *s) {
 int wipe_shape(const Wipe *w, float at, float left, float right, float width, float (*xy)[2]) {
     int n = 0;
     if (w->kind == WIPE_SHEET) {                /* as in the 4:3 picture, stretched */
-        const float k = (right - left) / width, q[4][2] = {{0, 0}, {at, 0}, {0, at}, {at * 2, at * 1.6f}};
+        const float k = (right - left) / width, q[4][2] = {{0, 0}, {at, 0}, {0, at}, {at * 2, at * (float)height / 160}};
         static const u8 c[6] = {0, 1, 2, 1, 3, 2};
         for (; n < 6; n++) { xy[n][0] = left + (w->x + q[c[n]][0]) * k; xy[n][1] = w->y + q[c[n]][1]; }
         return n;
     }
     /* On very wide screens everything has to be larger for the open hole to clear the corners. */
-    const float reach = hypotf(fmaxf(w->x - left, right - w->x), HEIGHT / 2), size = fmaxf(1, reach / (OPEN / 4));
+    const float reach = hypotf(fmaxf(w->x - left, right - w->x), (float)(height / 2)), size = fmaxf(1, reach / (OPEN / 4));
     const float in = at / 4 * size, tip = in + RIM * size, out = reach * 2 + tip;
     const int parts = w->kind == WIPE_STAR ? 16 : WIPE_ROUND_PARTS;
     for (int i = 0; i < parts; i++) {
@@ -79,8 +78,10 @@ int wipe_shape(const Wipe *w, float at, float left, float right, float width, fl
     return n;
 }
 void wipe_init(void) {
-    for (size_t i = 0; i < sizeof builds / sizeof *builds; i++) {
-        const RecompImage *im = image_find(builds[i].image);
-        if (im) hooks_add(im, builds[i].draw, before, after, NULL, (void *)&builds[i]);
+    height = images_disc()->lines;
+    for (int i = 0; i < 2; i++) {
+        const RecompImage *im = image_find(i ? "game_b" : "game_a");
+        packets[i] = mods_address(im, PACKETS);
+        hooks_add(im, mods_address(im, DRAW), before, after, NULL, &packets[i]);
     }
 }

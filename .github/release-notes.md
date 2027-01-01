@@ -1,4 +1,4 @@
-**You need your own copy of the disc**: *Rollcage Stage II*, PlayStation, Europe (SCES-01922), as a `.cue` file with all its `.bin` files. There are no files from the game in these downloads.
+**You need your own copy of the disc**: *Rollcage Stage II* for PlayStation, European (SCES-01922) or USA version (SLUS-00867), as a `.cue` file with all its `.bin` files. There are no files from the game in these downloads.
 
 | System | Download | To start it |
 |---|---|---|

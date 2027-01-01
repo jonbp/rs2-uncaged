@@ -8,6 +8,8 @@ typedef enum { F_TITLE, F_TEXT, F_COUNT } Font;                               /*
 #define UI_TRIANGLE "\2"
 #define UI_SQUARE "\3"
 #define UI_TAB "\4"
+#define UI_EUROPE "\13"                                    /* flags; 9 and 10 are a tab and a new line */
+#define UI_USA "\14"
 enum { UI_SIGNAL = 4 };                                    /* + 1 to 4: the letter for a signal with that many bars */
 #define UI_LEAN 0.45f                                                        /* of the bars in the logo, and of titles */
 bool ui_init(SDL_Renderer *r);

@@ -20,7 +20,7 @@ static void usage(void) {
          "  --no-mods          play without mods\n"
          "  --mod-option M.O=V set option O of mod M\n"
          "  --card FILE        saved games, as an image of a memory card (default: rs2.mcd in the data folder)\n"
-         "  --speed ntsc|pal   game speed: ntsc keeps the race clock true (default), pal is slower, as on the European disc\n"
+         "  --speed ntsc|pal   speed of the European disc: ntsc keeps the race clock true (default), pal is slower, as on the console\n"
          "  --cpu 1..8         speed of the emulated processor (default 2; 1 = PS1, may slow down)\n"
          "  --verbose          log runtime and game debug output\n"
          "  --fullscreen       start in fullscreen (F11 toggles)\n"
@@ -53,7 +53,7 @@ static void usage(void) {
 static void boot(void) {
     int lba; u32 size, h[16];
     static u8 exe[0x200000];
-    if (!disc_find("SCES_019.22", &lba, &size)) rs_fatal("this disc is not Rollcage Stage II (Europe), SCES-01922");
+    if (!disc_find(images_disc()->exe, &lba, &size)) rs_fatal("cannot find the boot executable");
     if (size > sizeof exe || size < 0x800 || !disc_read_data(lba, exe, size) || memcmp(exe, "PS-X EXE", 8)) rs_fatal("cannot read the boot executable");
     memcpy(h, exe + 0x10, sizeof h);                     /* pc, gp, text address, text size, ... */
     if (h[3] > size - 0x800) h[3] = size - 0x800;
@@ -108,6 +108,8 @@ int main(int argc, char **argv) {
     g_ntsc_speed = ntsc < 0 ? !headless : ntsc;
     if (!disc) { usage(); return 2; }
     if (!disc_open(disc)) { fprintf(stderr, "%s\n", disc_error()); return 1; }
+    char why[300];
+    if (!images_find_disc(why, sizeof why)) { fprintf(stderr, "%s\n", why); return 1; }
     if (!headless) host = window_init(argc, argv);
     if (headless) host = headless_init(argc, argv);
     if (!host) return 1;

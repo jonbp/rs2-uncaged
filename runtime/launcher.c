@@ -520,7 +520,7 @@ static void draw_ring(void) {
             SDL_RenderTexture(ren, logo, NULL, &(SDL_FRect){(x + ART_LOGO_X * r) * px, (y + ART_LOGO_Y * r) * px, ART_LOGO_W * r * px, ART_LOGO_H * r * px});
         }
     } else if (page == PLAY) {
-        static const char *const l[] = {"Drop your disc image here", "The .cue file of Rollcage Stage II, European version.", "Keep its .bin files in the same folder."};
+        static const char *const l[] = {"Drop your disc image here", "The .cue file of Rollcage Stage II, European or USA version.", "Keep its .bin files in the same folder."};
         ui_text(F_TITLE, 30, x - ui_width(F_TITLE, 30, l[0]) / 2, y + 6, white, l[0]);
         for (int i = 1; i < 3; i++) ui_text(F_TEXT, 18, x - ui_width(F_TEXT, 18, l[i]) / 2, y + 18 + 26 * (float)i, fade(white, .85f), l[i]);
     }
@@ -586,14 +586,17 @@ static void draw_play(void) {
             counted_on = on; counted_bad = bad; counted = true; at = clock_ms;
         }
         int sp = 0; while (strcmp(settings_table[sp].key, "speed")) sp++;
-        int k = snprintf(lines[1], sizeof lines[1], "%s speed", settings_table[sp].choice[settings_get(sp)].label);
+        const int ntsc = images_disc()->lines == 240;                    /* the speed of that disc is always the same */
+        int k = snprintf(lines[1], sizeof lines[1], "%s disc, %s speed", images_disc()->name, settings_table[sp].choice[ntsc ? 1 : settings_get(sp)].label);
         if (counted_on) snprintf(lines[1] + k, sizeof lines[1] - (size_t)k, ", %d mod%s on", counted_on, counted_on == 1 ? "" : "s");
         if (counted_bad) snprintf(lines[n++], sizeof lines[2], "%d mod%s not working", counted_bad, counted_bad == 1 ? "" : "s");
-        const float right = W - LOGO_X, top = n_rows && rows[n_rows - 1].kind == R_UPDATE ? 96 : LOGO_Y - 4;
+        const char *flag = ntsc ? UI_USA : UI_EUROPE;
+        const float right = W - LOGO_X, flag_x = right - 16 - ui_width(F_TEXT, 32, flag), text_right = flag_x - 14, top = n_rows && rows[n_rows - 1].kind == R_UPDATE ? 96 : LOGO_Y - 4;
         float wide = 0;
         for (int i = 0; i < n; i++) wide = fmaxf(wide, ui_width(F_TEXT, 16, lines[i]));
-        draw_shadow(right - wide - 48, top - 14, wide + 64, 22 * (float)n + 42, 1 - side);
-        for (int i = 0; i < n; i++) ui_text(F_TEXT, 16, right - 16 - ui_width(F_TEXT, 16, lines[i]), top + 24 + 22 * (float)i, fade(white, (i ? .8f : 1) * (1 - side)), lines[i]);
+        draw_shadow(text_right - wide - 32, top - 14, right - text_right + wide + 48, 22 * (float)n + 42, 1 - side);
+        for (int i = 0; i < n; i++) ui_text(F_TEXT, 16, text_right - ui_width(F_TEXT, 16, lines[i]), top + 24 + 22 * (float)i, fade(white, (i ? .8f : 1) * (1 - side)), lines[i]);
+        ui_text(F_TEXT, 32, flag_x, top + 20 + 11 * (float)n, fade(white, 1 - side), flag);      /* half way up the lines */
     }
     for (int i = 0; i < n_rows; i++) if (rows[i].kind == R_UPDATE) draw_update(row_rect(i), !in_nav && sel == i, rows[i].label, 1 - side);
     else draw_button(row_rect(i), !in_nav && sel == i, rows[i].label, i ? 19 : 26, i ? black : orange, i ? white : black, 1 - side);

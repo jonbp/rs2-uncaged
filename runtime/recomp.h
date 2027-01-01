@@ -29,15 +29,26 @@ typedef struct { u32 addr, lo, hi, hash; GuestFn fn; } RecompFunc;
 /* Where standalone code must differ from the disc's (play.c). Translated code has these changes in it. */
 enum { SITE_LIMIT, SITE_AND_S, SITE_AND_T, SITE_AND_ST, SITE_VERTEX, SITE_RING, SITE_RING_LEFT, SITE_PLACE_1, SITE_PLACE_2 };
 typedef struct { u32 addr, kind; } RecompSite;
+/* On other versions of the disc: from here on, things are this much further than on the European one. */
+typedef struct { u32 from; s32 by; } RecompMove;
+#define MOVED_AWAY INT32_MIN                       /* there is no counterpart */
 typedef struct RecompImage {
     const char *name;
     u32 text_lo, text_hi, text_hash;
     const RecompEntry *entries; size_t n_entries;  /* function starts and resume points */
     const RecompFunc *funcs;    size_t n_funcs;
     const u32 *image_entries;   size_t n_image_entries;
-    /* only in standalone/images.c, where entries is empty and funcs has no code */
+    /* only in standalone/, where entries is empty and funcs has no code */
     const RecompSite *sites;    size_t n_sites;
+    /* in both, but not for the European disc */
+    const RecompMove *moves;    size_t n_moves;
 } RecompImage;
+/* A version of the disc. */
+typedef struct RecompDisc {
+    const char *name, *code, *exe;                 /* European, SCES-01922, and the program on it, which tells the versions apart */
+    int lines;                                     /* height of its pictures */
+    const RecompImage *images[4];                  /* loader, front, game_a, game_b */
+} RecompDisc;
 
 #define RAM_SIZE 0x200000u
 #define FN_INDEX(a) (((a) & 0x1FFFFFu) >> 2)

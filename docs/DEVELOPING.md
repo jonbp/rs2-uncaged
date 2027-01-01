@@ -7,9 +7,9 @@ How the project is put together, how it is checked, and how releases are made. T
 | Folder | |
 |---|---|
 | `runtime/` | What stands in for the console: graphics, sound, disc, memory card, controllers, BIOS, timing, mods, races over a network. `play.c` runs the game's code in a standalone build |
-| `standalone/` | What `play.c` has to know about the game's code: addresses and checksums, made by the translator |
+| `standalone/` | What `play.c` has to know about the game's code on each version of the disc: addresses and checksums, made by the translator |
 | `recomp/` | The translator: finds every function in the game's code images and writes it as C |
-| `config/images.json` | Which code is on the disc and where it runs |
+| `config/` | `images.json`: which code is on each version of the disc, and where it runs. `moved_usa.json`: where things from the European version are in the USA version |
 | `sdk/` | The one header a code mod needs |
 | `mods/vector-ui/` | The *Vector interface* mod. Other mods you put in `mods/` are not part of the repository |
 | `tools/` | Setup, disc and archive extraction, mod building, the downloads |
@@ -26,17 +26,20 @@ How the project is put together, how it is checked, and how releases are made. T
 - **Longer view.** The console's memory has a fixed place for every piece of distant track it can draw. The other pieces get places in extra memory that a PlayStation does not have.
 - **Races over a network.** Every computer runs the whole race itself, and only the controls travel. A step of the game depends on nothing but the step before it and the controls, so the race is the same everywhere, down to the last bit. A sum of all cars' positions is compared once a second to make sure. The start of `runtime/online.c` says how it works.
 - **Two race programs.** The disc holds two builds of the race code, the second for mirrored tracks. The runtime and mods work with either.
+- **Two versions of the disc.** The European and the USA version were made from nearly the same source: 15 of the 1,374 functions in the race code are different, and everything after them has moved. All addresses in the runtime and in mods are the European ones. `mods_address()` turns them into those of the disc in use, with the table in `config/moved_usa.json`. The USA pictures are 240 lines high, the European ones 256.
 - **A second, simpler interpreter** runs code that neither of them knows, such as functions that a mod has patched in a translated build.
 
 ## Building again after a change
 
 In a translated build, `cmake --build build/release` is enough after changing the runtime, and on macOS `python3 tools/make_app.py` makes the app again. A program you built yourself has no version, so it never looks for updates.
 
-After a change to `config/images.json` or to what the translator changes in the game, make `standalone/` again, which needs the disc:
+After a change to `config/images.json` or to what the translator changes in the game, make `standalone/` again. Each version has a file of its own there, which needs that disc, extracted with `tools/psxiso.py`:
 
 ```sh
 python3 recomp/recomp.py --standalone config/images.json disc standalone
 ```
+
+`config/moved_usa.json` only has to be made again if the addresses in `config/images.json` change, and needs both discs: `python3 recomp/line_up.py config/images.json <European folder> <USA folder>`. A translated build is for the version it was made from.
 
 The compiler knows from `cmake/rs2.proftext` which parts of the program a race needs most, which makes it about a tenth faster. The file holds only counts, nothing from the game. What has changed since it was made is compiled as usual, so an old one does no harm. After larger changes to the runtime, record it again, which takes less than a minute and needs the disc:
 

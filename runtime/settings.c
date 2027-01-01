@@ -38,7 +38,7 @@ const Setting settings_table[] = {
     {"filter", "Picture", "Textures", "How the original textures are enlarged.", C(filter_), 0},
     {"precise", "Picture", "Steady textures", "Off brings back the PlayStation's wobble.", C(on_off), 0},
     {"distance", "Picture", "View distance", "Far and full detail also draw track that the original leaves out.", C(distance_), 1},
-    {"speed", "Game", "Speed", "NTSC is 20% faster than PAL, this disc's own speed, and keeps the race clock true.", C(speed_), 1},
+    {"speed", "Game", "Speed", "NTSC is 20% faster than PAL, the European disc's own speed, and keeps the race clock true. The USA disc always has NTSC speed.", C(speed_), 1},
     {"cpu", "Game", "Console processor", "A PlayStation slows down a little when there is a lot to draw.", C(cpu_), 1},
     {"lag", "Game", "Input lag", "Short shows what you press sooner. Original is for those used to earlier versions. Only if the frame rate matches the display.", C(lag_), 0},
     {"volume", "Game", "Volume", "M turns the sound off and on while you play.", C(volume_), 10},
