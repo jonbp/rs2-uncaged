@@ -85,6 +85,7 @@ u32  gpu_stat(void);
 void gpu_dma(u32 madr, u32 bcr, u32 chcr);
 void gpu_vblank(void);
 bool gpu_is_pal(void);
+bool gpu_loading(void);                        /* a loading screen is on display */
 typedef struct { int x, y, w, h; bool enabled, rgb24, interlace; } GpuDisplay;
 void gpu_screenshot(u32 *argb, int *w, int *h); /* buffer >= 1024*512 */
 /* vertex provenance (prov.c) */

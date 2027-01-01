@@ -352,8 +352,20 @@ static void draw_line(const GpuVertex *a, const GpuVertex *b, u32 cmd) {
     p.v[0] = *a; p.v[1] = *b;
     add(&(Cmd){.kind = C_PRIM, .p = p});
 }
+/* The game shows a loading screen by sending a whole picture to video memory, and then draws nothing but
+ * dots over it. Everything else it shows is drawn anew each time, after a clear, or is a 24-bit movie. */
+static u8 pictures;                                      /* which halves of video memory hold such a picture */
+bool gpu_loading(void) { return !gs.disp_off && !(gs.mode & 16) && pictures >> (gs.disp_y >> 8 & 1) & 1; }
+static void whole_screen(int x, int y, int w, int h, bool picture) {
+    if (x || w < 320) return;
+    for (int i = 0; i < 2; i++) {
+        if (SDL_min(y + h, i * 256 + 256) - SDL_max(y, i * 256) < 200) continue;
+        if (picture && !(gs.mode & 16)) pictures |= (u8)(1 << i); else pictures &= (u8)~(1 << i);
+    }
+}
 static void fill(void) {
     int x = fifo[1] & 0x3F0, y = fifo[1] >> 16 & 511, w = ((fifo[2] & 1023) + 15) & ~15, h = fifo[2] >> 16 & 511;
+    whole_screen(x, y, w, h, false);
     add(&(Cmd){.kind = C_FILL, .t = {x, y, w, h, NULL}, .rgb = fifo[0] & 0xFFFFFF});
 }
 static void copy(void) {
@@ -377,6 +389,7 @@ static void up_end(void) {                               /* all of it has arrive
     int n = up.active ? up.py * up.w + up.px : 0;
     up.active = false;
     if (!n) return;
+    whole_screen(up.x, up.y, up.w, up.h, true);
     Cmd c = {.kind = C_UPLOAD, .t = {up.x, up.y, up.w, up.h, room(up.w, up.h)}, .n = (u32)n};
     memcpy(c.t.px, up_px, (size_t)n * sizeof(u16));
     add(&c);
@@ -518,7 +531,7 @@ void gpu_reset(void) {
     up_end();
     memset(&gs, 0, sizeof gs);
     gs.tw_mx = gs.tw_my = 255; gs.mode = 8; gs.disp_off = true; gs.hx0 = 0x260; gs.hx1 = 0x260 + 2560; gs.vy0 = 0x23; gs.vy1 = 0x23 + 256;
-    n_fifo = 0; dn.active = poly_line = false;
+    n_fifo = 0; dn.active = poly_line = false; pictures = 0;
 }
 GpuDisplay gpu_display(const GpuState *s) {
     static const int wd[4] = {256, 320, 512, 640}, dv[4] = {10, 8, 5, 4};

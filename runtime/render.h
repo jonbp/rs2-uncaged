@@ -26,6 +26,7 @@ enum { RENDER_ONLY, RENDER_SHOW, RENDER_IF_READY };
 bool render_frame(double when, int how);
 extern u16 g_texels[512][1024];               /* video memory as the queued primitives see it, without what was drawn */
 bool render_read(u32 *argb, int *w, int *h);  /* last finished frame */
+void render_dark(float dark);                 /* from now on the game's picture is this much darker: 0 as it is, 1 black */
 void render_size(int *w, int *h);             /* size render_read will return */
 void render_resize(int w, int h);
 void render_quit(void);

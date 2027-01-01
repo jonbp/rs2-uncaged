@@ -1119,6 +1119,8 @@ void render_vblank(void) {
     g_tall = g_render.smooth ? 48 : 0;
     fb_w = was;
 }
+static float darker;
+void render_dark(float dark) { darker = dark; }
 bool render_frame(double when, int how) {
     if (!dev) return true;
     vectors_prepare(dev, out_w, out_h, out_aspect(), !window);
@@ -1167,7 +1169,7 @@ bool render_frame(double when, int how) {
             blit(p_show, x, 0, x + w, (float)out_h, s, 2, d.x, d.y, t_out == t_surf[0] ? t_surf[1] : t_surf[0], 0);
         } else {
             float s[4] = {0, 0, 1, 1};
-            blit(p_show, 0, 0, (float)out_w, (float)out_h, s, 1, 0, 0, t_surf[shown], 0);
+            blit(p_show, 0, 0, (float)out_w, (float)out_h, s, 1, (int)(darker * 255 + .5f), 0, t_surf[shown], 0);
         }
     }
     OverlayQuad q[OVERLAY_QUADS];

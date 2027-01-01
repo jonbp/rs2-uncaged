@@ -141,7 +141,36 @@ static void show(bool all) {
     now = SDL_GetTicksNS();
     if (all && !g_render.vsync && now < span.end) online_sleep(span.end - now);
 }
-static void poll(void) { show(false); }
+
+/* A PS1 reads its disc at 300 KB a second, and the game's loading screens are there for that long. All of
+ * it happens on the game's own clock, so the game cannot tell how fast that clock runs: with a loading screen
+ * or nothing at all to see, and nothing to hear, it runs as fast as this computer can. The loading screen
+ * fades in meanwhile. Only for it to fade out does the game have to wait. */
+enum { FADE = 250000000 };                              /* ns */
+static struct { bool on; u64 since; } screen;           /* a loading screen that fades; when it came */
+static bool hurry, silent = true;
+static float faded_in(u64 now) { return SDL_min(1.f, (float)(now - screen.since) / FADE); }
+static void show_hurried(void) {                        /* whatever there is, at the display's rate, but without holding up the game: */
+    static u64 took;                                    /* never waiting for the display, and drawing for a quarter of the time at most */
+    const u64 now = SDL_GetTicksNS();
+    if (now - prev < SDL_max(span.step * 15 / 16, took * 4)) return;
+    render_dark(screen.on ? 1 - faded_in(now) : 0);
+    if (!render_frame((double)g_frame, RENDER_IF_READY)) return;
+    prev = now; took = SDL_GetTicksNS() - now;
+}
+static void fade_out(void) {
+    const u64 from = SDL_max(SDL_GetTicksNS(), screen.since + FADE), step = refresh_ns();       /* it has to be all there first */
+    for (u64 now; (now = SDL_GetTicksNS()) < from + FADE && !g_quit; ) {
+        render_dark(now < from ? 1 - faded_in(now) : (float)(now - from) / FADE);
+        render_frame((double)(g_frame - 1), RENDER_SHOW);
+        events();
+        const u64 due = now + step * 15 / 16, t = SDL_GetTicksNS();
+        if (t < due) online_sleep(due - t);
+    }
+    render_dark(1); render_frame((double)(g_frame - 1), RENDER_SHOW);
+    render_dark(0); screen.on = false; next_ns = 0; pace.last = 0;
+}
+static void poll(void) { if (hurry) show_hurried(); else show(false); }
 static void vblank(void) {
     static bool shot;
     u64 now = SDL_GetTicksNS();
@@ -149,11 +178,15 @@ static void vblank(void) {
     else if (now < next_ns) online_sleep(next_ns - now);
     span.on = false;
     if (shot) screenshot(script_shot_dir(), g_frame - 1);
+    const bool fast = turbo || g_frame < fast_until || online_hurry(), loading = gpu_loading();
+    if (screen.on && !loading && !fast) fade_out();      /* before gpu_commit: the renderer still has it */
+    if (!loading || fast) { screen.on = false; render_dark(0); }
+    else if (!screen.on) { screen.on = true; screen.since = SDL_GetTicksNS(); }
+    hurry = !fast && silent && (loading || gs.disp_off);
     gpu_commit();
     render_vblank();
     events();
     update_pad(0); update_pad(1);
-    bool fast = turbo || g_frame < fast_until || online_hurry();
     const u64 period = online_trim(vblank_ns());
     shot = script_shot();
     now = SDL_GetTicksNS();
@@ -163,6 +196,13 @@ static void vblank(void) {
         next_ns = 0; pace.last = 0;
         return;
     }
+    if (hurry) {
+        span.step = refresh_ns();
+        if (shot) render_frame((double)g_frame, RENDER_ONLY); else show_hurried();
+        next_ns = 0; pace.last = 0;
+        return;
+    }
+    render_dark(screen.on ? 1 - faded_in(now) : 0);
     if (now > next_ns + 200000000 || !next_ns) next_ns = now;
     if (g_render.smooth) {
         span.on = true; span.start = next_ns; span.end = next_ns + period; span.period = period; span.step = refresh_ns(); span.from = (double)(g_frame - 1);
@@ -183,7 +223,9 @@ void window_report(void) {
            (double)pace.worst / 1e6, (unsigned long long)pace.worst_at, (unsigned long long)pace.late, (unsigned long long)pace.starved);
 }
 static void audio(const s16 *s, int n) {
-    if (!aud || turbo || muted || g_frame < fast_until) return;
+    silent = true;
+    for (int i = 0; i < n * 2; i++) silent &= !s[i];
+    if (!aud || turbo || muted || g_frame < fast_until || (hurry && silent)) return;
     static const s16 quiet[2 * 44100 / 20];              /* 50 ms cushion whenever the queue has run dry */
     int queued = SDL_GetAudioStreamQueued(aud);
     if (queued == 0) SDL_PutAudioStreamData(aud, quiet, sizeof quiet);

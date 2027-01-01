@@ -12,7 +12,7 @@ void main() {
     if (m == 3) { int c = u.mode >> 2; o_col = vec4(vec3(c & 255, c >> 8 & 255, c >> 16 & 255) / 255.0, 1.0); return; }   // solid
     if (u.over > 0) { o_col = texture(surf, v_uv) * (float(u.over) / 255.0); return; }                                  // text over the picture
     if (m == 0) o_col = vec4(rgb15(ivec2(floor(v_uv))), 1.0);          // raw 15-bit VRAM
-    else if (m == 1) o_col = vec4(texture(surf, v_uv).rgb, 1.0);       // finished frame
+    else if (m == 1) o_col = vec4(texture(surf, v_uv).rgb * (1.0 - float(u.x) / 255.0), 1.0);   // finished frame, x: how much darker
     else {                                                                  // movies: bilinear on 24-bit data
         vec2 p = v_uv - 0.5, b = floor(p), f = p - b;
         ivec2 i = ivec2(b), hi = ivec2(319, 255);
