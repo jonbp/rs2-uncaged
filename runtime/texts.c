@@ -9,6 +9,8 @@ static const char *const languages[] = {"english", "french", "german", "italian"
 static const Text texts[] = {
     {"GAME", 5, {"Save and Load", "Sauver et charger", "Speichern und Laden", "Salva e carica", "Guardar y cargar"}},
     {"MAIN_TEXT", 5, {"Save and Load", "Sauver et charger", "Speichern und Laden", "Salva e carica", "Guardar y cargar"}},
+    {"GAME", 8, {"Quit Game", "Quitter le jeu", "Spiel beenden", "Esci dal gioco", "Salir del juego"}},            /* new lines: see quit.c */
+    {"MAIN_TEXT", 8, {"Quit Game", "Quitter le jeu", "Spiel beenden", "Esci dal gioco", "Salir del juego"}},
     {"CARD_WARNING", 1, {
         "All Available Save Slots Are Full.\nDelete a save from your save file\nor start the program with another\nfile that has at least\n1 free block.",
         "Tous les emplacements sont pleins.\nSupprimez une sauvegarde de votre\nfichier ou utilisez un autre fichier\ndisposant d'au moins\nun bloc libre.",

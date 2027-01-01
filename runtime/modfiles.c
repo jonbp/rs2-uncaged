@@ -76,14 +76,17 @@ static bool set_text(int i, const char *id, int line, const char *text, const ch
     for (const char *q = b; q + nt < end; q++) if (!memcmp(q, tag, nt)) { p = q + nt; break; }
     if (!p) return false;
     for (int k = 0; k < 2 && p < end; p++) k += *p == '[';                     /* past "[ LANGUAGE [" */
-    const char *stop = p;
+    const char *stop = p, *after = p;                                          /* after: behind the line before */
     while (stop < end && *stop != ']') stop++;
     for (; ; line--) {                                                          /* find the line's text */
         while (p < stop && strchr(" \t\r\n:", *p)) p++;
         const char *t = p;
         while (t + 1 < stop && !(t[0] == '~' && t[1] == '~')) t++;
-        if (t + 1 >= stop) return false;
-        if (line) { p = t + 2; continue; }
+        const bool none = t + 1 >= stop;
+        if (none && (line || strcmp(who, TEXTS_OWN))) return false;            /* only this program adds a line, and only as the next one */
+        if (line) { p = after = t + 2; continue; }
+        char own[1030];
+        if (none) { n = (size_t)snprintf(own, sizeof own, "\r\n%s~~", text); text = own; p = t = after; }
         u32 at = (u32)(p - b), old = (u32)(t - p), size = e->size - old + (u32)n;
         u8 *d = malloc(size);
         if (!d) return false;

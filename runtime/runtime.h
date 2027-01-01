@@ -50,6 +50,8 @@ void cars_init(void);
 
 /* wipe.c */
 void wipe_init(void);
+/* quit.c */
+void quit_init(void);                         /* "Quit Game" in the main menu */
 
 extern bool g_ntsc_speed;
 u64  vblank_ns(void);                          /* length of a video frame */

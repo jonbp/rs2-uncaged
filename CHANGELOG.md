@@ -19,6 +19,7 @@ Race against up to four others over a network, each on their own computer with t
 - Races run evenly over a connection that stops for a moment again and again, and the log says who the others had to wait for.
 - `--host`, `--join`, `--port`, `--password`, `--name`, `--car` and `--names` do the same from the command line.
 - The USA version of the game (SLUS-00867) works too, with everything in this list, and with mods. The program sees by itself which disc you choose, and the launcher shows its flag. Saved games are separate, and everybody in a shared race needs the same version.
+- *Quit Game* at the end of the game's main menu, on both discs and in all five languages. It asks first, as the game does not save by itself, and takes you back to the launcher.
 - A download for Windows on ARM, such as laptops with a Snapdragon processor.
 
 Two players on one computer still share a split screen, as before.

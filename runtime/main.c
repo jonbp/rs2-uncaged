@@ -132,6 +132,7 @@ int main(int argc, char **argv) {
     view_init();
     cars_init();
     wipe_init();
+    quit_init();
     const RecompImage *front = image_find("front");
     if (skip < 0 ? !headless : skip) hooks_add(front, mods_address(front, PLAY_VIDEO), skip_intro, NULL, NULL, NULL);
     if (!online_init()) return 3;

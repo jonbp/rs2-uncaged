@@ -102,8 +102,9 @@ is line *n* of a text with several lines, counted from 0. The ids and lines are 
 020 to 024. Texts may use Western European letters, but each of the game's fonts has
 only the characters it needed; the small one in races lacks `Ä` and `!`, for example.
 
-The program itself changes the texts about the memory card (`runtime/texts.c`). Mods come after it,
-so theirs are used.
+The program itself changes the texts about the memory card, and adds *Quit Game* to the main menu as
+`GAME#8` and `MAIN_TEXT#8` (`runtime/texts.c`). Mods come after it, so theirs are used. If yours
+replaces a whole text file, put those two lines in it, or the menu ends without *Quit Game*.
 
 ## Replacing files
 
