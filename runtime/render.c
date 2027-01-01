@@ -418,6 +418,7 @@ static SDL_GPUTexture *texture(SDL_GPUTextureFormat f, int w, int h, SDL_GPUText
     if (!t) rs_fatal("texture: %s", SDL_GetError());
     return t;
 }
+static bool flat_only[2];                                /* only the finished picture of a target is left, not the samples it was made of */
 static void make_targets(void) {
     out_w = g_render.width; out_h = g_render.height;
     SDL_GPUSampleCount sc = samples();
@@ -432,6 +433,7 @@ static void make_targets(void) {
     SDL_ReleaseGPUTransferBuffer(dev, tread);
     tread = SDL_CreateGPUTransferBuffer(dev, &(SDL_GPUTransferBufferCreateInfo){.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, .size = (Uint32)(out_w * out_h * 4)});
     /* fresh targets start black */
+    flat_only[0] = flat_only[1] = false;
     SDL_GPUCommandBuffer *cb = SDL_AcquireGPUCommandBuffer(dev);
     for (int i = 0; i < 2; i++) {
         SDL_GPUColorTargetInfo t = {.texture = t_ms[i] ? t_ms[i] : t_surf[i], .load_op = SDL_GPU_LOADOP_CLEAR, .store_op = SDL_GPU_STOREOP_STORE, .clear_color = {0, 0, 0, 1}};
@@ -498,11 +500,13 @@ void render_quit(void) { if (!dev) return; overlay_quit(); gpu_set_backend(NULL)
 static SDL_GPURenderPass *rp; static int rp_surf;
 static SDL_GPUCommandBuffer *cmd;
 static void end_pass(void) { if (rp) { SDL_EndGPURenderPass(rp); rp = NULL; } }
-static void begin_pass(int s) {
-    if (rp && rp_surf == s) return;
+/* clear: the whole target gets this colour first; last: nothing will be drawn over this. Both save the GPU from
+ * carrying all samples to and from its memory, which is a large part of its work if it draws in tiles or shares that memory. */
+static void begin_pass(int s, const u32 *clear, bool last) {
     end_pass();
-    SDL_GPUColorTargetInfo t = {.texture = t_surf[s], .load_op = SDL_GPU_LOADOP_LOAD, .store_op = SDL_GPU_STOREOP_STORE};
-    if (t_ms[s]) { t.texture = t_ms[s]; t.resolve_texture = t_surf[s]; t.store_op = SDL_GPU_STOREOP_RESOLVE_AND_STORE; }
+    SDL_GPUColorTargetInfo t = {.texture = t_surf[s], .load_op = clear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD, .store_op = SDL_GPU_STOREOP_STORE};
+    if (clear) t.clear_color = (SDL_FColor){(float)(*clear & 255) / 255, (float)(*clear >> 8 & 255) / 255, (float)(*clear >> 16 & 255) / 255, 1};
+    if (t_ms[s]) { t.texture = t_ms[s]; t.resolve_texture = t_surf[s]; t.store_op = last ? SDL_GPU_STOREOP_RESOLVE : SDL_GPU_STOREOP_RESOLVE_AND_STORE; flat_only[s] = last; }
     rp = SDL_BeginGPURenderPass(cmd, &t, 1, NULL);
     rp_surf = s;
 }
@@ -1009,7 +1013,34 @@ static void copy_surface(int s, SDL_GPUTexture **to) {
     SDL_CopyGPUTextureToTexture(cp, &(SDL_GPUTextureLocation){.texture = t_surf[s]}, &(SDL_GPUTextureLocation){.texture = *to}, (Uint32)out_w, (Uint32)out_h, 1, false);
     SDL_EndGPUCopyPass(cp);
 }
-static void run_ops(Frame *f, u32 first) {
+static void draw_on(int s, bool last) {                 /* a pass on top of what is there */
+    if (rp && rp_surf == s) return;
+    const bool flat = flat_only[s];
+    if (flat) copy_surface(s, &t_copy);
+    begin_pass(s, NULL, last);
+    if (!flat) return;
+    SDL_SetGPUScissor(rp, &(SDL_Rect){0, 0, out_w, out_h});
+    blit(p_blit, 0, 0, (float)out_w, (float)out_h, (float[4]){0, 0, 1, 1}, 1, 0, 0, t_copy, 0);
+}
+static bool clears_all(const Op *o) {
+    const float y = (float)(o->y - o->surf * 256) * sy;
+    return o->kind == OP_CLEAR && o->x <= 0 && o->w >= fb_w && y <= 0 && y + (float)o->h * sy >= (float)out_h;
+}
+/* Gives the GPU the changes of video memory from op i on: up to the next op of another kind, or all there are. Returns where it got to. */
+static u32 send_texels(const Frame *f, u32 i, bool all) {
+    end_pass();
+    SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cmd);
+    for (; i < f->no && (all || f->o[i].kind == OP_VRAM); i++) {
+        const Op *o = &f->o[i];
+        if (o->kind == OP_VRAM) SDL_UploadToGPUTexture(cp, &(SDL_GPUTextureTransferInfo){.transfer_buffer = tvram, .offset = o->first * 2, .pixels_per_row = (Uint32)o->w, .rows_per_layer = (Uint32)o->h},
+                                                       &(SDL_GPUTextureRegion){.texture = t_vram, .x = (Uint32)o->x, .y = (Uint32)o->y, .w = (Uint32)o->w, .h = (Uint32)o->h, .d = 1}, false);
+    }
+    SDL_EndGPUCopyPass(cp);
+    return i;
+}
+/* again: f is drawn once more for every moment that is shown. Its texels are all sent before the first of them: for the
+ * others they are there from the start anyway, and so all of them look the same and take a single pass. */
+static void run_ops(Frame *f, u32 first, bool again) {
     float since = (float)(now_at - hist_at) / now_span; bool blurred = false;
     sx = (float)out_w / view_w(); ox = render_wide_margin();
     sy = (float)out_h / (float)(disp.h < 200 || disp.h > 256 ? 256 : disp.h);
@@ -1035,22 +1066,21 @@ static void run_ops(Frame *f, u32 first) {
         memcpy(SDL_MapGPUTransferBuffer(dev, tvram, true), f->px, need);
         SDL_UnmapGPUTransferBuffer(dev, tvram);
     }
+    if (again && f->npx) { send_texels(f, f->done_o, true); f->done_o = f->no; }
+    bool last = again, begun = false;                    /* from a clear to the end, without a stop to copy what is there */
+    for (u32 i = first; i < f->no; i++) {
+        const Op *o = &f->o[i];
+        if (o->kind == OP_VRAM) continue;
+        last &= (begun || clears_all(o)) && o->surf == f->surf && !(o->kind == OP_DRAW && o->screen == f->surf + 1);
+        begun = true;
+    }
     enum { NEAREST = 4 };                                /* where the GPU cuts shapes off: well inside near_z, or beams and cars passing the camera lose pieces */
     float xf[8] = {2 * sx / (float)out_w, -2 * sy / (float)out_h, ox * 2 * sx / (float)out_w - 1, 1, NEAREST};
     for (u32 i = first; i < f->no; i++) {
         Op *o = &f->o[i];
         switch (o->kind) {
         case OP_VRAM: {
-            if (i < f->done_o) break;
-            end_pass();
-            SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cmd);
-            for (; i < f->no && f->o[i].kind == OP_VRAM; i++) {
-                o = &f->o[i];
-                SDL_UploadToGPUTexture(cp, &(SDL_GPUTextureTransferInfo){.transfer_buffer = tvram, .offset = o->first * 2, .pixels_per_row = (Uint32)o->w, .rows_per_layer = (Uint32)o->h},
-                                       &(SDL_GPUTextureRegion){.texture = t_vram, .x = (Uint32)o->x, .y = (Uint32)o->y, .w = (Uint32)o->w, .h = (Uint32)o->h, .d = 1}, false);
-            }
-            i--;
-            SDL_EndGPUCopyPass(cp);
+            if (i >= f->done_o) i = send_texels(f, i, false) - 1;
             break;
         }
         case OP_DRAW: {
@@ -1064,7 +1094,7 @@ static void run_ops(Frame *f, u32 first) {
                 blurred = true;
                 if (now_live && t_hist && since >= 0 && since < 4) { seen = t_hist; step = since; }
             }
-            begin_pass(o->surf);
+            draw_on(o->surf, last);
             struct { int sub, filter; float step, pad; float screen[4]; } fu = {o->sub, g_render.filter, step, 0, {sx / (float)out_w, ox * sx / (float)out_w, sy / (float)out_h, (float)fb_w}};
             SDL_BindGPUGraphicsPipeline(rp, o->sub ? p_sub : p_add);
             SDL_BindGPUVertexBuffers(rp, 0, &(SDL_GPUBufferBinding){vbuf, 0}, 1);
@@ -1076,7 +1106,8 @@ static void run_ops(Frame *f, u32 first) {
             break;
         }
         case OP_BLIT: case OP_CLEAR: {
-            begin_pass(o->surf);
+            if (clears_all(o)) { begin_pass(o->surf, &o->rgb, last); break; }
+            draw_on(o->surf, last);
             float c[4] = {(float)o->x, (float)o->y, (float)(o->x + o->w), (float)(o->y + o->h)};
             set_scissor(c, o->surf, true);
             float y0 = (float)(o->y - o->surf * 256) * sy, y1 = y0 + (float)o->h * sy;
@@ -1103,7 +1134,7 @@ static void finish(Frame *f) {
     if (f->done_o == f->no) return;
     index_keys(f);
     place_all(f, NULL, 0);
-    run_ops(f, f->done_o);
+    run_ops(f, f->done_o, false);
 }
 /* A full-screen clear begins the next picture. */
 static void next_frame(int surf, u64 vb, u32 view) {
@@ -1162,7 +1193,7 @@ bool render_frame(double when, int how) {
         if (!SDL_WaitAndAcquireGPUSwapchainTexture(cmd, window, &sw, &sw_w, &sw_h)) sw = NULL;
     }
     now_live = live; now_at = when; now_span = (float)span;
-    if (live) { place_all(prv, cur, t); run_ops(prv, 0); }
+    if (live) { place_all(prv, cur, t); run_ops(prv, 0, true); }
     else { finish(prv); finish(cur); }
     int shown = live ? prv->surf : d.y >> 8 & 1;
     if (!cur->cleared || when - (double)cur->vb >= 8) reset_frame(cur);                 /* movies and loading screens draw piecemeal */

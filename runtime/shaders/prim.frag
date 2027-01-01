@@ -43,7 +43,7 @@ void main() {
     if (textured) {
         vec3 tc;
         bool screen = (v_tex.x & 4096u) != 0u;
-        uint t = screen ? 0x8001u : texel(ivec2(floor(v_uv)));
+        uint t = 0x8001u;                         // the texel here: whether it is see-through counts for the whole pixel
         if (screen && (v_tex.x & 8192u) != 0u) {
             // Blends with the last picture shown, step game frames ago: as strongly as that many whole steps would.
             vec2 p = vec2(v_uv.x + float(v_tex.x & 15u) * 64.0, v_uv.y);
@@ -59,20 +59,25 @@ void main() {
             if (!exact) p.x = min(p.x, u.screen.w - 0.5);
             tc = texture(surf, vec2(p.x * u.screen.x + u.screen.y, p.y * u.screen.z)).rgb;
         } else if (u.filt == 0) {
+            t = texel(ivec2(floor(v_uv)));
             if (t == 0u) discard;
             tc = rgb(t);
         } else {
             // Smooth, but no wider than one output pixel's footprint when magnified.
             vec2 p = v_uv - 0.5, b = floor(p), f = p - b;
             if (u.filt == 2) { vec2 w = clamp(fwidth(v_uv), 0.0001, 1.0); f = clamp((f - 0.5) / w + 0.5, 0.0, 1.0); }
+            ivec2 here = ivec2(floor(v_uv) - b);          // one of the four
             vec4 acc = vec4(0.0);
+            uint other = 0u;
             for (int k = 0; k < 4; k++) {
                 ivec2 o = ivec2(k & 1, k >> 1);
                 uint s = texel(ivec2(b) + o);
                 float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
-                if (s != 0u) { acc += vec4(rgb(s), 1.0) * w; if (t == 0u) t = s; }
+                if (o == here) t = s;
+                if (s != 0u) { acc += vec4(rgb(s), 1.0) * w; if (other == 0u) other = s; }
             }
             if (acc.a < 0.5) discard;
+            if (t == 0u) t = other;
             tc = acc.rgb / acc.a;
         }
         semi = semi && (t & 0x8000u) != 0u;
