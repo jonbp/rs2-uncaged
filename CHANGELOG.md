@@ -37,6 +37,7 @@ Two players on one computer still share a split screen, as before.
 - The launcher shows the rs2-uncaged logo, in the colour of the page, and its own version next to it.
 - *Console processor* in the launcher has two choices, *As on a PlayStation* and *No slowdown*. The second is what *2× faster* was. 4× and 8× did nothing more, and whoever had chosen them now has *No slowdown*. `--cpu` still takes 1 to 8.
 - The launcher is tidier. The page names are in the middle of the window's height and further from the settings, without orange bars next to the selected one. *Exit* is in the bottom left corner, and the disc and the speed are in the top right one.
+- The launcher moves from one page to the next. The photo and the settings fade over, the bar behind your choice slides to the next one, and long lists scroll smoothly. It all takes about a quarter of a second, and you never have to wait for it.
 - *Update available* next to the launcher's button for a new version says what it is for. The icons on that button and next to *Exit* are drawn more cleanly.
 
 ### Fixed

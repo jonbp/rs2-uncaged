@@ -24,7 +24,7 @@ static float W = 1280, H = 720, px = 1;                  /* layout size, pixels 
 static int page; static bool in_nav; static int sel;     /* focus: the page list, or a row */
 static bool at_exit;                                    /* in the page list: on Exit, below the pages */
 static Row rows[600]; static int n_rows; static bool stale = true;
-static float scroll, side;                               /* side: 0 on the Play page, 1 on the others, in between while moving */
+static float scroll;
 static SDL_FColor field;
 static int capture = -1;                                 /* control waiting for a key */
 static int typing = -1; static char typed[256]; static bool then_join;      /* text being typed in, and whether it is the last thing needed to join */
@@ -35,6 +35,17 @@ static u64 clock_ms, last_ms;
 
 static const SDL_FColor white = {1, 1, 1, 1}, black = {0, 0, 0, 1}, orange = {.973f, .608f, 0, 1};
 static SDL_FColor fade(SDL_FColor c, float a) { c.a *= a; return c; }
+static SDL_FColor pale(float a) { return (SDL_FColor){field.r + (1 - field.r) * a, field.g + (1 - field.g) * a, field.b + (1 - field.b) * a, 1}; }      /* as white with this alpha on the page, for lines that overlap */
+
+/* What is drawn follows what is true: everything the player does counts for where things are going to be, so nobody has to wait for a movement.
+ * step() moves these. Those from 0 to 1 say how much of something is there. */
+static float side;                                       /* 0 on the Play page, 1 on the others */
+static float come = 1, come_from;                        /* the page's rows, and where they come from: 1 below, -1 above */
+static int photo_was; static float photo_in = 1;         /* the page whose photo is still under this page's */
+static float scroll_at, bar_at, bar_in, help_in;         /* the list, and the bar behind the row with the focus */
+static SDL_FRect nav_bar; static float nav_in, light[N_PAGES + 1];      /* the same for the page list, and how bright its names are */
+static float lit[R_UPDATE + 1];                          /* the frame of each button that has the focus */
+static Row play_rows[3]; static int n_play;              /* the Play page's buttons, which are still there for a moment after it */
 
 /* ---- what is on the page -------------------------------------------------- */
 static Row *add(Kind k, int i, const char *label) {
@@ -121,6 +132,7 @@ static void build(void) {
     if (*was) for (int k = 0; k < n_rows; k++) if (!strcmp(rows[k].key, was)) sel = k;
     if (sel >= n_rows) sel = n_rows - 1;
     if (sel < 0) sel = 0;
+    if (page == PLAY) memcpy(play_rows, rows, sizeof *rows * (size_t)(n_play = n_rows));
 }
 static void save(void) {
     if (!settings_save()) { snprintf(note, sizeof note, "Your settings cannot be saved in %s.", data_path("")); note_bad = false; }
@@ -128,6 +140,9 @@ static void save(void) {
 }
 static void go(int p) {
     if (p < 0 || p >= N_PAGES || p == page) return;
+    if (p == photo_was) { photo_was = page; photo_in = 1 - photo_in; }      /* back again, perhaps before it had gone */
+    else { if (photo_in > .5f) photo_was = page; photo_in = 0; }
+    come_from = p > page ? 1 : -1; come = bar_in = scroll_at = 0;
     page = p; at_exit = false; typing = -1; sel = n_rows = 0; scroll = 0; capture = -1; key_note[0] = 0; stale = true;
 }
 
@@ -352,7 +367,7 @@ static void take_key(SDL_Scancode k) {
 #define NAV_X 84.f
 #define NAV_Y (H / 2 - 158)                                              /* the page list is in the middle of the window's height */
 #define NAV_STEP 68.f
-#define EXIT_Y (H - 40 - (page == PLAY && *note ? note_h() : 0))         /* in the bottom left corner, above a message */
+#define EXIT_Y (H - 40 - (*note ? note_h() * (1 - away()) : 0))          /* in the bottom left corner, above a message */
 #define LOGO_W 236.f
 #define LOGO_X (NAV_X - 46)                                              /* its letters above the names */
 #define LOGO_Y 30.f                                                      /* level with the button for a new version */
@@ -361,27 +376,38 @@ static void take_key(SDL_Scancode k) {
 #define ROW_H 44.f
 #define FOOT_Y (H - 72)                                                  /* first line of the text at the bottom */
 #define LIST_Y (NAV_Y - 34)                                             /* the first row is level with the first page */
+static float away(void) { return side * side * (3 - 2 * side); }         /* from the Play page: side with a soft start and end */
+static float play_in(void) { return fmaxf(0, 1 - side * 1.6f); }         /* how much of the Play page is there: gone before the ring has left it behind */
+static float rows_in(void) { return come * fmaxf(0, (side - .25f) / .75f); }      /* and of the other pages' rows, which wait for the ring to make room */
 static float note_h(void) { return ui_width(F_TEXT, 16, note) > W - 2 * NAV_X ? 68 : 44; }
 static float list_h(void) { return ROW_H * floorf((H - LIST_Y - 110) / ROW_H); }      /* whole rows */
 static void ring(float *x, float *y, float *r) {
-    float t = side * side * (3 - 2 * side);
+    float t = away();
     *r = 430 + (400 - 430) * t;
     *x = W - 350 + (306 * t); *y = 250 + (H - 720) / 2 + 60 * t;
 }
-static SDL_FRect row_rect(int i) {
-    if (rows[i].kind == R_UPDATE) {                                  /* in the top right corner */
-        float w = ui_width(F_TITLE, 17, rows[i].label) + 74;
+static SDL_FRect play_rect(const Row *b, bool first) {
+    if (b->kind == R_UPDATE) {                                       /* in the top right corner */
+        float w = ui_width(F_TITLE, 17, b->label) + 74;
         return (SDL_FRect){W - w - 40, 32, w, 40};
     }
-    if (page == PLAY) {                                              /* in the ring, under the logo */
-        float x, y, r;
-        ring(&x, &y, &r);
-        return i ? (SDL_FRect){x - 108, y + 252, 216, 44} : (SDL_FRect){x - 145, y + 160, 290, 62};
-    }
+    float x, y, r;                                                   /* in the ring, under the logo */
+    ring(&x, &y, &r);
+    return first ? (SDL_FRect){x - 145, y + 160, 290, 62} : (SDL_FRect){x - 108, y + 252, 216, 44};
+}
+static SDL_FRect row_rect(int i) {
+    if (page == PLAY) return play_rect(&rows[i], !i);
     if (rows[i].kind == R_HOST || rows[i].kind == R_JOIN) return (SDL_FRect){LIST_X + 8 + 226 * (float)i, LIST_Y + 10, 204, 52};      /* as high as two rows */
     return (SDL_FRect){LIST_X, LIST_Y + ROW_H * (float)i - scroll, LIST_W, ROW_H};
 }
 static bool inside(SDL_FRect r, float x, float y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
+static SDL_FRect nav_rect(int i) {                                      /* the bar: as far from the first letter, or the door, as from the last */
+    enum { ROOM = 18, TALL = 48 };
+    const bool leave = i == N_PAGES;
+    const float y = leave ? EXIT_Y : NAV_Y + NAV_STEP * (float)i, size = leave ? 26 : 33, lean = TALL * UI_LEAN / 2, over_x = size * .36f * UI_LEAN;
+    const float from = leave ? NAV_X - 36.5f : NAV_X + size * .06f + over_x, to = NAV_X + ui_width(F_TITLE, size, leave ? "Exit" : pages[i].name) + over_x;      /* half way up */
+    return (SDL_FRect){from - ROOM - lean, y - size * .36f - TALL / 2, to - from + 2 * (ROOM + lean), TALL};
+}
 static int nav_at(float x, float y) {                                   /* N_PAGES: Exit */
     int i = (int)floorf((y - NAV_Y + 46) / NAV_STEP);
     if (x <= 30 || x >= LIST_X - 30) return -1;
@@ -490,18 +516,18 @@ static void triangle(float x, float y, float r, float dir, SDL_FColor c) {      
     for (int i = 0; i < 3; i++) p[i] = (SDL_FPoint){x + r * cosf(a + (float)i * 2 * SDL_PI_F / 3), y + r * sinf(a + (float)i * 2 * SDL_PI_F / 3)};
     ui_poly(p, 3, c);
 }
-static void pad_symbol(const char *id, float x, float y) {                      /* the shapes on the PlayStation's buttons */
+static void pad_symbol(const char *id, float x, float y, SDL_FColor c) {                 /* the shapes on the PlayStation's buttons */
     float r = 7.5f, w = 2.4f;
-    if (!strcmp(id, "cross")) { ui_line(x - 6, y - 6, x + 6, y + 6, w, white); ui_line(x - 6, y + 6, x + 6, y - 6, w, white); }
-    else if (!strcmp(id, "circle")) for (int i = 0; i < 24; i++) { float a = (float)i * SDL_PI_F / 12, b = (float)(i + 1) * SDL_PI_F / 12; ui_line(x + r * cosf(a), y + r * sinf(a), x + r * cosf(b), y + r * sinf(b), w, white); }
-    else if (!strcmp(id, "square")) { ui_line(x - 7.2f, y - 6, x + 7.2f, y - 6, w, white); ui_line(x - 7.2f, y + 6, x + 7.2f, y + 6, w, white); ui_line(x - 6, y - 6, x - 6, y + 6, w, white); ui_line(x + 6, y - 6, x + 6, y + 6, w, white); }
-    else if (!strcmp(id, "triangle")) { ui_line(x, y - 7.5f, x + 8, y + 6, w, white); ui_line(x, y - 7.5f, x - 8, y + 6, w, white); ui_line(x - 9, y + 6, x + 9, y + 6, w, white); }
+    if (!strcmp(id, "cross")) { ui_line(x - 6, y - 6, x + 6, y + 6, w, c); ui_line(x - 6, y + 6, x + 6, y - 6, w, c); }
+    else if (!strcmp(id, "circle")) for (int i = 0; i < 24; i++) { float a = (float)i * SDL_PI_F / 12, b = (float)(i + 1) * SDL_PI_F / 12; ui_line(x + r * cosf(a), y + r * sinf(a), x + r * cosf(b), y + r * sinf(b), w, c); }
+    else if (!strcmp(id, "square")) { ui_line(x - 7.2f, y - 6, x + 7.2f, y - 6, w, c); ui_line(x - 7.2f, y + 6, x + 7.2f, y + 6, w, c); ui_line(x - 6, y - 6, x - 6, y + 6, w, c); ui_line(x + 6, y - 6, x + 6, y + 6, w, c); }
+    else if (!strcmp(id, "triangle")) { ui_line(x, y - 7.5f, x + 8, y + 6, w, c); ui_line(x, y - 7.5f, x - 8, y + 6, w, c); ui_line(x - 9, y + 6, x + 9, y + 6, w, c); }
 }
 static void draw_ring(void) {
     static SDL_Texture *photo[32], *logo; static int size[32], logo_w;
     float x, y, r;
     ring(&x, &y, &r);
-    int art = pages[page].art;
+    int art = pages[page].art, was = pages[photo_was].art;
     ui_disc(x, y, r + 14, black);
     ui_disc(x, y, r + 3, white);
     ui_disc(x, y, r - 8, black);
@@ -511,18 +537,21 @@ static void draw_ring(void) {
             SDL_Texture *t = art_photo(ren, art, d, 6 * px, page == PLAY);
             if (t) { SDL_DestroyTexture(photo[art]); photo[art] = t; }
             size[art] = d;
+            last_ms = SDL_GetTicks();                                    /* movements go on from here, not from before this work */
         }
-        if (photo[art]) SDL_RenderTexture(ren, photo[art], NULL, &(SDL_FRect){(x - r + 8) * px, (y - r + 8) * px, 2 * (r - 8) * px, 2 * (r - 8) * px});
+        const SDL_FRect at = {(x - r + 8) * px, (y - r + 8) * px, 2 * (r - 8) * px, 2 * (r - 8) * px};
+        if (photo[was] && photo_in < 1) { SDL_SetTextureAlphaModFloat(photo[was], photo[art] ? 1 : 1 - photo_in); SDL_RenderTexture(ren, photo[was], NULL, &at); }
+        if (photo[art]) { SDL_SetTextureAlphaModFloat(photo[art], photo_in); SDL_RenderTexture(ren, photo[art], NULL, &at); }
         int w = (int)(ART_LOGO_W * 430 * px);
         if (logo_w != w) { SDL_DestroyTexture(logo); logo = art_logo(ren, w); logo_w = w; }
-        if (logo && side < 1) {
-            SDL_SetTextureAlphaModFloat(logo, 1 - side);
+        if (logo && play_in() > 0) {
+            SDL_SetTextureAlphaModFloat(logo, play_in());
             SDL_RenderTexture(ren, logo, NULL, &(SDL_FRect){(x + ART_LOGO_X * r) * px, (y + ART_LOGO_Y * r) * px, ART_LOGO_W * r * px, ART_LOGO_H * r * px});
         }
-    } else if (page == PLAY) {
+    } else if (play_in() > 0) {
         static const char *const l[] = {"Drop your disc image here", "The .cue file of Rollcage Stage II, European or USA version.", "Keep its .bin files in the same folder."};
-        ui_text(F_TITLE, 30, x - ui_width(F_TITLE, 30, l[0]) / 2, y + 6, white, l[0]);
-        for (int i = 1; i < 3; i++) ui_text(F_TEXT, 18, x - ui_width(F_TEXT, 18, l[i]) / 2, y + 18 + 26 * (float)i, fade(white, .85f), l[i]);
+        ui_text(F_TITLE, 30, x - ui_width(F_TITLE, 30, l[0]) / 2, y + 6, fade(white, play_in()), l[0]);
+        for (int i = 1; i < 3; i++) ui_text(F_TEXT, 18, x - ui_width(F_TEXT, 18, l[i]) / 2, y + 18 + 26 * (float)i, fade(white, .85f * play_in()), l[i]);
     }
 }
 static void draw_icon(const char *icon, float x, float y, SDL_FColor c) {      /* one of 24 units, around this point; only c's alpha counts */
@@ -531,25 +560,18 @@ static void draw_icon(const char *icon, float x, float y, SDL_FColor c) {      /
 static void draw_nav(void) {
     ui_logo(LOGO_X, LOGO_Y, LOGO_W, field);
     ui_text(F_TEXT, 15, LOGO_X + LOGO_W + 14, LOGO_Y + 32, fade(white, .58f), update_mine());      /* on the line of its letters */
-    for (int i = 0; i <= N_PAGES; i++) {
-        const bool leave = i == N_PAGES, here = i == page, focus = in_nav && i == (at_exit ? N_PAGES : page), over = nav_at(mouse_x, mouse_y) == i;
-        const float y = leave ? EXIT_Y : NAV_Y + NAV_STEP * (float)i, size = leave ? 26 : 33, light = here || focus ? 1 : over ? .85f : .58f;
-        const char *name = leave ? "Exit" : pages[i].name;
-        if (focus) {                                                     /* as far from the first letter, or the door, as from the last */
-            enum { ROOM = 18, TALL = 48 };
-            const float lean = TALL * UI_LEAN / 2, over_x = size * .36f * UI_LEAN, from = leave ? NAV_X - 36.5f : NAV_X + size * .06f + over_x, to = NAV_X + ui_width(F_TITLE, size, name) + over_x;      /* half way up */
-            ui_slant(from - ROOM - lean, y - size * .36f - TALL / 2, to - from + 2 * (ROOM + lean), TALL, black);
-        }
-        ui_text(F_TITLE, size, NAV_X, y, fade(white, light), name);
-        if (leave) draw_icon(UI_EXIT, NAV_X - 25, y - size * .36f, fade(white, light));
-    }
+    if (nav_in > 0) ui_slant(nav_bar.x, nav_bar.y, nav_bar.w, nav_bar.h, fade(black, nav_in));
+    for (int i = 0; i < N_PAGES; i++) ui_text(F_TITLE, 33, NAV_X, NAV_Y + NAV_STEP * (float)i, fade(white, light[i]), pages[i].name);
+    ui_text(F_TITLE, 26, NAV_X, EXIT_Y, fade(white, light[N_PAGES]), "Exit");
+    draw_icon(UI_EXIT, NAV_X - 25, EXIT_Y - 26 * .36f, fade(white, light[N_PAGES]));
 }
-static void draw_face(SDL_FRect r, bool focus, SDL_FColor face, float a) {
-    if (focus) { ui_slant(r.x - 15, r.y - 8, r.w + 30, r.h + 16, fade(black, a)); ui_slant(r.x - 8.5f, r.y - 4.5f, r.w + 17, r.h + 9, fade(white, a)); }
-    else ui_slant(r.x - 8.5f, r.y - 4.5f, r.w + 17, r.h + 9, fade(black, a));
+static void draw_face(SDL_FRect r, float focus, SDL_FColor face, float a) {      /* with the focus, a white frame in a wider black one */
+    const float bx = 8.5f + 6.5f * focus, by = 4.5f + 3.5f * focus;
+    ui_slant(r.x - bx, r.y - by, r.w + 2 * bx, r.h + 2 * by, fade(black, a));
+    if (focus > 0) ui_slant(r.x - 8.5f, r.y - 4.5f, r.w + 17, r.h + 9, fade(white, a * focus));
     ui_slant(r.x, r.y, r.w, r.h, fade(face, a));
 }
-static void draw_button(SDL_FRect r, bool focus, const char *label, float size, SDL_FColor face, SDL_FColor ink, float a) {
+static void draw_button(SDL_FRect r, float focus, const char *label, float size, SDL_FColor face, SDL_FColor ink, float a) {
     draw_face(r, focus, face, a);
     ui_text(F_TITLE, size, r.x + (r.w - ui_width(F_TITLE, size, label)) / 2 - size * .16f, r.y + r.h / 2 + size * .36f, fade(ink, a), label);
 }
@@ -564,7 +586,7 @@ static void draw_shadow(float x, float y, float w, float h, float a) {          
         ui_poly(p, 4 * STEPS, fade(black, a * .18f * at * (1 - at)));
     }
 }
-static void draw_update(SDL_FRect r, bool focus, const char *label, float a) {
+static void draw_update(SDL_FRect r, float focus, const char *label, float a) {
     float x = r.x + 31, y = r.y + r.h / 2;
     static const char what[] = "Update available";
     const float wide = ui_width(F_TITLE, 20, what), from = r.x - 34 - wide;
@@ -581,7 +603,7 @@ static void draw_play(void) {
         ui_fit(F_TEXT, 16, 440, b, lines[0], sizeof lines[0]);
         int on = 0, bad = 0; ModInfo m;
         static int counted_on, counted_bad; static bool counted; static u64 at;
-        if (!counted || clock_ms - at > 1000) {
+        if (page == PLAY && (!counted || clock_ms - at > 1000)) {        /* not while the Mods page uses the list */
             int k = mods_list(data_path("mods"));
             for (int i = 0; i < k; i++) { mods_info(i, &m); on += m.on && !*m.problem; bad += (*m.problem != 0); }
             counted_on = on; counted_bad = bad; counted = true; at = clock_ms;
@@ -592,80 +614,111 @@ static void draw_play(void) {
         if (counted_on) snprintf(lines[1] + k, sizeof lines[1] - (size_t)k, ", %d mod%s on", counted_on, counted_on == 1 ? "" : "s");
         if (counted_bad) snprintf(lines[n++], sizeof lines[2], "%d mod%s not working", counted_bad, counted_bad == 1 ? "" : "s");
         const char *flag = ntsc ? UI_USA : UI_EUROPE;
-        const float right = W - LOGO_X, flag_x = right - 16 - ui_width(F_TEXT, 32, flag), text_right = flag_x - 14, top = n_rows && rows[n_rows - 1].kind == R_UPDATE ? 96 : LOGO_Y - 4;
+        const float right = W - LOGO_X, flag_x = right - 16 - ui_width(F_TEXT, 32, flag), text_right = flag_x - 14, top = n_play && play_rows[n_play - 1].kind == R_UPDATE ? 96 : LOGO_Y - 4;
         float wide = 0;
         for (int i = 0; i < n; i++) wide = fmaxf(wide, ui_width(F_TEXT, 16, lines[i]));
-        draw_shadow(text_right - wide - 32, top - 14, right - text_right + wide + 48, 22 * (float)n + 42, 1 - side);
-        for (int i = 0; i < n; i++) ui_text(F_TEXT, 16, text_right - ui_width(F_TEXT, 16, lines[i]), top + 24 + 22 * (float)i, fade(white, (i ? .8f : 1) * (1 - side)), lines[i]);
-        ui_text(F_TEXT, 32, flag_x, top + 20 + 11 * (float)n, fade(white, 1 - side), flag);      /* half way up the lines */
+        draw_shadow(text_right - wide - 32, top - 14, right - text_right + wide + 48, 22 * (float)n + 42, play_in());
+        for (int i = 0; i < n; i++) ui_text(F_TEXT, 16, text_right - ui_width(F_TEXT, 16, lines[i]), top + 24 + 22 * (float)i, fade(white, (i ? .8f : 1) * play_in()), lines[i]);
+        ui_text(F_TEXT, 32, flag_x, top + 20 + 11 * (float)n, fade(white, play_in()), flag);      /* half way up the lines */
     }
-    for (int i = 0; i < n_rows; i++) if (rows[i].kind == R_UPDATE) draw_update(row_rect(i), !in_nav && sel == i, rows[i].label, 1 - side);
-    else draw_button(row_rect(i), !in_nav && sel == i, rows[i].label, i ? 19 : 26, i ? black : orange, i ? white : black, 1 - side);
+    for (int i = 0; i < n_play; i++) {
+        const Row *b = &play_rows[i];
+        if (b->kind == R_UPDATE) draw_update(play_rect(b, !i), lit[b->kind], b->label, play_in());
+        else draw_button(play_rect(b, !i), lit[b->kind], b->label, i ? 19 : 26, i ? black : orange, i ? white : black, play_in());
+    }
     if (*note) {                                                         /* over the ring's lower edge, where there is room */
-        float w = W - 2 * NAV_X, h = note_h();
-        ui_rect(0, H - h, W, h, black);
-        ui_wrap(F_TEXT, 16, NAV_X, H - h + 28, w, 24, 2, white, note);
+        float w = W - 2 * NAV_X, h = note_h(), y = H - h * (1 - away());
+        ui_rect(0, y, W, h, black);
+        ui_wrap(F_TEXT, 16, NAV_X, y + 28, w, 24, 2, white, note);
     }
 }
 static void draw_rows(void) {
     float h = list_h(), all = ROW_H * (float)n_rows;
-    scroll = SDL_clamp(scroll, 0, fmaxf(0, all - h));
+    const float shift = roundf((scroll - scroll_at + come_from * 18 * (1 - come)) * px) / px;      /* from where they are going to be; whole pixels, as letters cannot be between two */
+    const float in = rows_in(); const SDL_FColor ink = fade(white, in);
     ui_clip(LIST_X - 40, LIST_Y, LIST_W + 80, h);
+    if (bar_in > 0) ui_slant(LIST_X - 12, LIST_Y + bar_at - scroll + shift, LIST_W + 24, ROW_H, fade(black, bar_in * in));
     for (int i = 0; i < n_rows; i++) {
         const Row *r = &rows[i];
         SDL_FRect b = row_rect(i);
+        b.y += shift;
         if (b.y + b.h < LIST_Y || b.y > LIST_Y + h) continue;
-        bool focus = !in_nav && sel == i, lone = r->kind == R_FOLDER || r->kind == R_RESET_KEYS;
+        const float focus = bar_in * in * fmaxf(0, 1 - fabsf(bar_at - ROW_H * (float)i) / ROW_H);      /* how much of the bar is behind it */
+        bool lone = r->kind == R_FOLDER || r->kind == R_RESET_KEYS;
         float x = LIST_X + 18 + (r->kind == R_OPTION ? 26.f : 0), base = b.y + 29, right = LIST_X + LIST_W - 44;
-        if (r->kind == R_HOST || r->kind == R_JOIN) { draw_button(b, focus, r->label, 22, orange, black, 1); continue; }
-        if (focus) ui_slant(LIST_X - 12, b.y, LIST_W + 24, b.h, black);
-        if (r->kind == R_KEY && r->i >= 4 && r->i < 8) { pad_symbol(pad_keys[r->i].id, x + 8, b.y + 22); x += 28; }
-        if (r->kind == R_MOD && focus && n_rows > 2) for (int w = 0; w < 2; w++) { SDL_FRect m = mover(i, w); triangle(m.x + 12, m.y + 11, 7, w ? 1 : 3, white); }
+        if (r->kind == R_HOST || r->kind == R_JOIN) { draw_button(b, lit[r->kind], r->label, 22, orange, black, in); continue; }
+        if (r->kind == R_KEY && r->i >= 4 && r->i < 8) { pad_symbol(pad_keys[r->i].id, x + 8, b.y + 22, pale(in)); x += 28; }
+        if (r->kind == R_MOD && focus > 0 && n_rows > 2) for (int w = 0; w < 2; w++) { SDL_FRect m = mover(i, w); triangle(m.x + 12, m.y + shift + 11, 7, w ? 1 : 3, fade(white, focus)); }
         char t[200], value[200];
         const float both = right - 40 - x;                               /* a long value is shortened before its name is */
         float vw = lone ? 0 : ui_fit(F_TEXT, 18, SDL_clamp(both - ui_width(F_TEXT, 18, r->label), 160, 300), r->value, value, sizeof value), room = both - vw;
         ui_fit(F_TEXT, 18, lone ? LIST_W - 40 : room, r->label, t, sizeof t);
-        ui_text(F_TEXT, 18, x, base, white, t);
+        ui_text(F_TEXT, 18, x, base, ink, t);
         if (lone) continue;
         const bool busy = r->kind == R_TEXT && typing == r->i;
-        ui_text(F_TEXT, 18, right - vw, base, busy || (r->kind == R_KEY && capture == r->i) ? orange : white, value);
-        if (busy) ui_rect(right + 3, b.y + 12, 2, 21, orange);
-        if (focus && has_arrows(r)) { triangle(right - vw - 18, b.y + 22, 7, 2, white); triangle(right + 18, b.y + 22, 7, 0, white); }
+        ui_text(F_TEXT, 18, right - vw, base, busy || (r->kind == R_KEY && capture == r->i) ? fade(orange, in) : ink, value);
+        if (busy) ui_rect(right + 3, b.y + 12, 2, 21, fade(orange, in));
+        if (focus > 0 && has_arrows(r)) { triangle(right - vw - 18, b.y + 22, 7, 2, fade(white, focus)); triangle(right + 18, b.y + 22, 7, 0, fade(white, focus)); }
     }
     ui_clip(0, 0, 0, 0);
     if (all > h) {
         float len = h * h / all;
-        ui_rect(LIST_X + LIST_W + 14, LIST_Y + (h - len) * scroll / (all - h), 4, len, fade(white, .7f));
+        ui_rect(LIST_X + LIST_W + 14, LIST_Y + (h - len) * scroll_at / (all - h), 4, len, fade(white, .7f * in));
     }
-    const char *help = *key_note && (page == CONTROLS || page == ONLINE) ? key_note : page == MODS && n_rows == 1 ? "No mods yet. Put each one in its own folder inside the mods folder, then come back." : in_nav ? "" : rows[sel].help;
-    ui_wrap(F_TEXT, 16, LIST_X + 18, FOOT_Y, LIST_W + 68, 24, 3, white, help);
+    const char *all_page = *key_note && (page == CONTROLS || page == ONLINE) ? key_note : page == MODS && n_rows == 1 ? "No mods yet. Put each one in its own folder inside the mods folder, then come back." : NULL;
+    ui_wrap(F_TEXT, 16, LIST_X + 18, FOOT_Y, LIST_W + 68, 24, 3, fade(white, all_page ? in : in * help_in), all_page ? all_page : rows[sel].help);
 }
-static bool step(float dt) {                                             /* true while something moves */
-    float to = page == PLAY ? 0.f : 1.f, d = dt / 0.22f;
-    SDL_FColor c = art_colour(pages[page].art);
-    bool moving = side != to;
-    side = side < to ? fminf(to, side + d) : fmaxf(to, side - d);
-    float k = fminf(1, dt / 0.06f), dr = c.r - field.r, dg = c.g - field.g, db = c.b - field.b;
-    if (fabsf(dr) + fabsf(dg) + fabsf(db) < .01f) field = c;
-    else { field.r += dr * k; field.g += dg * k; field.b += db * k; moving = true; }
-    if (held >= 0) { moving = true; if (clock_ms >= repeat_at) { repeat_at = clock_ms + 110; press(held); } }
-    return moving;
-}
-static void draw(int w, int h) {
+static bool layout(int w, int h) {                                       /* true: the window has another size */
+    const float old_w = W, old_h = H;
     px = fmaxf(.4f, fminf((float)w / 1280, (float)h / 720));
     W = (float)w / px; H = (float)h / px;
     if (stale) build();
-    if (page != PLAY && !in_nav) {                                       /* keep the focus in view */
-        float top = ROW_H * (float)sel;
-        if (top < scroll) scroll = top;
-        if (top + ROW_H > scroll + list_h()) scroll = top + ROW_H - list_h();
+    if (page != PLAY) {
+        const float top = ROW_H * (float)sel;
+        if (!in_nav) scroll = fmaxf(fminf(scroll, top), top + ROW_H - list_h());      /* keep the focus in view */
+        scroll = SDL_clamp(scroll, 0, fmaxf(0, ROW_H * (float)n_rows - list_h()));
     }
+    return W != old_w || H != old_h;
+}
+static bool moving;                                      /* something did in the last step */
+static void ease(float *v, float to, float dt, float time, float enough) {      /* fast at first, then slower: after 3 times this time, 5% is left */
+    if (*v == to) return;
+    moving = true;
+    *v += (to - *v) * (1 - expf(-dt / time));
+    if (fabsf(to - *v) < enough) *v = to;
+}
+static void step(float dt, int w, int h) {
+    moving = held >= 0;
+    if (moving && clock_ms >= repeat_at) { repeat_at = clock_ms + 110; press(held); }
+    const float there = layout(w, h) ? 100 : dt;                         /* places: at once if the window changes, or if nothing is to be seen there yet */
+    const float to = page == PLAY ? 0.f : 1.f, d = dt / 0.22f;
+    moving |= side != to;
+    side = side < to ? fminf(to, side + d) : fmaxf(to, side - d);
+    const SDL_FColor c = art_colour(pages[page].art);
+    ease(&field.r, c.r, dt, .055f, .003f); ease(&field.g, c.g, dt, .055f, .003f); ease(&field.b, c.b, dt, .055f, .003f);
+    ease(&photo_in, 1, dt, .055f, .01f); ease(&come, 1, dt, .055f, .01f);
+    /* the page list */
+    const int at = !in_nav ? -1 : at_exit ? N_PAGES : page, over = nav_at(mouse_x, mouse_y);
+    if (at >= 0) {
+        const SDL_FRect n = nav_rect(at); const float t = nav_in > 0 ? there : 100;
+        ease(&nav_bar.x, n.x, t, .04f, .1f); ease(&nav_bar.y, n.y, t, .04f, .1f); ease(&nav_bar.w, n.w, t, .04f, .1f); nav_bar.h = n.h;
+    }
+    ease(&nav_in, at >= 0, dt, .035f, .01f);
+    for (int i = 0; i <= N_PAGES; i++) ease(&light[i], i == page || i == at ? 1 : i == over ? .85f : .58f, dt, .035f, .01f);
+    /* the rows: the bar and the list take the same time, so that the bar stays where it is while the list moves under it */
+    const Kind k = rows[sel].kind; const bool bar = page != PLAY && !in_nav && k != R_HOST && k != R_JOIN;
+    if (bar) ease(&bar_at, ROW_H * (float)sel, bar_in > 0 ? there : 100, .04f, .1f);
+    ease(&scroll_at, scroll, there, .04f, .1f); ease(&bar_in, bar, dt, .035f, .01f); ease(&help_in, !in_nav, dt, .035f, .01f);
+    for (int i = 0; i <= R_UPDATE; i++) ease(&lit[i], !in_nav && i == (int)k, dt, .035f, .01f);
+}
+static void draw(void) {
     ui_frame(px);
     SDL_SetRenderDrawColorFloat(ren, field.r, field.g, field.b, 1);
     SDL_RenderClear(ren);
     draw_ring();
     draw_nav();
-    if (page == PLAY) draw_play(); else draw_rows();
+    if (side < 1) draw_play();
+    if (page != PLAY) draw_rows();
 }
 
 /* ---- tests: draw into memory and follow a script ------------------------------------------------ */
@@ -679,10 +732,10 @@ static int run_script(const char *path, const char *dir, int w, int h, bool gpu)
     win = NULL;                                          /* no dialogs, and it stays hidden */
     if (!t || !s || !ren || !ui_init(ren)) { fprintf(stderr, "ui script: %s\n", SDL_GetError()); return 1; }
     if (*settings_disc()) use_disc(settings_disc(), false);
-    field = art_colour(pages[page].art);
-    draw(w, h);
+    step(100, w, h);
+    draw();
     for (char *sv = NULL, *l = SDL_strtok_r(t, "\r\n", &sv); l; l = SDL_strtok_r(NULL, "\r\n", &sv)) {
-        char a[1100]; float x, y; SDL_Event e = {0};
+        char a[1100]; float x = 640, y; SDL_Event e = {0};
         if (sscanf(l, "key %1099[^\n]", a) == 1) {
             char *k = a; e.type = SDL_EVENT_KEY_DOWN;
             if (!strncmp(a, "Shift+", 6)) { k += 6; e.key.mod = SDL_KMOD_LSHIFT; }
@@ -693,10 +746,10 @@ static int run_script(const char *path, const char *dir, int w, int h, bool gpu)
         else if (sscanf(l, "type %1099[^\n]", a) == 1) { e.type = SDL_EVENT_TEXT_INPUT; e.text.text = a; }
         else if (sscanf(l, "wheel %f", &y) == 1) { e.type = SDL_EVENT_MOUSE_WHEEL; e.wheel.y = y; }
         else if (sscanf(l, "drop %1099[^\n]", a) == 1) { e.type = SDL_EVENT_DROP_FILE; e.drop.data = a; }
-        else if (sscanf(l, "shot %1000s", a) == 1) {
+        else if (sscanf(l, "shot %1000s", a) == 1 || sscanf(l, "frame %f %1000s", &x, a) == 2) {      /* when nothing moves any more, or after this many milliseconds */
             char p[2200];
-            for (int i = 0; i < 40; i++) { clock_ms += 16; step(.016f); }
-            draw(w, h); SDL_FlushRenderer(ren);
+            for (; x > 0; x -= 8) { clock_ms += 8; step(.008f, w, h); }
+            draw(); SDL_FlushRenderer(ren);
             snprintf(p, sizeof p, "%s/%s.png", dir, a);
             SDL_Surface *g = gpu ? SDL_RenderReadPixels(ren, NULL) : NULL, *c = g ? SDL_ConvertSurface(g, SDL_PIXELFORMAT_ARGB8888) : NULL;
             write_png(p, c ? c->pixels : s->pixels, w, h);
@@ -706,7 +759,7 @@ static int run_script(const char *path, const char *dir, int w, int h, bool gpu)
             look_for_update();
             while (asking && !update_answered()) SDL_Delay(10);
             printf("update: %s\n", *update_version() ? update_version() : "none");
-            draw(w, h);
+            step(0, w, h); draw();
             continue;
         } else if (sscanf(l, "wait %f", &x) == 1) {                      /* let a started game finish */
             int code = -1;
@@ -716,7 +769,7 @@ static int run_script(const char *path, const char *dir, int w, int h, bool gpu)
         } else { fprintf(stderr, "ui script: %s?\n", l); return 1; }
         event(&e);
         if (quit) { puts("closed"); break; }
-        draw(w, h);
+        step(0, w, h); draw();
     }
     if (game) SDL_KillProcess(game, false);
     ui_quit();
@@ -753,10 +806,11 @@ int launcher_main(int argc, char **argv) {
     SDL_SetWindowMinimumSize(win, 800, 450);
     SDL_SetRenderVSync(ren, 1);
     if (*settings_disc()) use_disc(settings_disc(), false);
-    field = art_colour(pages[page].art);
+    SDL_GetRenderOutputSize(ren, &w, &h);
+    step(100, w, h);                                     /* nothing moves yet */
     look_for_update();
     last_ms = SDL_GetTicks();
-    for (bool moving = true, dirty = true; !quit;) {
+    for (bool dirty = true; !quit;) {
         SDL_Event e;
         bool got = dirty || moving ? SDL_PollEvent(&e) : SDL_WaitEventTimeout(&e, game || asking ? 100 : 1000);
         for (; got; got = SDL_PollEvent(&e)) {
@@ -774,11 +828,11 @@ int launcher_main(int argc, char **argv) {
             if (SDL_WaitProcess(game, false, &code)) { game_ended(code); dirty = true; }
             else { last_ms = now; dirty = false; moving = false; continue; }
         }
-        moving = step(fminf(.05f, (float)(now - last_ms) / 1000));
+        SDL_GetRenderOutputSize(ren, &w, &h);
+        step(moving ? fminf(.05f, (float)(now - last_ms) / 1000) : .016f, w, h);      /* a movement starts with its first step, however long nothing moved */
         last_ms = now;
         if (!dirty && !moving) continue;
-        SDL_GetRenderOutputSize(ren, &w, &h);
-        draw(w, h);
+        draw();
         SDL_RenderPresent(ren);
         dirty = false;
     }
