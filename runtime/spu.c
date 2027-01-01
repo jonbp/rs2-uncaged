@@ -133,7 +133,8 @@ static s32 voice_run(int n, s32 noise, s32 prev) {
 static u32 rev_addr(u32 off) {
     u32 b = (u32)R(0xDA2) << 3, len = 0x80000 - b, a = rev_cur - b + off;
     if (!len) return 0;
-    return (b + a % len) & 0x7FFFE;
+    if (a >= len) { a -= len; if (a >= len) a %= len; }  /* hardly ever twice, and dividing is slow */
+    return (b + a) & 0x7FFFE;
 }
 static s32 rrd(s32 off) { u32 b = (u32)R(0xDA2) << 3, len = 0x80000 - b; s16 v; memcpy(&v, sram + rev_addr((u32)(off < 0 ? off + (s32)len : off)), 2); return v; }
 static void rwr(u32 off, s32 x) { if (!(CNT & 0x80)) return; s16 v = clip(x); memcpy(sram + rev_addr(off), &v, 2); }
@@ -188,6 +189,7 @@ static void sample(s16 out[2]) {
     s32 l = 0, r = 0, rl = 0, rr = 0, prev = 0;
     u32 eon = R(0xD98) | (u32)R(0xD9A) << 16;
     for (int n = 0; n < 24; n++) {
+        if (vc[n].phase == OFF) { vc[n].last = prev = 0; continue; }
         vol_update(&vc[n], n);
         prev = voice_run(n, (s16)noise_lfsr, prev);
         s32 a = (prev * vc[n].vol[0]) >> 15, b = (prev * vc[n].vol[1]) >> 15;
@@ -243,6 +245,7 @@ void spu_wr16(u32 a, u32 v) {
         Voice *w = &vc[(o - 0xC00) >> 4];
         if ((o & 15) == 14) { w->rep = v << 3; w->rep_set = true; }
         if ((o & 15) == 12) w->env = (s16)v;
+        if ((o & 15) < 4 && !(v & 0x8000)) w->vol[o >> 1 & 1] = (s16)(v << 1);      /* voices that are off do not get to vol_update() */
         return;
     }
     switch (o) {

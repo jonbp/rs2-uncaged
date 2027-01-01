@@ -43,7 +43,9 @@ static int n_screens;
 static bool loose_w[257], loose_h[257];
 typedef struct { int bits, x, y, w, h; u32 hash; } Seen;
 static Seen seen[64]; static int n_seen;                 /* checksums of places that may hold a loose picture; bits 0: empty */
-static u8 map[3][16][32];                                /* where there are pictures at all: by depth, 32 rows, 32 words */
+/* The pictures in each part of video memory, by depth, 32 rows, 32 words: the later ones first, 0: no more. */
+typedef struct { u32 next; int pic; } Near;
+static Near *nears; static u32 n_nears = 1; static u32 near_at[3][16][32];
 
 /* ---- reading the index ------------------------------------------------- */
 static u32 hash(const Pic *p) {                          /* FNV-1a of the texels */
@@ -207,7 +209,10 @@ static void add_picture(const char *dir, const char *who, const Json *j, const J
     if (p.loose) loose_w[p.w] = loose_h[p.h] = true;
     if (screen || p.loose) return;
     int d = p.bits == 4 ? 0 : p.bits == 8 ? 1 : 2, per = 16 / p.bits;
-    for (int y = p.y / 32; y <= (p.y + p.h - 1) / 32; y++) for (int x = p.x / per / 32; x <= (p.x + p.w - 1) / per / 32; x++) map[d][y][x] = 1;
+    for (int y = p.y / 32; y <= (p.y + p.h - 1) / 32; y++) for (int x = p.x / per / 32; x <= (p.x + p.w - 1) / per / 32; x++) {
+        if (!(nears = realloc(nears, (n_nears + 1) * sizeof *nears))) rs_fatal("out of memory");
+        nears[n_nears] = (Near){near_at[d][y][x], n_pics - 1}; near_at[d][y][x] = n_nears++;
+    }
 }
 void vectors_add(const char *dir, const char *who, bool (*on)(const void *, const char *), const void *mod) {
     char path[1300], err[128];
@@ -276,10 +281,9 @@ int vectors_use(const GpuState *s, int u0, int v0, int u1, int v1, VecPart out[2
         if (now == p->was) return parts(i, u0, v0, out);
         if (!p->was && !p->told) { printf("mods: %s: vectors/%s: the texels here are \"was\": \"%08X\"\n", p->who, p->file, now); p->told = true; }
     }
-    if (!map[s->tp.depth][y0 >> 5 & 15][x0 / per >> 5 & 31]) return 0;
-    for (int i = n_pics; i-- > 0;) {                     /* the later mod wins */
-        Pic *p = &pics[i];
-        if (p->screen || p->loose || p->bits != bits || x0 < p->x || y0 < p->y || x1 >= p->x + p->w || y1 >= p->y + p->h || (p->clut >= 0 && p->clut != clut) || !same(p)) continue;
+    for (u32 k = near_at[s->tp.depth][y0 >> 5 & 15][x0 / per >> 5 & 31]; k; k = nears[k].next) {      /* the later mod wins */
+        const int i = nears[k].pic; Pic *p = &pics[i];
+        if (x0 < p->x || y0 < p->y || x1 >= p->x + p->w || y1 >= p->y + p->h || (p->clut >= 0 && p->clut != clut) || !same(p)) continue;
         return parts(i, p->x - px, p->y - s->tp.y, out);
     }
     return 0;

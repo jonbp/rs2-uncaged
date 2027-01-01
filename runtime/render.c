@@ -558,8 +558,10 @@ static u32 key_hash(u32 k) { return (k * 0x9E3779B1u) >> 8; }
  * between them: under a pixel on a PS1, several at our size. Put such a corner back in
  * the exact middle of the edge. Corners of corners need another round. */
 static void close_gaps(Frame *f) {
+    typedef struct { u32 a, b, r; } Middle;              /* r belongs in the middle of a and b */
+    static Middle *mid; static u32 cap; u32 n = 0;
     if (!g_render.precise) return;
-    for (int round = 0; round < 3; round++) for (u32 i = 0; i + 2 < f->nv; i += 3) {
+    for (u32 i = 0; i + 2 < f->nv; i += 3) {
         const VSrc *s = &f->s[i];
         if (s[0].mode != V_3D) continue;
         for (int k = 0; k < 3; k++) {
@@ -571,9 +573,14 @@ static void close_gaps(Frame *f) {
             for (u32 j = f->head[key_hash(key) & f->hmask]; j; j = f->next[j - 1]) {
                 FRec *r = &f->r[j - 1];
                 if (r->key != key || f->g[r->g].same != f->g[a->g].same || r->v[0] != m[0] || r->v[1] != m[1] || r->v[2] != m[2] || r == a || r == b) continue;
-                for (int c = 0; c < 3; c++) r->e[c] = (a->e[c] + b->e[c]) / 2;
+                mid = grow(mid, &cap, n + 1, sizeof *mid);
+                mid[n++] = (Middle){sa->rec - 1, sb->rec - 1, j - 1};
             }
         }
+    }
+    for (int round = 0; round < 3; round++) for (u32 i = 0; i < n; i++) {
+        const FRec *a = &f->r[mid[i].a], *b = &f->r[mid[i].b]; FRec *r = &f->r[mid[i].r];
+        for (int c = 0; c < 3; c++) r->e[c] = (a->e[c] + b->e[c]) / 2;
     }
     for (u32 i = 0; i < f->nr; i++) {
         FRec *r = &f->r[i];
