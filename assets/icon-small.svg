@@ -1,8 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
 <!-- icon.svg simplified for 32 px and below. -->
-<rect width="16" height="16" rx="3" fill="#006094"/>
+<defs><linearGradient id="sunset" gradientUnits="userSpaceOnUse" x1="11.6" y1="0" x2="4.4" y2="16"><stop offset="0" stop-color="#2A2A78"/><stop offset=".52" stop-color="#B03A7C"/><stop offset="1" stop-color="#FF9A2E"/></linearGradient></defs>
+<rect width="16" height="16" rx="3" fill="url(#sunset)"/>
 <rect width="8.9" height="8.7" rx="0.9" fill="#FFFFFF" transform="matrix(1 0 -.45 1 6.295 1.9)"/>
-<rect width="8.9" height="8.7" rx="0.9" fill="#5FB4E0" transform="matrix(1 0 -.45 1 5.643 3.35)"/>
+<rect width="8.9" height="8.7" rx="0.9" fill="#F6C3D2" transform="matrix(1 0 -.45 1 5.643 3.35)"/>
 <rect width="8.9" height="8.7" rx="0.9" fill="#00121E" transform="matrix(1 0 -.45 1 4.99 4.8)"/>
 <g transform="translate(-0.3 1.15)">
 <rect width="3.2" height="7" rx=".6" fill="#F89B00" transform="matrix(1 0 -.45 1 5.875 4.5)"/>
