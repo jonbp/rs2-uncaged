@@ -25,6 +25,7 @@ CHOICES(filter_, {"sharp", "Sharp"}, {"bilinear", "Soft"}, {"nearest", "Raw pixe
 CHOICES(distance_, {"original", "As on a PlayStation"}, {"far", "Far"}, {"full", "Full detail"});
 CHOICES(speed_, {"pal", "PAL"}, {"ntsc", "NTSC"});
 CHOICES(cpu_, {"1", "As on a PlayStation"}, {"2", "2× faster"}, {"4", "4× faster"}, {"8", "8× faster"});
+CHOICES(lag_, {"short", "Short"}, {"original", "Original"});
 CHOICES(volume_, {"0", "Off"}, {"10", "10%"}, {"20", "20%"}, {"30", "30%"}, {"40", "40%"}, {"50", "50%"}, {"60", "60%"}, {"70", "70%"}, {"80", "80%"}, {"90", "90%"}, {"100", "100%"});
 const Setting settings_table[] = {
     {"window", "Picture", "Show the game in", "F11 switches while you play.", C(window_), 0},
@@ -39,6 +40,7 @@ const Setting settings_table[] = {
     {"distance", "Picture", "View distance", "Far and full detail also draw track that the original leaves out.", C(distance_), 1},
     {"speed", "Game", "Speed", "NTSC is 20% faster than PAL, this disc's own speed, and keeps the race clock true.", C(speed_), 1},
     {"cpu", "Game", "Console processor", "A faster one removes slowdown. Races and menus keep their speed.", C(cpu_), 1},
+    {"lag", "Game", "Input lag", "Short shows what you press sooner. Original is for those used to earlier versions. Only if the frame rate matches the display.", C(lag_), 0},
     {"volume", "Game", "Volume", "M turns the sound off and on while you play.", C(volume_), 10},
     {"updates", "Game", "Look for updates", "The launcher asks GitHub for the newest version when it starts. Nothing is downloaded.", C(on_off), 0},
     {"names", "Multiplayer", "Names above the cars", "Shows who drives which car during a race, and their ping.", C(on_off), 0},
@@ -168,7 +170,7 @@ const char *settings_chosen(const char *key) {
     return "";
 }
 int settings_args(char **out, int max) {
-    static const char *const same[] = {"size", "aspect", "smooth", "chip", "msaa", "filter", "precise", "distance", "speed", "cpu", "volume", "names"};     /* --key value */
+    static const char *const same[] = {"size", "aspect", "smooth", "chip", "msaa", "filter", "precise", "distance", "speed", "cpu", "lag", "volume", "names"};     /* --key value */
     int n = 0; char b[1200];
     #define ADD(...) do { if (n < max) { snprintf(b, sizeof b, __VA_ARGS__); out[n++] = SDL_strdup(b); } } while (0)
     if (*settings_disc()) { ADD("--disc"); ADD("%s", settings_disc()); }

@@ -10,6 +10,7 @@ typedef struct {
     bool precise;            /* sub-pixel vertices and perspective-correct textures */
     bool low_power;          /* on a computer with two graphics chips, use the one that needs less power */
     bool vsync;
+    bool prompt;             /* with vsync: keep few pictures waiting for the display, so that the player sees sooner what they did */
     bool smooth;             /* draw in-between frames at the display rate */
     int max_fps;             /* cap when vsync is off; 0 = none */
     bool stats;              /* print what each frame is made of */
@@ -24,6 +25,7 @@ void render_vblank(void);
  * or does nothing and returns false if that would mean waiting for the display or the GPU. */
 enum { RENDER_ONLY, RENDER_SHOW, RENDER_IF_READY };
 bool render_frame(double when, int how);
+u64 render_waited(void);                      /* how long the last one had to wait for the display or the GPU, in ns */
 extern u16 g_texels[512][1024];               /* video memory as the queued primitives see it, without what was drawn */
 bool render_read(u32 *argb, int *w, int *h);  /* last finished frame */
 void render_dark(float dark);                 /* from now on the game's picture is this much darker: 0 as it is, 1 black */

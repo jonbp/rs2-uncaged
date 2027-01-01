@@ -108,15 +108,26 @@ static void note_picture(u64 now, u64 expect) {
  * Working out a vblank can take the game longer than a refresh. So the pictures up to one
  * vblank are shown while the game is already at work on the next: poll() is called all
  * through that work and shows what is due. What is left when the work is done, the next
- * vblank() waits for. The player's buttons are read as late as if the work took no time. */
+ * vblank() waits for. The player's buttons are read as late as if the work took no time.
+ *
+ * The display takes pictures in turn, and about three can wait for it, each for one refresh longer than the one before.
+ * So many do wait if they come a little early, as they once did: the display then sets the pace, but the player sees
+ * everything three refreshes late. With g_render.prompt they come a tiny bit late instead, and hardly any wait. Once in
+ * thousands of pictures one is then seen twice, and has the next wait for a refresh, which is enough for a long time.
+ * If more wait all the same, because the display is slower than it says, then pictures come later for a while. Each
+ * still stands for the moment it is made at, so nothing of this can be seen. */
 static struct { bool on; u64 start, end, period, step; double from; } span;     /* the vblank being shown; from: its first moment, as render_frame counts */
-static u64 at, prev;                                    /* moment the next picture stands for; when the last one was shown */
+static u64 at, prev;                                    /* moment the next picture stands for; when the last one was shown, or was due */
+enum { WAITED = 500000, FEWER = 32 };                   /* ns that mean that pictures are waiting; with so many pictures later by 1/16, two fewer wait */
+static int fewer;                                       /* pictures that still have to come later */
+static bool prompt(void) { return g_render.vsync && g_render.prompt; }
+static u64 spacing(u64 step) { return !prompt() ? step * 15 / 16 : fewer > 0 ? step * 17 / 16 : step + step / 2000; }
 static void show(bool all) {
     if (!span.on) return;
     u64 now = SDL_GetTicksNS();
     if (!at || at + 100000000 < now || at > now + 100000000) at = now > span.start ? now : span.start;
-    /* A little early, so that it is the display that sets the pace. Without a limit, the game's work still needs some time. */
-    const u64 apart = g_render.vsync ? span.step * 15 / 16 : g_render.max_fps > 0 ? (u64)(1e9 / g_render.max_fps) : all ? 0 : 2000000;
+    /* Without a limit, the game's work still needs some time. */
+    const u64 apart = g_render.vsync ? spacing(span.step) : g_render.max_fps > 0 ? (u64)(1e9 / g_render.max_fps) : all ? 0 : 2000000;
     while (at < span.end && !g_quit) {
         const u64 due = prev + apart;
         if (now < due) {
@@ -127,16 +138,18 @@ static void show(bool all) {
         const u64 t0 = SDL_GetTicksNS();
         if (!g_render.vsync) at = t0;
         if (at >= span.end) break;
-        if (!render_frame(span.from + (at > span.start ? (double)(at - span.start) / (double)span.period : 0), all ? RENDER_SHOW : RENDER_IF_READY)) return;
+        if (!render_frame(span.from + (at > span.start ? (double)(at - span.start) / (double)span.period : 0), all ? RENDER_SHOW : RENDER_IF_READY)) { fewer = FEWER; return; }
         now = SDL_GetTicksNS();
+        if (render_waited() > WAITED) fewer = FEWER; else if (fewer) fewer--;
         pace.render += now - t0;
         note_picture(now, g_render.vsync ? span.step : 1000000000);
         if (g_render.vsync) {
+            prev = prompt() && t0 < due + span.step ? due : now;
+            const u64 to = prompt() ? prev + apart : now;            /* when the next one will be made. It can stand for that very moment, but once stood for one a refresh before */
             at += span.step;
-            s64 err = (s64)(now - at);
-            at = err > (s64)span.step || err < -(s64)span.step ? now : (u64)((s64)at + err / 16);
-        }
-        prev = !g_render.vsync && now < due + apart / 2 ? due : now;         /* a limit is kept on average: being a little late does not add up */
+            s64 err = (s64)(to - at);
+            at = err > (s64)span.step || err < -(s64)span.step ? to : (u64)((s64)at + err / 16);
+        } else prev = now < due + apart / 2 ? due : now; /* a limit is kept on average: being a little late does not add up */
     }
     now = SDL_GetTicksNS();
     if (all && !g_render.vsync && now < span.end) online_sleep(span.end - now);
@@ -153,7 +166,7 @@ static float faded_in(u64 now) { return SDL_min(1.f, (float)(now - screen.since)
 static void show_hurried(void) {                        /* whatever there is, at the display's rate, but without holding up the game: */
     static u64 took;                                    /* never waiting for the display, and drawing for a quarter of the time at most */
     const u64 now = SDL_GetTicksNS();
-    if (now - prev < SDL_max(span.step * 15 / 16, took * 4)) return;
+    if (now - prev < SDL_max(spacing(span.step), took * 4)) return;
     render_dark(screen.on ? 1 - faded_in(now) : 0);
     if (!render_frame((double)g_frame, RENDER_IF_READY)) return;
     prev = now; took = SDL_GetTicksNS() - now;
@@ -164,7 +177,7 @@ static void fade_out(void) {
         render_dark(now < from ? 1 - faded_in(now) : (float)(now - from) / FADE);
         render_frame((double)(g_frame - 1), RENDER_SHOW);
         events();
-        const u64 due = now + step * 15 / 16, t = SDL_GetTicksNS();
+        const u64 due = now + spacing(step), t = SDL_GetTicksNS();
         if (t < due) online_sleep(due - t);
     }
     render_dark(1); render_frame((double)(g_frame - 1), RENDER_SHOW);
@@ -208,9 +221,16 @@ static void vblank(void) {
         span.on = true; span.start = next_ns; span.end = next_ns + period; span.period = period; span.step = refresh_ns(); span.from = (double)(g_frame - 1);
         show(false);
     } else {
-        render_frame((double)g_frame, RENDER_SHOW);
-        pace.render += SDL_GetTicksNS() - now;
-        note_picture(SDL_GetTicksNS(), period);
+        static bool full; static int y;                  /* pictures are waiting; which one was last shown */
+        const int seen = gpu_display(&gs).y;
+        if (full && prompt() && seen == y) full = false; /* the same again: leaving it out is not seen, and the next ones wait for less long */
+        else {
+            render_frame((double)g_frame, RENDER_SHOW);
+            full = render_waited() > WAITED;
+            pace.render += SDL_GetTicksNS() - now;
+            note_picture(SDL_GetTicksNS(), period);
+        }
+        y = seen;
     }
     next_ns += period;
 }
@@ -246,6 +266,7 @@ void render_parse_args(int argc, char **argv) {
         else if (!strcmp(argv[i], "--stats")) g_render.stats = strcmp(v, "off") != 0;
         else if (!strcmp(argv[i], "--chip")) g_render.low_power = !strcmp(v, "saving");
         else if (!strcmp(argv[i], "--vsync")) g_render.vsync = strcmp(v, "off") != 0;
+        else if (!strcmp(argv[i], "--lag")) g_render.prompt = strcmp(v, "original") != 0;
     }
 }
 const char *find_vulkan(void) {

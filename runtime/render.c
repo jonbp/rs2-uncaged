@@ -66,7 +66,7 @@ typedef struct {
 } Frame;
 static Frame frames[2], *cur = &frames[0], *prv = &frames[1];
 
-RenderConfig g_render = {.width = 1280, .height = 960, .msaa = 4, .filter = 2, .precise = true, .vsync = true, .smooth = true};
+RenderConfig g_render = {.width = 1280, .height = 960, .msaa = 4, .filter = 2, .precise = true, .vsync = true, .prompt = true, .smooth = true};
 static SDL_Window *window;
 static SDL_GPUDevice *dev;
 static SDL_GPUGraphicsPipeline *p_add, *p_sub, *p_blit, *p_show, *p_over;
@@ -1159,6 +1159,8 @@ void render_vblank(void) {
 }
 static float darker;
 void render_dark(float dark) { darker = dark; }
+static u64 waited;
+u64 render_waited(void) { return waited; }
 bool render_frame(double when, int how) {
     if (!dev) return true;
     vectors_prepare(dev, out_w, out_h, out_aspect(), !window);
@@ -1187,11 +1189,13 @@ bool render_frame(double when, int how) {
     cmd = SDL_AcquireGPUCommandBuffer(dev);
     if (!cmd) return true;
     SDL_GPUTexture *sw = NULL; Uint32 sw_w = 0, sw_h = 0;
+    const u64 before = SDL_GetTicksNS();
     if (window && how == RENDER_IF_READY) {
         if (!SDL_AcquireGPUSwapchainTexture(cmd, window, &sw, &sw_w, &sw_h) || !sw) { SDL_CancelGPUCommandBuffer(cmd); return false; }
     } else if (window && how == RENDER_SHOW) {
         if (!SDL_WaitAndAcquireGPUSwapchainTexture(cmd, window, &sw, &sw_w, &sw_h)) sw = NULL;
     }
+    waited = SDL_GetTicksNS() - before;
     now_live = live; now_at = when; now_span = (float)span;
     if (live) { place_all(prv, cur, t); run_ops(prv, 0, true); }
     else { finish(prv); finish(cur); }

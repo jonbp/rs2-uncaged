@@ -32,6 +32,8 @@ static void usage(void) {
          "  --precise on|off   sub-pixel vertices, perspective-correct textures (default on)\n"
          "  --distance original|far|full   how much of the track is drawn, and in what detail (default original)\n"
          "  --vsync on|off     (default on)\n"
+         "  --lag short|original   how long pictures may wait for the display with --vsync on: short shows sooner what you press,\n"
+         "                     original is as in earlier versions (default short)\n"
          "  --smooth on|off    draw in-between frames at the display's rate (default on)\n"
          "  --max-fps N        frame cap with --vsync off (default none)\n"
          "  --volume 0..100    (default 100)\n"

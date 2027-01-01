@@ -101,6 +101,7 @@ Version 1.0.0 kept them in the folder you unpacked. To go on with those saved ga
 | `--aspect auto\|16:9\|4:3` | Picture shape. `auto` fills the window |
 | `--smooth on\|off` | In-between frames |
 | `--vsync on\|off`, `--max-fps N` | Follow the display, or run free up to a limit |
+| `--lag short\|original` | `short`, the default, shows what you press one or two of your display's pictures sooner. `original` is as in earlier versions. Only with `--vsync on` |
 | `--chip fast\|saving` | Which graphics chip to use, on a computer with two |
 | `--msaa 1\|2\|4\|8` | Anti-aliasing |
 | `--filter sharp\|bilinear\|nearest` | How textures are enlarged |
