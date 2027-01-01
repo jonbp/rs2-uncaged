@@ -4,11 +4,13 @@ All notable changes to this project are listed here. The format is based on [Kee
 
 ## [Unreleased]
 
-Race against up to four others over a network, each on their own computer with the whole screen.
+## [1.3.0] - 2027-01-01
+
+Race against up to four others over a network, each on their own computer with the whole screen. The USA version of the game works too, and the menus move as smoothly as the races. Your settings, mods and saved games carry over.
 
 ### Added
 
-- *Multiplayer*, a new page in the launcher. One player chooses *Host a game* and picks the races in the game's own menus. The others choose *Join a game*, type in the host's address, choose a car while they wait, and are in the next race. Up to five players can take part, and the computer drives the other cars. Campaigns, single races, tournaments, combat and the other games for two players are open to all five. [How to play with others](README.md#play-with-others) says more.
+- *Multiplayer*, a new page in the launcher. One player chooses *Host a game* and picks the races in the game's own menus. The others choose *Join a game*, type in the host's address, choose a car while they wait, and are in the next race. Up to five players can take part, and the computer drives the other cars. Campaigns, single races, tournaments, combat and the other games for two players are open to all five. [How to play with others](https://github.com/jonbp/rs2-uncaged#play-with-others) says more.
 - All games, tracks and cars can be chosen while you host, whatever you have won. Your own progress does not change. The Type I and Type II campaigns stay limited to cars of that type, for everybody.
 - Who waits sees the host's screen in a small picture, which Square makes larger.
 - A list of who is still racing when you have finished before the others, and a list of results after every shared race, with times or points.
@@ -133,7 +135,8 @@ The first release. It has only been played on an Apple silicon Mac so far.
 - The *Vector interface* mod, which redraws the menus, loading screens and race display. It is on from the start.
 - Downloads for macOS (Apple silicon), Windows (x86-64) and Linux (x86-64), with everything except the game's code already compiled. `tools/setup.py` adds that from your own disc.
 
-[Unreleased]: https://github.com/jonbp/rs2-uncaged/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/jonbp/rs2-uncaged/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/jonbp/rs2-uncaged/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/jonbp/rs2-uncaged/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/jonbp/rs2-uncaged/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/jonbp/rs2-uncaged/compare/v1.1.0...v1.1.1
