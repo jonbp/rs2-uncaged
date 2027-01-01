@@ -85,7 +85,7 @@
       {"svg": "options.svg", "page": [9, 1], "at": [128, 0, 128, 130], "was": "CE9D3371"},
       {"svg": "audio.svg", "page": [10, 1], "at": [0, 0, 128, 130], "was": "84D54176"},
       {"svg": "records.svg", "page": [10, 1], "at": [128, 0, 128, 130], "was": "DAD80BB1"},
-      {"svg": "memory-card.svg", "page": [11, 1], "at": [0, 0, 128, 130], "was": "20A83BE3"},
+      {"svg": "save.svg", "page": [11, 1], "at": [0, 0, 128, 130], "was": "20A83BE3"},
       {"svg": "password.svg", "page": [11, 1], "at": [128, 0, 128, 130], "was": "D329CD94"},
       {"svg": "extras.svg", "page": [12, 1], "at": [0, 0, 128, 130], "was": "BD0C279A"},
       {"svg": "track-harpoon.svg", "page": [9, 1], "at": [0, 132, 128, 84], "was": "E5798C30"},

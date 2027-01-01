@@ -15,11 +15,11 @@ static void usage(void) {
     puts("usage: rs2                          open the launcher\n"
          "       rs2 --play [options]         play with the launcher's settings\n"
          "       rs2 --disc <game.cue> [options]\n"
-         "  --data DIR         folder for settings, mods, memory card and pictures\n"
+         "  --data DIR         folder for settings, mods, saved games and pictures\n"
          "  --mods DIR         mod folder (default: mods in the data folder)\n"
          "  --no-mods          play without mods\n"
          "  --mod-option M.O=V set option O of mod M\n"
-         "  --card FILE        memory card image (default: rs2.mcd in the data folder)\n"
+         "  --card FILE        saved games, as an image of a memory card (default: rs2.mcd in the data folder)\n"
          "  --speed ntsc|pal   game speed: ntsc keeps the race clock true (default), pal is slower, as on the European disc\n"
          "  --cpu 1..8         speed of the emulated processor (default 2; 1 = PS1, may slow down)\n"
          "  --verbose          log runtime and game debug output\n"
@@ -113,7 +113,8 @@ int main(int argc, char **argv) {
     hw_reset();
     bios_init();
     card_open_images(card, NULL);
-    if (mods) mods_init(mods);
+    texts_init();
+    if (mods) mods_init(mods); else modfiles_finish();
     view_init();
     cars_init();
     wipe_init();

@@ -79,7 +79,7 @@ Player 1 has the keyboard and the first gamepad, player 2 needs a second gamepad
 
 ### Where your files are
 
-Settings, mods, the memory card (`rs2.mcd`) and the last run's log (`rs2.log`) are in one data folder:
+Settings, mods, your saved games (`rs2.mcd`, an image of a memory card) and the last run's log (`rs2.log`) are in one data folder:
 
 - `%APPDATA%\rs2` on Windows, `~/Library/Application Support/rs2` on macOS, or `~/.local/share/rs2` on Linux;
 - or the folder the program is in, if you put an empty file called `portable.txt` there;
@@ -114,7 +114,7 @@ Version 1.0.0 kept them in the folder you unpacked. To go on with those saved ga
 | `--password WORD` | The password of the hosted game |
 | `--name NAME`, `--car 0..59` | Your name, and the car you start with when you join |
 | `--names on\|off` | Names above the other players' cars |
-| `--card FILE` | Memory card image |
+| `--card FILE` | File with the saved games (an image of a memory card) |
 | `--mods DIR`, `--no-mods` | Where mods are, or none |
 | `--data DIR` | Data folder |
 

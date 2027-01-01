@@ -31,7 +31,7 @@ static bool open_index(void) {
 }
 static void take(int i, u8 *data, u32 size, const char *who) {
     Entry *e = &entry[i];
-    if (e->data && strcmp(e->who, who)) printf("mods: %s and %s both change archive entry %03d; using %s\n", e->who, who, i, who);
+    if (e->data && strcmp(e->who, who) && strcmp(e->who, TEXTS_OWN)) printf("mods: %s and %s both change archive entry %03d; using %s\n", e->who, who, i, who);
     if (e->data != data) free(e->data);
     e->data = data; e->size = size;
     snprintf(e->who, sizeof e->who, "%s", who);
