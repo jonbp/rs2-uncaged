@@ -46,6 +46,7 @@ jobs:
           install: >-
             git
             mingw-w64-clang-${{ matrix.cpu }}-clang
+            mingw-w64-clang-${{ matrix.cpu }}-llvm-tools
             mingw-w64-clang-${{ matrix.cpu }}-cmake
             mingw-w64-clang-${{ matrix.cpu }}-ninja
             mingw-w64-clang-${{ matrix.cpu }}-python

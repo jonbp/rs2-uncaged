@@ -193,10 +193,10 @@ You need Python 3.9 or newer, CMake, Ninja, Clang, SDL3, `glslc` and a Vulkan dr
 
 | System | Install this first |
 |---|---|
-| Linux (Debian 13, Ubuntu 26.04 or newer) | `sudo apt install python3 clang cmake ninja-build libsdl3-dev glslc mesa-vulkan-drivers` |
+| Linux (Debian 13, Ubuntu 26.04 or newer) | `sudo apt install python3 clang llvm cmake ninja-build libsdl3-dev glslc mesa-vulkan-drivers` |
 | macOS, with [Homebrew](https://brew.sh) | `xcode-select --install`, then `brew install cmake ninja sdl3 shaderc molten-vk vulkan-loader` |
-| Windows, in the CLANG64 window of [MSYS2](https://www.msys2.org) | `pacman -S mingw-w64-clang-x86_64-{python,clang,cmake,ninja,sdl3,shaderc}` |
-| Windows on ARM, in the CLANGARM64 window of MSYS2 | `pacman -S mingw-w64-clang-aarch64-{python,clang,cmake,ninja,sdl3,shaderc}` |
+| Windows, in the CLANG64 window of [MSYS2](https://www.msys2.org) | `pacman -S mingw-w64-clang-x86_64-{python,clang,llvm-tools,cmake,ninja,sdl3,shaderc}` |
+| Windows on ARM, in the CLANGARM64 window of MSYS2 | `pacman -S mingw-w64-clang-aarch64-{python,clang,llvm-tools,cmake,ninja,sdl3,shaderc}` |
 
 **Standalone**, as in the downloads. You can share this program:
 

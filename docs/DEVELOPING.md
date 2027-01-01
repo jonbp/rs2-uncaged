@@ -37,6 +37,14 @@ After a change to `config/images.json` or to what the translator changes in the 
 python3 recomp/recomp.py --standalone config/images.json disc standalone
 ```
 
+The compiler knows from `cmake/rs2.proftext` which parts of the program a race needs most, which makes it about a tenth faster. The file holds only counts, nothing from the game. What has changed since it was made is compiled as usual, so an old one does no harm. After larger changes to the runtime, record it again, which takes less than a minute and needs the disc:
+
+```sh
+python3 tools/make_profile.py game.cue
+```
+
+Without `llvm-profdata`, which is part of LLVM, the build leaves it out and says so.
+
 ## Checks
 
 `.github/workflows/check.yml` runs on every push and pull request. It makes the standalone build on macOS, Linux and Windows (x86-64 and ARM), then runs `tools/check.py`, which checks that no game files were committed, that the tools and the example mod build, that the program starts and has its icon, and that it finds out about newer versions. There is no disc there, so it cannot play the game, and it uploads nothing. To run the same check yourself:

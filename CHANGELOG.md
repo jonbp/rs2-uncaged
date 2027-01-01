@@ -27,6 +27,7 @@ Two players on one computer still share a split screen, as before.
 - Smooth motion now includes the menus. The background, the boxes that open and close, the pictures in them, the turning cars and the fades move at your display's rate, not 30 times a second.
 - Loading takes about a second instead of five to eight, on most computers. While there is only a loading screen to see and nothing to hear, the game runs as fast as your computer can, and not at the speed of a PlayStation's disc drive.
 - Loading screens fade in from black and out to black.
+- The game needs less of your computer. In a race, the processor has about a quarter less to do, and the graphics chip up to a quarter less with smooth edges on.
 - The game's menus no longer speak of a memory card. *MEMORY CARD* is now *Save and Load*, *MEMORY CARD slot 1* is *Save Slot 1*, and the messages are about saving and loading, in all five languages. In the *Vector interface* mod its picture is now a disk. Your saved games stay as they are.
 - The launcher shows the rs2-uncaged logo, in the colour of the page, and its own version next to it.
 - The launcher is tidier. The page names are in the middle of the window's height and further from the settings, without orange bars next to the selected one. *Exit* is in the bottom left corner, and the disc and the speed are in the top right one.
