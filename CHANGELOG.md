@@ -24,6 +24,8 @@ Two players on one computer still share a split screen, as before.
 ### Changed
 
 - Smooth motion now includes the menus. The background, the boxes that open and close, the pictures in them, the turning cars and the fades move at your display's rate, not 30 times a second.
+- The launcher shows the rs2-uncaged logo, in the colour of the page, and its own version next to it.
+- The launcher is tidier. The page names are in the middle of the window's height and further from the settings, without orange bars next to the selected one. *Exit* is in the bottom left corner, and the disc and the speed are in the top right one.
 
 ### Fixed
 

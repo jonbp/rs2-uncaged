@@ -53,7 +53,7 @@ python3 tools/check.py build/check/rs2
 
 `tools/make_download.py` makes a download: the standalone program, the libraries it needs and the *Vector interface* mod. It has no code from the game in it.
 
-Versions follow [Semantic Versioning](https://semver.org). The tag is the only place where the version is set: `tools/make_download.py` puts it in the program, whose launcher compares it with the newest release. Pre-releases are not offered to anyone. Before making one, move the *Unreleased* part of [CHANGELOG.md](../CHANGELOG.md) under the new version, which the release page then shows:
+Versions follow [Semantic Versioning](https://semver.org). The tag is the only place where the version is set: `tools/make_download.py` puts it in the program, whose launcher shows it and compares it with the newest release. In a build of your own, the launcher shows the last version and the number of commits since, such as 1.2.1+12, and does not look for updates. Pre-releases are not offered to anyone. Before making one, move the *Unreleased* part of [CHANGELOG.md](../CHANGELOG.md) under the new version, which the release page then shows:
 
 - **Major** (`2.0.0`): mods, settings or saved games from the version before no longer work.
 - **Minor** (`1.1.0`): something new, and everything from before still works.

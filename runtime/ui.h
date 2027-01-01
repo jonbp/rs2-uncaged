@@ -22,4 +22,5 @@ float ui_text(Font f, float size, float x, float baseline, SDL_FColor c, const c
 float ui_width(Font f, float size, const char *s);
 float ui_fit(Font f, float size, float max, const char *s, char *out, size_t n);              /* shortens s in the middle to fit */
 int ui_wrap(Font f, float size, float x, float baseline, float width, float line, int max_lines, SDL_FColor c, const char *s);     /* lines used */
+void ui_logo(float x, float y, float w, SDL_FColor page);                    /* this project's logo, w wide, in shades of the page's colour instead of its blues */
 void ui_clip(float x, float y, float w, float h);                           /* w = 0: no clipping */
