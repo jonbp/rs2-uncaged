@@ -525,9 +525,8 @@ static void draw_ring(void) {
         for (int i = 1; i < 3; i++) ui_text(F_TEXT, 18, x - ui_width(F_TEXT, 18, l[i]) / 2, y + 18 + 26 * (float)i, fade(white, .85f), l[i]);
     }
 }
-static void draw_exit(float x, float y, SDL_FColor c) {                      /* an arrow out of a door */
-    ui_line(x - 2, y - 10, x - 10, y - 10, 3, c); ui_line(x - 10, y - 11.5f, x - 10, y + 11.5f, 3, c); ui_line(x - 10, y + 10, x - 2, y + 10, 3, c);
-    ui_line(x - 3, y, x + 10, y, 3, c); ui_line(x + 4, y - 6, x + 11, y + 1, 3, c); ui_line(x + 4, y + 6, x + 11, y - 1, 3, c);
+static void draw_icon(const char *icon, float x, float y, SDL_FColor c) {      /* one of 24 units, around this point; only c's alpha counts */
+    ui_text(F_TEXT, 18, x - 11.5f, y + 18 * .364f + .5f, c, icon);      /* their strokes are 3 wide, in the middle of a pixel: the picture is half a one to the left and above */
 }
 static void draw_nav(void) {
     ui_logo(LOGO_X, LOGO_Y, LOGO_W, field);
@@ -542,8 +541,7 @@ static void draw_nav(void) {
             ui_slant(from - ROOM - lean, y - size * .36f - TALL / 2, to - from + 2 * (ROOM + lean), TALL, black);
         }
         ui_text(F_TITLE, size, NAV_X, y, fade(white, light), name);
-        const SDL_FColor c = focus ? white : (SDL_FColor){field.r + (1 - field.r) * light, field.g + (1 - field.g) * light, field.b + (1 - field.b) * light, 1};      /* its lines overlap */
-        if (leave) draw_exit(NAV_X - 25, y - size * .36f, c);
+        if (leave) draw_icon(UI_EXIT, NAV_X - 25, y - size * .36f, fade(white, light));
     }
 }
 static void draw_face(SDL_FRect r, bool focus, SDL_FColor face, float a) {
@@ -555,13 +553,6 @@ static void draw_button(SDL_FRect r, bool focus, const char *label, float size, 
     draw_face(r, focus, face, a);
     ui_text(F_TITLE, size, r.x + (r.w - ui_width(F_TITLE, size, label)) / 2 - size * .16f, r.y + r.h / 2 + size * .36f, fade(ink, a), label);
 }
-static void draw_update(SDL_FRect r, bool focus, const char *label, float a) {
-    float x = r.x + 31, y = r.y + r.h / 2; SDL_FColor c = fade(orange, a);
-    draw_face(r, focus, black, a);
-    ui_line(x, y - 10, x, y + 3, 3, c); ui_line(x - 6, y - 3, x, y + 3, 3, c); ui_line(x + 6, y - 3, x, y + 3, 3, c);      /* an arrow into a tray */
-    ui_line(x - 10, y + 4, x - 10, y + 10, 3, c); ui_line(x - 11.5f, y + 10, x + 11.5f, y + 10, 3, c); ui_line(x + 10, y + 10, x + 10, y + 4, 3, c);
-    ui_text(F_TITLE, 17, x + 20, y + 17 * .36f, fade(white, a), label);
-}
 static void draw_shadow(float x, float y, float w, float h, float a) {          /* darkens a photo behind text, with a broad soft edge: half as dark on the edge of the box as inside */
     enum { LAYERS = 28, STEPS = 8 };
     for (int l = 0; l < LAYERS; l++) {
@@ -572,6 +563,16 @@ static void draw_shadow(float x, float y, float w, float h, float a) {          
         }
         ui_poly(p, 4 * STEPS, fade(black, a * .18f * at * (1 - at)));
     }
+}
+static void draw_update(SDL_FRect r, bool focus, const char *label, float a) {
+    float x = r.x + 31, y = r.y + r.h / 2;
+    static const char what[] = "Update available";
+    const float wide = ui_width(F_TITLE, 20, what), from = r.x - 34 - wide;
+    draw_shadow(from - 28, y - 43, wide + 56, 86, a);
+    ui_text(F_TITLE, 20, from, y + 20 * .36f, fade(white, a), what);
+    draw_face(r, focus, black, a);
+    draw_icon(UI_DOWNLOAD, x, y, fade(white, a));
+    ui_text(F_TITLE, 17, x + 20, y + 17 * .36f, fade(white, a), label);
 }
 static void draw_play(void) {
     if (*settings_disc() && art_ready()) {                               /* in the top right corner, over the photo */

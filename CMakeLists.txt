@@ -48,6 +48,7 @@ endforeach()
 
 foreach(f logo:assets/logo-dark button_cross:mods/vector-ui/vectors/button-cross button_triangle:mods/vector-ui/vectors/button-triangle button_square:assets/buttons/square button_tab:assets/buttons/tab
     button_signal_1:assets/buttons/signal-1 button_signal_2:assets/buttons/signal-2 button_signal_3:assets/buttons/signal-3 button_signal_4:assets/buttons/signal-4
+    button_download:assets/buttons/download button_exit:assets/buttons/exit
     flag_europe:assets/flags/europe flag_usa:assets/flags/usa)
   string(REPLACE ":" ";" f ${f})
   list(GET f 0 n)
