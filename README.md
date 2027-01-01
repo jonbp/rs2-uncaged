@@ -29,7 +29,7 @@ The same moment of the same race: the console's own picture on the left, rs2-unc
 ## Features
 
 - **Widescreen** in any window shape. A wider one shows more of the track; nothing is stretched. Menus stay in 4:3.
-- **Smooth motion** at your display's rate, although the race itself still runs at the console's 30 updates a second.
+- **Smooth motion** at your display's rate, in races and in the menus, although the game itself still runs at the console's 30 updates a second.
 - **Sharp and steady.** Everything is drawn at the size of your window with up to 8× anti-aliasing, and without the PlayStation's wobble and bent textures. You can bring those back.
 - **A longer view** of the track, in more detail, with fewer gaps and holes.
 - **NTSC or PAL speed.** NTSC is the default: 20% faster than the European disc, with a race clock that is true to real time. There is less slowdown than on the console.

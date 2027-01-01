@@ -21,6 +21,10 @@ Race against up to four others over a network, each on their own computer with t
 
 Two players on one computer still share a split screen, as before.
 
+### Changed
+
+- Smooth motion now includes the menus. The background, the boxes that open and close, the pictures in them, the turning cars and the fades move at your display's rate, not 30 times a second.
+
 ### Fixed
 
 - Walls next to the camera no longer vanish at the edges of the screen. It was worst in the combat arena, where up to a quarter of the picture could be missing for a moment.
