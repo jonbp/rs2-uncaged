@@ -1,7 +1,4 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
-  <img src="assets/logo.svg" alt="rs2-uncaged" width="560">
-</picture>
+<img src="assets/logo.svg" alt="rs2-uncaged" width="560">
 
 # Rollcage Stage II, uncaged
 
