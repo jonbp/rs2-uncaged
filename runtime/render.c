@@ -494,7 +494,7 @@ bool render_init(SDL_Window *win) {
 }
 void render_size(int *w, int *h) { *w = out_w; *h = out_h; }
 void render_resize(int w, int h) { if (w > 0 && h > 0) { g_render.width = w; g_render.height = h; } }
-void render_quit(void) { if (!dev) return; overlay_quit(); gpu_set_backend(NULL); SDL_WaitForGPUIdle(dev); if (window) SDL_ReleaseWindowFromGPUDevice(dev, window); SDL_DestroyGPUDevice(dev); dev = NULL; }
+void render_quit(void) { if (!dev) return; vectors_quit(); overlay_quit(); gpu_set_backend(NULL); SDL_WaitForGPUIdle(dev); if (window) SDL_ReleaseWindowFromGPUDevice(dev, window); SDL_DestroyGPUDevice(dev); dev = NULL; }
 
 /* ---- drawing ---------------------------------------------------------- */
 static SDL_GPURenderPass *rp; static int rp_surf;

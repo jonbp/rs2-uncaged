@@ -29,6 +29,7 @@ Two players on one computer still share a split screen, as before.
 - Loading screens fade in from black and out to black.
 - What you press shows sooner: by about 15 ms on a 120 Hz display, and 25 ms on a 60 Hz one. Finished pictures no longer queue up for the display. *Input lag* on the launcher's Game page, or `--lag original`, brings back the longer wait if you are used to it.
 - The game needs less of your computer. In a race, the processor has about a quarter less to do, and the graphics chip up to a quarter less with smooth edges on.
+- The full-screen pictures of the *Vector interface* mod no longer hold up the game for a moment when they first appear, up to a quarter of a second in 4K.
 - The game's menus no longer speak of a memory card. *MEMORY CARD* is now *Save and Load*, *MEMORY CARD slot 1* is *Save Slot 1*, and the messages are about saving and loading, in all five languages. In the *Vector interface* mod its picture is now a disk. Your saved games stay as they are.
 - The launcher shows the rs2-uncaged logo, in the colour of the page, and its own version next to it.
 - *Console processor* in the launcher has two choices, *As on a PlayStation* and *No slowdown*. The second is what *2× faster* was. 4× and 8× did nothing more, and whoever had chosen them now has *No slowdown*. `--cpu` still takes 1 to 8.

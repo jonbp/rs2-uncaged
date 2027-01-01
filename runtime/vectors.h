@@ -18,3 +18,4 @@ void vectors_touched(int x, int y, int w, int h);        /* video memory has cha
 /* Draws what is needed at this size, in the background unless wait is set, and hands it to the GPU. */
 void vectors_prepare(SDL_GPUDevice *dev, int out_w, int out_h, float aspect, bool wait);
 SDL_GPUTexture *vectors_atlas(int slot);                 /* always something that can be bound */
+void vectors_quit(void);                                 /* before the GPU device goes */
