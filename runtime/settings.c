@@ -24,7 +24,7 @@ CHOICES(msaa_, {"1", "Off"}, {"2", "2×"}, {"4", "4×"}, {"8", "8×"});
 CHOICES(filter_, {"sharp", "Sharp"}, {"bilinear", "Soft"}, {"nearest", "Raw pixels"});
 CHOICES(distance_, {"original", "As on a PlayStation"}, {"far", "Far"}, {"full", "Full detail"});
 CHOICES(speed_, {"pal", "PAL"}, {"ntsc", "NTSC"});
-CHOICES(cpu_, {"1", "As on a PlayStation"}, {"2", "2× faster"}, {"4", "4× faster"}, {"8", "8× faster"});
+CHOICES(cpu_, {"1", "As on a PlayStation"}, {"2", "No slowdown"});
 CHOICES(lag_, {"short", "Short"}, {"original", "Original"});
 CHOICES(volume_, {"0", "Off"}, {"10", "10%"}, {"20", "20%"}, {"30", "30%"}, {"40", "40%"}, {"50", "50%"}, {"60", "60%"}, {"70", "70%"}, {"80", "80%"}, {"90", "90%"}, {"100", "100%"});
 const Setting settings_table[] = {
@@ -39,7 +39,7 @@ const Setting settings_table[] = {
     {"precise", "Picture", "Steady textures", "Off brings back the PlayStation's wobble.", C(on_off), 0},
     {"distance", "Picture", "View distance", "Far and full detail also draw track that the original leaves out.", C(distance_), 1},
     {"speed", "Game", "Speed", "NTSC is 20% faster than PAL, this disc's own speed, and keeps the race clock true.", C(speed_), 1},
-    {"cpu", "Game", "Console processor", "A faster one removes slowdown. Races and menus keep their speed.", C(cpu_), 1},
+    {"cpu", "Game", "Console processor", "A PlayStation slows down a little when there is a lot to draw.", C(cpu_), 1},
     {"lag", "Game", "Input lag", "Short shows what you press sooner. Original is for those used to earlier versions. Only if the frame rate matches the display.", C(lag_), 0},
     {"volume", "Game", "Volume", "M turns the sound off and on while you play.", C(volume_), 10},
     {"updates", "Game", "Look for updates", "The launcher asks GitHub for the newest version when it starts. Nothing is downloaded.", C(on_off), 0},
