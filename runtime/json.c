@@ -165,3 +165,13 @@ bool json_save(const Json *j, const char *path) {
     remove(tmp);
     return false;
 }
+bool json_numbers(const Json *j, float *o, int n) {
+    int i = 0;
+    for (j = j && j->kind == J_ARR ? j->child : NULL; j && i < n; j = j->next) { if (j->kind != J_NUM) return false; o[i++] = (float)j->num; }
+    return i == n && !j;
+}
+float json_number_in(const Json *a, const Json *b, const char *key, float otherwise) {
+    const Json *j = json_find(a, key, J_NUM);
+    if (!j) j = json_find(b, key, J_NUM);
+    return j ? (float)j->num : otherwise;
+}

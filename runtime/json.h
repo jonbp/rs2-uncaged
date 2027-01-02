@@ -18,3 +18,5 @@ void json_add(Json *arr, Json *v);
 Json *json_obj(Json *obj, const char *key, JKind kind);                 /* member of that kind, created if needed */
 bool json_save(const Json *j, const char *path);                        /* replaces the file only once it is complete */
 const char *json_str(const Json *o, const char *key, const char *otherwise);
+bool json_numbers(const Json *j, float *o, int n);                      /* whether it is a list of exactly n numbers */
+float json_number_in(const Json *a, const Json *b, const char *key, float otherwise);      /* from a, or else from b */
