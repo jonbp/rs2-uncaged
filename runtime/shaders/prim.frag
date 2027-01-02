@@ -4,6 +4,7 @@
 layout(set = 2, binding = 0) uniform usampler2D vram;
 layout(set = 2, binding = 1) uniform sampler2D surf;       // a finished framebuffer, for effects that bend it
 layout(set = 2, binding = 2) uniform sampler2DArray atlas; // drawings that replace textures, colours multiplied by alpha
+layout(set = 2, binding = 3) uniform sampler2D cells;      // pieces of textures with their colours looked up
 layout(set = 3, binding = 0) uniform U { int pass; int filt; float step; float pad; vec4 screen; } u;   // screen: framebuffer pixels -> surf, width
 layout(location = 0) in vec4 v_col;
 layout(location = 1) in vec2 v_uv;
@@ -29,7 +30,8 @@ void main() {
     bool textured = (v_tex.x & 128u) != 0u, raw = (v_tex.x & 256u) != 0u, semi = (v_tex.x & 512u) != 0u;
     uint mode = v_tex.x >> 10 & 3u;
     vec3 c = v_col.rgb;
-    if ((v_tex.x & 16384u) != 0u) {               // a drawing: soft edges, so everything is weighted by its alpha
+    bool cell = (v_tex.x & 24576u) == 24576u;
+    if (!cell && (v_tex.x & 16384u) != 0u) {               // a drawing: soft edges, so everything is weighted by its alpha
         vec4 lim = vec4(v_tex.y & 65535u, v_tex.y >> 16, v_lim.x | v_lim.y << 8, v_lim.z | v_lim.w << 8);
         vec4 s = texture(atlas, vec3(clamp(v_uv, lim.xy + 0.5, lim.zw - 0.5) / vec2(textureSize(atlas, 0).xy), float(v_tex.x >> 16 & 255u)));
         if (s.a < 0.002) discard;
@@ -40,7 +42,14 @@ void main() {
         else o_col = vec4(c, 1.0);                // added, or subtracted by the other pipeline
         return;
     }
-    if (textured) {
+    if (cell) {                                   // the same as below for a smooth texture, in one read
+        vec4 lim = vec4(v_tex.y & 65535u, v_tex.y >> 16, v_lim.x | v_lim.y << 8, v_lim.z | v_lim.w << 8);
+        vec2 p = v_uv;
+        if (u.filt == 2) { vec2 b = floor(p - 0.5), w = clamp(fwidth(v_uv), 0.0001, 1.0); p = b + 0.5 + clamp((p - 0.5 - b - 0.5) / w + 0.5, 0.0, 1.0); }
+        vec4 s = textureLod(cells, clamp(p, lim.xy + 0.5, lim.zw - 0.5) / vec2(textureSize(cells, 0)), 0.0);
+        if (s.a < 0.5) discard;
+        c = s.rgb / s.a * (raw ? vec3(1.0) : c * (255.0 / 128.0));
+    } else if (textured) {
         vec3 tc;
         bool screen = (v_tex.x & 4096u) != 0u;
         uint t = screen ? 0x8001u : texel(ivec2(floor(v_uv)));

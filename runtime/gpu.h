@@ -30,11 +30,16 @@ typedef struct { int x, y, w, h; u16 *px; } GpuTexels;  /* a part of VRAM, which
 /* The game's commands in their order, with the state they were given in. Texels are as each command left them. */
 typedef struct {
     void (*prim)(const GpuPrim *p, const GpuState *s, const GpuTexels *wiped);     /* wiped: it blanks this part of VRAM, else NULL */
+    void (*sky)(u32 rec, u32 rgb, const GpuState *s);        /* everything above the horizon, for the ring to go on; rec: the camera (sky.c) */
     void (*fill)(const GpuTexels *t, u32 rgb, const GpuState *s, u64 frame, u32 view);      /* without texels; g_frame and g_overlay_view at the time */
     void (*copy)(const GpuTexels *t, const GpuState *s);
     void (*upload)(const GpuTexels *t, const GpuState *s);
 } GpuBackend;
 static inline u16 gpu_rgb15(u32 c) { return (u16)((c >> 3 & 31) | (c >> 11 & 31) << 5 | (c >> 19 & 31) << 10); }
 bool shock_exact(u32 packet, GpuPrim *p, const GpuState *s);
+void sky_list(void);                                     /* a drawing list begins */
+u32 sky_at(u32 packet, u32 *rgb);
+void sky_ring(void (*word)(u32 w, u32 tag));
+bool sky_replaces(u32 packet);                           /* only the software renderer still draws this one */
 void gpu_set_backend(const GpuBackend *b);
 GpuDisplay gpu_display(const GpuState *s);

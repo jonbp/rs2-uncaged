@@ -182,7 +182,20 @@
       {"svg": "hud-arc.svg", "page": [15, 1], "at": [48, 0, 34, 60], "was": "ED3599DB"},
       {"svg": "hud-dot.svg", "page": [15, 1], "at": [120, 0, 6, 6], "was": "9D2C62FC"},
       {"svg": "hud-dot-small.svg", "page": [15, 1], "at": [120, 8, 4, 4], "was": "E4FD7495"},
-      {"svg": "hud-arc-tail.svg", "page": [15, 1], "at": [0, 60, 50, 4], "was": "AA0505A4"}
+      {"svg": "hud-arc-tail.svg", "page": [15, 1], "at": [0, 60, 50, 4], "was": "AA0505A4"},
+      {"svg": "pause-frame.svg", "page": [14, 0], "at": [48, 192, 16, 16], "clut": [1008, 54], "was": "F0EBD5DF", "view": [0, 0, 16, 16]},
+      {"svg": "pause-frame.svg", "page": [14, 0], "at": [176, 192, 16, 16], "clut": [1008, 54], "was": "3E6B3893", "view": [32, 0, 16, 16]},
+      {"svg": "pause-frame.svg", "page": [14, 0], "at": [176, 232, 16, 16], "clut": [1008, 54], "was": "18E54C9B", "view": [0, 32, 16, 16]},
+      {"svg": "pause-frame.svg", "page": [15, 0], "at": [80, 140, 16, 16], "clut": [1008, 54], "was": "5DFCF5C7", "view": [32, 32, 16, 16]},
+      {"svg": "pause-frame.svg", "page": [13, 0], "at": [24, 0, 2, 16], "clut": [1008, 32], "was": "1B9C4309", "view": [23, 0, 2, 16]},
+      {"svg": "pause-frame.svg", "page": [13, 0], "at": [24, 16, 2, 16], "clut": [1008, 32], "was": "6BA35E39", "view": [23, 32, 2, 16]},
+      {"svg": "pause-frame.svg", "page": [13, 0], "at": [48, 200, 16, 2], "clut": [1008, 32], "was": "85BD5E25", "view": [0, 23, 16, 2]},
+      {"svg": "pause-frame.svg", "page": [13, 0], "at": [48, 204, 16, 2], "clut": [1008, 32], "was": "1A38BA25", "view": [32, 23, 16, 2]},
+      {"svg": "pause-knob.svg", "page": [7, 1], "at": [96, 0, 30, 30], "clut": [1008, 53], "was": "41C9E2EF"},
+      {"svg": "pause-plus.svg", "page": [13, 0], "at": [160, 232, 12, 12], "clut": [1008, 16], "was": "F11B2AE5"},
+      {"svg": "pause-minus.svg", "page": [13, 0], "at": [240, 112, 12, 12], "clut": [1008, 16], "was": "C8B2167D"},
+      {"svg": "pause-music.svg", "page": [15, 0], "at": [72, 240, 20, 16], "clut": [1008, 51], "was": "3C4987F6"},
+      {"svg": "pause-speaker.svg", "page": [15, 0], "at": [96, 240, 20, 16], "clut": [1008, 52], "was": "DE7C50E6"}
     ] },
   { "if": "pictures",
     "screens": [

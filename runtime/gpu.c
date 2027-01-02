@@ -27,6 +27,7 @@ void gpu_set_backend(const GpuBackend *b) { hw = b; }
 /* ---- vertex records --------------------------------------------------- */
 static u32 ftag[16], cur_tag;                            /* tag of each FIFO word */
 static u32 packet;                                       /* where the words come from in a drawing list, else 0 */
+static bool extra;                                       /* they are not from the game: for the hardware renderer only */
 /* Attaches the record behind a vertex word. dx, dy: how far the game moved the
  * point after projecting it (corners of sprites); zero for real 3D vertices. */
 static void attach_record(GpuVertex *v, u32 w, u32 tag) {
@@ -173,10 +174,10 @@ static void soft_line(const GpuPrim *p) {
 }
 
 typedef struct {
-    enum { C_PRIM, C_FILL, C_COPY, C_UPLOAD } kind;
+    enum { C_PRIM, C_SKY, C_FILL, C_COPY, C_UPLOAD } kind;
     const GpuState *s; u64 frame; u32 view;
-    GpuTexels t; int sx, sy; u32 rgb, n;                 /* t: the part that changes, and what it holds afterwards; n: texels that arrived */
-    GpuPrim p; const GpuPrim *exact;                     /* exact: what the hardware renderer draws instead */
+    GpuTexels t; int sx, sy; u32 rgb, n;                 /* t: the part that changes, and what it holds afterwards; n: texels that arrived, or a vertex record */
+    GpuPrim p; const GpuPrim *exact; bool soft, hard;    /* exact: what the hardware renderer draws instead; soft, hard: only the software, hardware renderer draws it */
 } Cmd;
 static inline u16 *vram_at(const GpuTexels *t, int i, int j) { return &g_vram[(t->y + j) & 511][(t->x + i) & 1023]; }
 static void store(u16 *d, u16 c) { if (!(st->mask_check && *d & 0x8000)) *d = c | (st->mask_set ? 0x8000 : 0); }
@@ -184,7 +185,8 @@ static void carry_out(const Cmd *c) {
     const GpuTexels *t = &c->t;
     st = c->s;
     switch (c->kind) {
-    case C_PRIM: if (c->p.kind == PRIM_POLY) soft_poly(&c->p); else if (c->p.kind == PRIM_RECT) soft_rect(&c->p); else soft_line(&c->p); break;
+    case C_PRIM: if (c->hard) return; if (c->p.kind == PRIM_POLY) soft_poly(&c->p); else if (c->p.kind == PRIM_RECT) soft_rect(&c->p); else soft_line(&c->p); break;
+    case C_SKY: return;
     case C_FILL: {
         u16 v = gpu_rgb15(c->rgb);
         for (int j = 0; j < t->h; j++) for (int i = 0; i < t->w; i++) *vram_at(t, i, j) = v;
@@ -278,7 +280,8 @@ void gpu_commit(void) {
     if (hw) for (u32 i = 0; i < n_cmds; i++) {
         const Cmd *c = cmd_at(i);
         switch (c->kind) {
-        case C_PRIM: hw->prim(c->exact ? c->exact : &c->p, c->s, c->t.px ? &c->t : NULL); break;
+        case C_PRIM: if (!c->soft) hw->prim(c->exact ? c->exact : &c->p, c->s, c->t.px ? &c->t : NULL); break;
+        case C_SKY: hw->sky(c->n, c->rgb, c->s); break;
         case C_FILL: hw->fill(&c->t, c->rgb, c->s, c->frame, c->view); break;
         case C_COPY: hw->copy(&c->t, c->s); break;
         case C_UPLOAD: if (c->n == (u32)(c->t.w * c->t.h)) hw->upload(&c->t, c->s); break;
@@ -319,7 +322,7 @@ static void draw_poly(void) {
         }
     }
     p.dither = gs.dither && (g || (p.textured && !p.raw));
-    Cmd c = {.kind = C_PRIM, .p = p};
+    Cmd c = {.kind = C_PRIM, .p = p, .soft = packet && sky_replaces(packet), .hard = extra};
     if (packet && p.textured && gs.tp.depth == 2 && shock_exact(packet, &p, &gs)) c.exact = memcpy(take(sizeof p), &p, sizeof p);
     add(&c);
 }
@@ -482,7 +485,8 @@ u32 gpu_stat(void) {
     return s;
 }
 static void draw_list(u32 madr) {
-    u32 w;
+    u32 w, rec, rgb;
+    sky_list();
     for (int guard = 0; guard < 0x80000; guard++) {
         if (g_ext && madr & 0x800000) {              /* a packet of view.c */
             const u8 *m = g_ext + (madr & 0x7FFFFC);
@@ -493,6 +497,12 @@ static void draw_list(u32 madr) {
             packet = madr & 0x1FFFFC;
             for (u32 n = w >> 24, a = madr + 4; n; n--, a += 4) { u32 v; memcpy(&v, g_ram + (a & 0x1FFFFC), 4); gpu_gp0_tagged(v, g_tag_ram[(a & 0x1FFFFC) >> 2]); }
             packet = 0;
+        }
+        if ((rec = sky_at(madr & 0xFFFFFC, &rgb))) {
+            const GpuState was = gs;
+            add(&(Cmd){.kind = C_SKY, .n = rec, .rgb = rgb});
+            extra = true; sky_ring(gpu_gp0_tagged); extra = false;
+            gs = was;
         }
         madr = w & 0xFFFFFF;
         if (madr & 0x800000 && (!g_ext || madr >= 0xFFFFFC)) break;

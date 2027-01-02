@@ -28,7 +28,7 @@ set(RS2_VERSION "" CACHE STRING "Set for the downloads, such as 1.2.0: the launc
 find_package(SDL3 3.2 REQUIRED CONFIG)
 find_program(GLSLC glslc REQUIRED)
 set(SPV)
-foreach(s prim.vert prim.frag blit.vert blit.frag)
+foreach(s prim.vert prim.frag again.frag blit.vert blit.frag)
   set(o ${CMAKE_BINARY_DIR}/shaders/${s}.h)
   add_custom_command(OUTPUT ${o} COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/shaders
     COMMAND ${GLSLC} -O -mfmt=c -o ${o} ${CMAKE_SOURCE_DIR}/runtime/shaders/${s}

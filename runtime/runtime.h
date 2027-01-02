@@ -45,6 +45,7 @@ void view_init(void);
 
 /* cars.c */
 void cars_init(void);
+void sky_init(void);
 
 extern bool g_ntsc_speed;
 u64  vblank_ns(void);                          /* length of a video frame */

@@ -19,6 +19,16 @@ Race against up to four others over a network, each on their own computer with t
 
 Two players on one computer still share a split screen, as before.
 
+### Changed
+
+- Smoke, fire and explosions close to the camera take about half as long to draw with the *Soft* and *Sharp* texture settings, so races no longer slow down there on large screens.
+- *Vector interface* mod: the frame, volume knobs, signs and icons of the pause menu are redrawn too, and its outline stays smooth however long the game is paused.
+
+### Fixed
+
+- The sky fills wide pictures. When the car leaned or drove up a wall, the upper colour ended before the edge of the screen or left a wedge in the lower one, and parts of the blend between them were missing.
+- Glowing effects no longer flicker with smooth motion on. Every other picture showed them with the texture of the next step of the game.
+
 ## [1.2.1] - 2026-12-31
 
 Smooth motion now includes the weapon effects. Your settings, mods and saved games carry over.

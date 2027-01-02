@@ -115,6 +115,7 @@ int main(int argc, char **argv) {
     if (mods) mods_init(mods);
     view_init();
     cars_init();
+    sky_init();
     if (!online_init()) return 3;
     boot();
     struct timespec a, b;
