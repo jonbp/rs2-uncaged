@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3969 742" role="img" aria-label="rs2-uncaged">
-<!-- The project logo. Letters: Orbitron Black (SIL Open Font License), slanted to match the bars.
+<!-- The project logo for the launcher, which puts shades of the page's colour in place of these blues (ui_logo in
+     runtime/ui.c knows them by their values). Letters: Orbitron Black (SIL Open Font License), slanted to match the bars.
      The "II" is on a stack of layers: the disc, the game's code, the runtime and mods. -->
 <g transform="translate(344 391)">
 <rect width="520" height="364" rx="46" fill="#FFFFFF" transform="matrix(1 0 -0.45 1 -102.5 -350)"/>

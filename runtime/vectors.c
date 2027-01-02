@@ -31,8 +31,8 @@ typedef struct {
     u8 state; bool told;
 } Pic;
 typedef struct { bool used, solid; u8 layer; float x, y, sx, sy; int w, h; u8 *px; } Cell;
-/* The last two layers hold full-screen pictures. Those are large and only one is ever seen, so each is drawn when
- * the game shows it, in the layer that was not used last. */
+/* The last two layers hold full-screen pictures. Those are large and only one is ever seen, so each gets there when
+ * the game shows it, in the layer that was not used last. See draw_ahead. */
 typedef struct { SDL_GPUTexture *tex; int size, layers, out_w, out_h; float aspect; Cell (*cell)[2]; int shown[2], turn; } Atlas;
 
 static Source *src; static int n_src;
@@ -43,7 +43,9 @@ static int n_screens;
 static bool loose_w[257], loose_h[257];
 typedef struct { int bits, x, y, w, h; u32 hash; } Seen;
 static Seen seen[64]; static int n_seen;                 /* checksums of places that may hold a loose picture; bits 0: empty */
-static u8 map[3][16][32];                                /* where there are pictures at all: by depth, 32 rows, 32 words */
+/* The pictures in each part of video memory, by depth, 32 rows, 32 words: the later ones first, 0: no more. */
+typedef struct { u32 next; int pic; } Near;
+static Near *nears; static u32 n_nears = 1; static u32 near_at[3][16][32];
 
 /* ---- reading the index ------------------------------------------------- */
 static u32 hash(const Pic *p) {                          /* FNV-1a of the texels */
@@ -89,6 +91,30 @@ static int utf8(const char *s) {
     if (p[0] >> 5 == 6) return (p[0] & 31) << 6 | (p[1] & 63);
     return p[0] >> 4 == 14 ? (p[0] & 15) << 12 | (p[1] & 63) << 6 | (p[2] & 63) : 0;
 }
+/* An outline of the mod's own, as if it were a character of the font: 1000 units for each of its own, y up. */
+static stbtt_vertex *shape_of(const char *d, int *n, int *x0, int *y0, int *x1, int *y1) {
+    enum { UNIT = 1000, MOST = 32 };
+    char *t = NULL; stbtt_vertex *v = NULL; int k = 0;
+    if (SDL_asprintf(&t, "<svg width=\"1\" height=\"1\" viewBox=\"0 0 1 1\"><path d=\"%s\"/></svg>", d) < 0) return NULL;
+    NSVGimage *im = nsvgParse(t, "px", 96); const NSVGshape *s = im ? im->shapes : NULL;
+    SDL_free(t);
+    if (s && s->bounds[0] >= -MOST && s->bounds[1] >= -MOST && s->bounds[2] <= MOST && s->bounds[3] <= MOST && s->bounds[2] > s->bounds[0] && s->bounds[3] > s->bounds[1]) {
+        #define AT(F) (short)lrintf((F) * UNIT)
+        *x0 = AT(s->bounds[0]); *x1 = AT(s->bounds[2]); *y0 = AT(-s->bounds[3]); *y1 = AT(-s->bounds[1]);
+        for (const NSVGpath *p = s->paths; p; p = p->next) k += 1 + (p->npts - 1) / 3;
+        if (!(v = malloc((size_t)k * sizeof *v))) rs_fatal("out of memory");
+        k = 0;
+        for (const NSVGpath *p = s->paths; p; p = p->next) {
+            const float *q = p->pts;
+            v[k++] = (stbtt_vertex){.type = STBTT_vmove, .x = AT(q[0]), .y = AT(-q[1])};
+            for (int i = 1; i + 2 < p->npts; i += 3) v[k++] = (stbtt_vertex){.type = STBTT_vcubic, .cx = AT(q[i * 2]), .cy = AT(-q[i * 2 + 1]), .cx1 = AT(q[i * 2 + 2]), .cy1 = AT(-q[i * 2 + 3]), .x = AT(q[i * 2 + 4]), .y = AT(-q[i * 2 + 5])};
+        }
+        #undef AT
+    }
+    nsvgDelete(im);
+    *n = k;
+    return v;
+}
 static int by_value(const void *a, const void *b) { float x = *(const float *)a, y = *(const float *)b; return (x > y) - (x < y); }
 static char *font_drawing(const char *path, const Json *f, const Json *group, const float at[4], char *why, size_t nw) {
     size_t size; u8 *data = SDL_LoadFile(path, &size); stbtt_fontinfo fi;
@@ -98,7 +124,8 @@ static char *font_drawing(const char *path, const Json *f, const Json *group, co
     if (*shade) numbers(json_find(f, "shadow_offset", J_ARR) ? json_find(f, "shadow_offset", J_ARR) : json_find(group, "shadow_offset", J_ARR), sh, 2);
     Text t = {0};
     put(&t, "<svg viewBox=\"0 0 %g %g\">", at[2], at[3]);
-    const Json *cells = json_find(f, "cells", J_ARR);
+    const Json *cells = json_find(f, "cells", J_ARR), *shapes = json_find(f, "shapes", J_OBJ);
+    if (!shapes) shapes = json_find(group, "shapes", J_OBJ);
     for (int pass = 0; pass < 2; pass++) {               /* first the usual width of a character, then the drawing */
         float usual = 1;
         if (pass && n) { qsort(scale, (size_t)n, sizeof *scale, by_value); usual = scale[n / 2]; }
@@ -108,7 +135,9 @@ static char *font_drawing(const char *path, const Json *f, const Json *group, co
             Json box = {.kind = J_ARR, .child = k ? k->next : NULL};
             based = numbers(&box, b, 5);                 /* with the line it stands on: what hangs below that is fitted on its own */
             if (!k || k->kind != J_STR || (!based && !numbers(&box, b, 4))) { snprintf(why, nw, "a cell is not [\"character\", x, y, width, height] or that and a baseline"); break; }
-            if (!(g = stbtt_FindGlyphIndex(&fi, utf8(k->str))) || !stbtt_GetGlyphBox(&fi, g, &x0, &y0, &x1, &y1)) { if (!pass) printf("mods: %s has no character %s\n", path, k->str); continue; }
+            const char *own = json_str(shapes, k->str, NULL); stbtt_vertex *v = NULL; int nv = 0;
+            if (own && !(v = shape_of(own, &nv, &x0, &y0, &x1, &y1))) { snprintf(why, nw, "the shape of \"%s\" is not a path of at most 32 by 32", k->str); break; }
+            if (!own && (!(g = stbtt_FindGlyphIndex(&fi, utf8(k->str))) || !stbtt_GetGlyphBox(&fi, g, &x0, &y0, &x1, &y1))) { if (!pass) printf("mods: %s has no character %s\n", path, k->str); continue; }
             float gx0 = (float)x0 + lean * (float)y0, gx1 = (float)x1 + lean * (float)y1;             /* of a leaning character, roughly */
             float w = b[2] - 2 * line - fabsf(sh[0]), h = b[3] - 2 * line - fabsf(sh[1]), ky = h / (float)(y1 - y0), kx = w / (gx1 - gx0);
             float hang = ky;
@@ -116,11 +145,11 @@ static char *font_drawing(const char *path, const Json *f, const Json *group, co
                 float up = b[4] - (b[1] + line + (sh[1] < 0 ? -sh[1] : 0));
                 ky = up / (float)y1; hang = y0 < 0 ? SDL_clamp((h - up) / (float)-y0, 0, ky) : ky;
             }
-            if (!pass) { if (n < 256) scale[n++] = kx / ky; continue; }
+            if (!pass) { if (n < 256 && !own) scale[n++] = kx / ky; free(v); continue; }
             float r = kx / ky / usual;
-            if (r > 1.25f) kx *= 1.25f / r;               /* a full stop does not become a bar */
+            if (r > 1.25f && !own) kx *= 1.25f / r;       /* a full stop does not become a bar */
             float ox = b[0] - at[0] + line + (sh[0] < 0 ? -sh[0] : 0) + (w - kx * (gx1 - gx0)) / 2 - gx0 * kx, oy = b[1] - at[1] + line + (sh[1] < 0 ? -sh[1] : 0) + (float)y1 * ky;
-            stbtt_vertex *v; int nv = stbtt_GetGlyphShape(&fi, g, &v);
+            if (!own) nv = stbtt_GetGlyphShape(&fi, g, &v);
             for (int layer = 0; layer < 3; layer++) {
                 float dx = layer ? 0 : sh[0], dy = layer ? 0 : sh[1];
                 if ((layer == 0 && !*shade) || (layer == 1 && !*stroke)) continue;
@@ -137,7 +166,7 @@ static char *font_drawing(const char *path, const Json *f, const Json *group, co
                 if (layer < 2 && line > 0) put(&t, " stroke=\"%s\" stroke-width=\"%g\"", layer ? stroke : shade, (double)line * 2);
                 put(&t, "/>");
             }
-            stbtt_FreeShape(&fi, v);
+            if (own) free(v); else stbtt_FreeShape(&fi, v);
         }
     }
     put(&t, "</svg>");
@@ -180,7 +209,10 @@ static void add_picture(const char *dir, const char *who, const Json *j, const J
     if (p.loose) loose_w[p.w] = loose_h[p.h] = true;
     if (screen || p.loose) return;
     int d = p.bits == 4 ? 0 : p.bits == 8 ? 1 : 2, per = 16 / p.bits;
-    for (int y = p.y / 32; y <= (p.y + p.h - 1) / 32; y++) for (int x = p.x / per / 32; x <= (p.x + p.w - 1) / per / 32; x++) map[d][y][x] = 1;
+    for (int y = p.y / 32; y <= (p.y + p.h - 1) / 32; y++) for (int x = p.x / per / 32; x <= (p.x + p.w - 1) / per / 32; x++) {
+        if (!(nears = realloc(nears, (n_nears + 1) * sizeof *nears))) rs_fatal("out of memory");
+        nears[n_nears] = (Near){near_at[d][y][x], n_pics - 1}; near_at[d][y][x] = n_nears++;
+    }
 }
 void vectors_add(const char *dir, const char *who, bool (*on)(const void *, const char *), const void *mod) {
     char path[1300], err[128];
@@ -249,10 +281,9 @@ int vectors_use(const GpuState *s, int u0, int v0, int u1, int v1, VecPart out[2
         if (now == p->was) return parts(i, u0, v0, out);
         if (!p->was && !p->told) { printf("mods: %s: vectors/%s: the texels here are \"was\": \"%08X\"\n", p->who, p->file, now); p->told = true; }
     }
-    if (!map[s->tp.depth][y0 >> 5 & 15][x0 / per >> 5 & 31]) return 0;
-    for (int i = n_pics; i-- > 0;) {                     /* the later mod wins */
-        Pic *p = &pics[i];
-        if (p->screen || p->loose || p->bits != bits || x0 < p->x || y0 < p->y || x1 >= p->x + p->w || y1 >= p->y + p->h || (p->clut >= 0 && p->clut != clut) || !same(p)) continue;
+    for (u32 k = near_at[s->tp.depth][y0 >> 5 & 15][x0 / per >> 5 & 31]; k; k = nears[k].next) {      /* the later mod wins */
+        const int i = nears[k].pic; Pic *p = &pics[i];
+        if (x0 < p->x || y0 < p->y || x1 >= p->x + p->w || y1 >= p->y + p->h || (p->clut >= 0 && p->clut != clut) || !same(p)) continue;
         return parts(i, p->x - px, p->y - s->tp.y, out);
     }
     return 0;
@@ -269,7 +300,7 @@ int vectors_screen(int x, int y, int w, int h, VecPart out[2]) {
 }
 
 /* ---- drawing ------------------------------------------------------------ */
-typedef struct { Atlas to; SDL_AtomicInt next, done; SDL_Thread *thread[16]; int n; bool running; } Work;
+typedef struct { Atlas to; SDL_AtomicInt next, done, sent, stop; SDL_Thread *thread[16]; int n, drawn; bool running; char error[256]; } Work;      /* sent: the GPU has it all */
 static Work work;
 /* Averages areas, colours multiplied by alpha. The picture is ew x eh pixels of the iw x ih there are: the
  * last column and row may be covered in part, which their alpha already says, so they count in full. */
@@ -346,12 +377,15 @@ static void draw(Atlas *to, int i, NSVGrasterizer *r) {
     if (clip) nsvgDelete(clip);
     nsvgDelete(im);
 }
+static bool hand_over(Work *w);
 static int SDLCALL draw_some(void *data) {
     Work *w = data;
     NSVGrasterizer *r = nsvgCreateRasterizer();
-    for (int i; r && (i = SDL_AddAtomicInt(&w->next, 1)) < n_pics;) if (!pics[i].screen) draw(&w->to, i, r);
+    for (int i; r && !SDL_GetAtomicInt(&w->stop) && (i = SDL_AddAtomicInt(&w->next, 1)) < n_pics;) if (!pics[i].screen) draw(&w->to, i, r);
     nsvgDeleteRasterizer(r);
-    SDL_AddAtomicInt(&w->done, 1);
+    if (SDL_AddAtomicInt(&w->done, 1) < w->n - 1 || SDL_GetAtomicInt(&w->stop)) return 0;
+    if (!hand_over(w)) SDL_strlcpy(w->error, SDL_GetError(), sizeof w->error);       /* the last one does this, with a command buffer of its own */
+    SDL_SetAtomicInt(&w->sent, 1);
     return 0;
 }
 static void start(int out_w, int out_h, float aspect) {
@@ -367,7 +401,7 @@ static void start(int out_w, int out_h, float aspect) {
             c->sx = (float)c->w / (float)p->w; c->sy = (float)c->h / (float)p->h;
         }
     }
-    SDL_SetAtomicInt(&work.next, 0); SDL_SetAtomicInt(&work.done, 0);
+    SDL_SetAtomicInt(&work.next, 0); SDL_SetAtomicInt(&work.done, 0); SDL_SetAtomicInt(&work.sent, 0);
     work.n = SDL_clamp(SDL_GetNumLogicalCPUCores() - 2, 1, 16);
     for (int i = 0; i < work.n; i++) if (!(work.thread[i] = SDL_CreateThread(draw_some, "vectors", &work))) draw_some(&work);
     work.running = true;
@@ -380,26 +414,93 @@ static int by_height(const void *a, const void *b) {      /* ties keep their ord
 static SDL_GPUTexture *make(SDL_GPUDevice *dev, int size, int layers, int levels) {
     SDL_GPUTexture *t = SDL_CreateGPUTexture(dev, &(SDL_GPUTextureCreateInfo){.type = SDL_GPU_TEXTURETYPE_2D_ARRAY, .format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
         .usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, .width = (Uint32)size, .height = (Uint32)size, .layer_count_or_depth = (Uint32)layers, .num_levels = (Uint32)levels});
-    if (!t) rs_fatal("texture for drawings: %s", SDL_GetError());
     return t;
 }
 enum { EDGE = 8 };                                       /* the border of a picture goes on this far around it, for the smaller versions */
+static void copy_line(u8 *to, const u8 *from, int w) {
+    memcpy(to, from, (size_t)w * 4);
+    for (int k = 1; k <= EDGE; k++) { memcpy(to - k * 4, from, 4); memcpy(to + (w - 1 + k) * 4, from + (w - 1) * 4, 4); }
+}
 static void copy(u8 *to, int row, Cell *c) {             /* to: where its first pixel goes; row: pixels in a line there */
-    for (int j = -EDGE; j < c->h + EDGE; j++) {
-        const u8 *from = c->px + (size_t)SDL_clamp(j, 0, c->h - 1) * (size_t)c->w * 4;
-        u8 *line = to + (ptrdiff_t)j * row * 4;
-        memcpy(line, from, (size_t)c->w * 4);
-        for (int k = 1; k <= EDGE; k++) { memcpy(line - k * 4, from, 4); memcpy(line + (c->w - 1 + k) * 4, from + (c->w - 1) * 4, 4); }
-    }
+    for (int j = -EDGE; j < c->h + EDGE; j++) copy_line(to + (ptrdiff_t)j * row * 4, c->px + (size_t)SDL_clamp(j, 0, c->h - 1) * (size_t)c->w * 4, c->w);
     free(c->px); c->px = NULL;
 }
-static void show(int i) {                                /* draws a full-screen picture, unless it is there already */
-    Atlas *a = &atlas[slot]; Cell *c = a->cell[i];
-    if (c->used) return;
+
+/* ---- full-screen pictures ------------------------------------------------ */
+/* One takes up to a quarter of a second to draw, and the game shows it without notice. So a thread draws them all once
+ * the other drawings are done. Together they would take hundreds of megabytes, but they are mostly plain, so each is
+ * packed: line by line in runs that are as in the line above, of one colour, or of any pixels. */
+enum { ABOVE, PLAIN, EACH };                             /* in the top two bits, with the length below; the colour or the pixels follow */
+typedef struct { Atlas to; void **packed; SDL_AtomicInt users, stop; } Ahead;
+static Ahead *ahead;                                     /* for atlas[slot] */
+static u32 *pack(const u32 *p, int w, int h) {
+    u32 *o = NULL; size_t n = 0, cap = 0;
+    for (int y = 0; y < h; y++, p += w) {
+        if (n + 2 * (size_t)w > cap && !(o = realloc(o, (cap = cap * 2 + 2 * (size_t)w) * sizeof *o))) rs_fatal("out of memory");
+        size_t each = 0;                                 /* where the run of any pixels began, + 1 */
+        for (int x = 0, same, plain; x < w;) {
+            for (same = 0; y && x + same < w && p[x + same] == p[x + same - w]; same++) {}
+            for (plain = 1; x + plain < w && p[x + plain] == p[x]; plain++) {}
+            if (same > 2 && same >= plain) { o[n++] = (u32)same | (u32)ABOVE << 30; x += same; each = 0; }
+            else if (plain > 2) { o[n++] = (u32)plain | (u32)PLAIN << 30; o[n++] = p[x]; x += plain; each = 0; }
+            else { if (!each) { o[n++] = (u32)EACH << 30; each = n; } o[each - 1]++; o[n++] = p[x++]; }
+        }
+    }
+    u32 *fit = realloc(o, n * sizeof *o);
+    return fit ? fit : o;
+}
+static void unpack(const u32 *k, int w, int h, u8 *to, int row) {       /* to and row: as for copy() */
+    u32 *line = malloc((size_t)w * sizeof *line);        /* not read back from `to`, which is memory for the GPU */
+    if (!line) rs_fatal("out of memory");
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w;) {
+            const int n = (int)(*k & 0x3FFFFFFF), kind = (int)(*k++ >> 30);
+            if (kind == PLAIN) { for (int i = 0; i < n; i++) line[x + i] = *k; k++; }
+            if (kind == EACH) { memcpy(line + x, k, (size_t)n * sizeof *k); k += n; }
+            x += n;
+        }
+        for (int j = y ? y : -EDGE; j <= (y < h - 1 ? y : y + EDGE); j++) copy_line(to + (ptrdiff_t)j * row * 4, (const u8 *)line, w);
+    }
+    free(line);
+}
+static void draw_packed(Ahead *j, Atlas *in, int i) {     /* in: whose cells to use, as each thread needs its own */
+    Cell *c = &in->cell[i][SOLID];
     NSVGrasterizer *r = nsvgCreateRasterizer();
-    if (r) draw(a, i, r);
+    if (r) draw(in, i, r);
     nsvgDeleteRasterizer(r);
     if (!c->used) return;
+    u32 *k = pack((const u32 *)(const void *)c->px, c->w, c->h);
+    free(c->px); c->px = NULL; c->used = false;
+    if (!SDL_CompareAndSwapAtomicPointer(&j->packed[i], NULL, k)) free(k);      /* the other thread was faster */
+}
+static void leave(Ahead *j) {                            /* the last one clears up */
+    if (!SDL_AtomicDecRef(&j->users)) return;
+    for (int i = 0; i < n_pics; i++) free(j->packed[i]);
+    free(j->packed); free(j->to.cell); free(j);
+}
+static int SDLCALL draw_ahead(void *data) {
+    Ahead *j = data;
+    SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
+    for (int i = 0; i < n_pics && !SDL_GetAtomicInt(&j->stop); i++) if (pics[i].screen && !SDL_GetAtomicPointer(&j->packed[i])) draw_packed(j, &j->to, i);
+    leave(j);
+    return 0;
+}
+static void start_ahead(const Atlas *a) {
+    if (ahead) { SDL_SetAtomicInt(&ahead->stop, 1); leave(ahead); }
+    ahead = calloc(1, sizeof *ahead);
+    if (!ahead || !(ahead->packed = calloc((size_t)n_pics, sizeof *ahead->packed)) || !(ahead->to.cell = malloc((size_t)n_pics * sizeof *a->cell))) rs_fatal("out of memory");
+    memcpy(ahead->to.cell, a->cell, (size_t)n_pics * sizeof *a->cell);
+    SDL_SetAtomicInt(&ahead->users, 2);
+    SDL_Thread *t = SDL_CreateThread(draw_ahead, "screens", ahead);
+    if (t) SDL_DetachThread(t); else leave(ahead);       /* then each is drawn when it is shown */
+}
+static void show(int i) {                                /* has a full-screen picture in the atlas */
+    Atlas *a = &atlas[slot]; Cell *c = a->cell[i];
+    if (c->used) return;
+    if (!SDL_GetAtomicPointer(&ahead->packed[i])) draw_packed(ahead, a, i);
+    const u32 *packed = SDL_GetAtomicPointer(&ahead->packed[i]);
+    if (!packed) return;
+    c->used = true;
     int k = a->turn ^= 1, w = c->w + 2 * EDGE, h = c->h + 2 * EDGE;
     if (a->shown[k] >= 0) a->cell[a->shown[k]][SOLID].used = false;
     a->shown[k] = i; c->x = c->y = EDGE; c->layer = (u8)(a->layers - 2 + k);
@@ -407,7 +508,7 @@ static void show(int i) {                                /* draws a full-screen 
     SDL_GPUCommandBuffer *cb = SDL_AcquireGPUCommandBuffer(gpu);
     u8 *m = tb ? SDL_MapGPUTransferBuffer(gpu, tb, false) : NULL;
     if (!m || !cb) rs_fatal("drawings: %s", SDL_GetError());
-    copy(m + (EDGE * w + EDGE) * 4, w, c);
+    unpack(packed, c->w, c->h, m + (EDGE * w + EDGE) * 4, w);
     SDL_UnmapGPUTransferBuffer(gpu, tb);
     SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cb);
     SDL_UploadToGPUTexture(cp, &(SDL_GPUTextureTransferInfo){.transfer_buffer = tb, .pixels_per_row = (Uint32)w, .rows_per_layer = (Uint32)h},
@@ -417,10 +518,8 @@ static void show(int i) {                                /* draws a full-screen 
     SDL_SubmitGPUCommandBuffer(cb);
     SDL_ReleaseGPUTransferBuffer(gpu, tb);
 }
-static void finish(SDL_GPUDevice *dev) {                 /* packs the results in rows, and swaps them in */
-    Atlas *a = &work.to;
-    for (int i = 0; i < work.n; i++) if (work.thread[i]) SDL_WaitThread(work.thread[i], NULL);
-    work.running = false;
+static bool hand_over(Work *to) {                        /* packs the results in rows, and gives them to the GPU */
+    Atlas *a = &to->to;
     int *order = malloc((size_t)n_pics * 2 * sizeof(int)), n = 0, x = EDGE, y = EDGE, row = 0, layer = 0;
     if (!order) rs_fatal("out of memory");
     for (int i = 0; i < n_pics * 2; i++) if (sorting(i)->used) order[n++] = i;
@@ -434,52 +533,62 @@ static void finish(SDL_GPUDevice *dev) {                 /* packs the results in
     }
     const int filled = layer + 1;
     a->layers = filled + (n_screens ? 2 : 0); a->shown[0] = a->shown[1] = -1;
-    a->tex = make(dev, a->size, a->layers, 4);
+    a->tex = make(gpu, a->size, a->layers, 4);
     size_t bytes = (size_t)a->size * (size_t)a->size * 4;
-    SDL_GPUTransferBuffer *tb = SDL_CreateGPUTransferBuffer(dev, &(SDL_GPUTransferBufferCreateInfo){.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, .size = (Uint32)bytes});
-    SDL_GPUCommandBuffer *cb = SDL_AcquireGPUCommandBuffer(dev);
-    if (!tb || !cb) rs_fatal("drawings: %s", SDL_GetError());
+    SDL_GPUTransferBuffer *tb = SDL_CreateGPUTransferBuffer(gpu, &(SDL_GPUTransferBufferCreateInfo){.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, .size = (Uint32)bytes});
+    SDL_GPUCommandBuffer *cb = a->tex && tb ? SDL_AcquireGPUCommandBuffer(gpu) : NULL;
+    if (!cb) return false;
     SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cb);
     for (int l = 0, i = 0; l < filled; l++) {
-        u8 *m = SDL_MapGPUTransferBuffer(dev, tb, true);
-        if (!m) rs_fatal("drawings: %s", SDL_GetError());
+        u8 *m = SDL_MapGPUTransferBuffer(gpu, tb, true);
+        if (!m) return false;
         memset(m, 0, bytes);
         for (; i < n && sorting(order[i])->layer == l; i++) {
             Cell *c = (Cell *)sorting(order[i]);
             copy(m + ((size_t)c->y * (size_t)a->size + (size_t)c->x) * 4, a->size, c);
         }
-        SDL_UnmapGPUTransferBuffer(dev, tb);
+        SDL_UnmapGPUTransferBuffer(gpu, tb);
         SDL_UploadToGPUTexture(cp, &(SDL_GPUTextureTransferInfo){.transfer_buffer = tb, .pixels_per_row = (Uint32)a->size, .rows_per_layer = (Uint32)a->size},
                                &(SDL_GPUTextureRegion){.texture = a->tex, .layer = (Uint32)l, .w = (Uint32)a->size, .h = (Uint32)a->size, .d = 1}, false);
     }
     SDL_EndGPUCopyPass(cp);
     SDL_GenerateMipmapsForGPUTexture(cb, a->tex);
-    SDL_SubmitGPUCommandBuffer(cb);
-    SDL_ReleaseGPUTransferBuffer(dev, tb);
+    const bool sent = SDL_SubmitGPUCommandBuffer(cb);
+    SDL_ReleaseGPUTransferBuffer(gpu, tb);
     free(order);
+    to->drawn = n;
+    return sent;
+}
+static void wait_for_threads(void) { for (int i = 0; i < work.n; i++) if (work.thread[i]) SDL_WaitThread(work.thread[i], NULL); work.running = false; }
+static void finish(void) {                               /* swaps the results in */
+    const Atlas *a = &work.to;
+    wait_for_threads();
+    if (*work.error) rs_fatal("drawings: %s", work.error);
     slot = ready ? slot ^ 1 : slot;                      /* pictures already queued still use the other one */
-    SDL_ReleaseGPUTexture(dev, atlas[slot].tex); free(atlas[slot].cell);
+    SDL_ReleaseGPUTexture(gpu, atlas[slot].tex); free(atlas[slot].cell);
     atlas[slot] = *a; ready = true;
-    rs_log("drawings: %d in %d layers of %d\n", n, a->layers, a->size);
+    if (n_screens) start_ahead(a);
+    rs_log("drawings: %d in %d layers of %d\n", work.drawn, a->layers, a->size);
 }
 void vectors_prepare(SDL_GPUDevice *dev, int out_w, int out_h, float aspect, bool wait) {
     static int seen_w, seen_h; static u64 since;
     gpu = dev;
     if (!blank) {
-        blank = make(dev, 1, 1, 1);
+        if (!(blank = make(dev, 1, 1, 1))) rs_fatal("texture for drawings: %s", SDL_GetError());
         SDL_GPUCommandBuffer *cb = SDL_AcquireGPUCommandBuffer(dev);
         SDL_GPUColorTargetInfo t = {.texture = blank, .load_op = SDL_GPU_LOADOP_CLEAR, .store_op = SDL_GPU_STOREOP_STORE};
         SDL_EndGPURenderPass(SDL_BeginGPURenderPass(cb, &t, 1, NULL));
         SDL_SubmitGPUCommandBuffer(cb);
     }
     if (!n_pics) return;
-    if (work.running && (wait || SDL_GetAtomicInt(&work.done) == work.n)) finish(dev);
+    if (work.running && (wait || SDL_GetAtomicInt(&work.sent))) finish();
     if (work.running) return;
     if (out_w != seen_w || out_h != seen_h) { seen_w = out_w; seen_h = out_h; since = SDL_GetTicks(); }
     const Atlas *a = &atlas[slot];
     if (ready && a->out_w == out_w && a->out_h == out_h && a->aspect == aspect) return;
     if (ready && !wait && SDL_GetTicks() < since + 300) return;       /* the window is still being resized */
     start(out_w, out_h, aspect);
-    if (wait) finish(dev);
+    if (wait) finish();
 }
+void vectors_quit(void) { if (work.running) { SDL_SetAtomicInt(&work.stop, 1); wait_for_threads(); } }
 SDL_GPUTexture *vectors_atlas(int s) { return atlas[s].tex ? atlas[s].tex : blank; }

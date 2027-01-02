@@ -22,7 +22,8 @@ typedef void (*Rs2Callback)(void *user);
 
 /* "image" names a part of the game's code: "game" (races), "front" (menus) or
  * "loader". There are two builds of "game" on the disc; give addresses from the
- * first (game_a) and they are translated when the other one is running. */
+ * first (game_a) and they are translated when the other one is running. The USA
+ * disc has its own addresses too: give those of the European one. */
 typedef struct Rs2Api {
     uint32_t version, size;                 /* RS2_MOD_API; sizeof(Rs2Api) in the running game */
     void *self;                             /* pass this back as the first argument */

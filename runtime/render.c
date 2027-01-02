@@ -12,7 +12,8 @@
  * in the next frame (match_frames). The frame on screen is then redrawn with
  * everything moved towards where it will be. Moving forward from the older frame,
  * rather than back from the newer one, means scenery that is leaving the view is
- * still there to draw, and nothing appears earlier or later than it did on a PS1. */
+ * still there to draw, and nothing appears earlier or later than it did on a PS1.
+ * The menus are made of flat shapes, which have no records: see pair_flats. */
 #include <math.h>
 #include <stddef.h>
 #include "render.h"
@@ -40,12 +41,13 @@ static const uint32_t blit_frag_spv[] =
 typedef struct { float x, y, w; u8 col[4]; float u, v; u32 tex, win; u8 lim[4]; } Vtx;
 enum { OP_DRAW, OP_VRAM, OP_BLIT, OP_CLEAR };
 enum { PASS_ADD, PASS_SUB, PASS_AGAIN };                 /* Op.sub; again: solid, on a picture that is not drawn afresh (again.frag) */
-typedef struct { u8 kind, surf, sub, screen, atlas; int x, y, w, h; u32 first, count, rgb; int clip[4]; } Op;
+typedef struct { u8 kind, surf, sub, screen, atlas; int x, y, w, h; u32 first, count, rgb; int clip[4], to[4]; float now[4]; } Op;      /* clip: the part of the picture it may change, here, in the next frame and at the moment */
 
 /* Where a queued vertex gets its position from. */
 enum { V_FIXED, V_3D, V_POINT };                       /* as given; 3D vertex, maybe offset by some pixels; same, in a polygon that is partly unknown */
-typedef struct { u32 rec; float dx, dy, ox, oy; u8 mode; } VSrc;
-typedef struct { u32 at; VSrc a, b; } Line;
+typedef struct { u32 rec; float dx, dy, ox, oy; u8 mode, col[3]; } VSrc;    /* in a Flat: dx, dy and col as given, ox, oy where it is at the start of this frame */
+typedef struct { u32 at; bool flat; VSrc a, b; } Line;
+typedef struct { u64 look; u32 at, n, to; bool plain; } Flat;     /* a flat shape of a menu: all about it but place and colour; its vertices, those in the next frame + 1; without a texture */
 typedef struct { u32 id, key, a, b, stroke, spot, obj, from; int g; bool glass; s16 v[3]; float e[3], p0[3], p1[3], hx, hy, z; } FRec;    /* a, b: it belongs on the line between these; stroke, spot, obj, from: see ProvRec; glass: part of something see-through; e: v before the game rounded it; view space: in this frame, in the next */
 typedef struct {
     u32 id; ProvGroup m;
@@ -55,20 +57,21 @@ typedef struct {
     float h, ox, oy, mr[9], mt[3];                       /* mr, mt: how it moves the space around it, if moves */
 } FGroup;
 typedef struct {
-    Op *o; u32 no, cap_o; Vtx *v; VSrc *s; u32 nv, cap_v, cap_s; Line *l; u32 nl, cap_l;
+    Op *o; u32 no, cap_o; Vtx *v; VSrc *s; u32 nv, cap_v, cap_s; Line *l; u32 nl, cap_l; Flat *q; u32 nq, cap_q;
     u16 *px; u32 npx, cap_px;                          /* texel data of queued VRAM updates */
     FRec *r; u32 nr, cap_r; FGroup *g; u32 ng, cap_g;
     u32 rmap[PROV_RECS], gmap[PROV_GROUPS];            /* record / group id -> index + 1 */
     u32 *head, *next, cap_h, cap_n, hmask;             /* records by key */
-    u32 done_o, indexed, matched_nr; u64 vb; int surf; u32 view;
+    u32 done_o, indexed, matched_nr, paired_nq; u64 vb; int surf; u32 view;
     bool cleared, cut;
     float lens0, lens, near_z;                         /* projection distance of the main view, now and next */
     u32 n_3d, n_point, n_fixed;
     u32 copies, misfits;                                 /* objects matched by position; those that ended up over 40 units off */
+    struct { Wipe w; float at, to; u32 first; bool whole; } wipe[2]; u32 nw;     /* see wipe.c: how far it is in this frame and in the next, its vertices, whether it may use the wide margins */
 } Frame;
 static Frame frames[2], *cur = &frames[0], *prv = &frames[1];
 
-RenderConfig g_render = {.width = 1280, .height = 960, .msaa = 4, .filter = 2, .precise = true, .vsync = true, .smooth = true};
+RenderConfig g_render = {.width = 1280, .height = 960, .msaa = 4, .filter = 2, .precise = true, .vsync = true, .prompt = true, .smooth = true};
 static SDL_Window *window;
 static SDL_GPUDevice *dev;
 static SDL_GPUGraphicsPipeline *p_add, *p_sub, *p_again, *p_blit, *p_show, *p_over;
@@ -116,7 +119,7 @@ static void draw_op(const GpuState *s, int sub, int screen, u32 first, u32 n) {
     Op *o = cur->no > cur->done_o ? &cur->o[cur->no - 1] : NULL;
     if (o && o->kind == OP_DRAW && o->surf == sf && o->sub == sub && o->screen == screen && o->atlas == atlas_slot && o->first + o->count == first && !memcmp(o->clip, c, sizeof c)) { o->count += n; return; }
     o = push_op(OP_DRAW);
-    o->surf = (u8)sf; o->sub = (u8)sub; o->screen = (u8)screen; o->atlas = atlas_slot; o->first = first; o->count = n; memcpy(o->clip, c, sizeof c);
+    o->surf = (u8)sf; o->sub = (u8)sub; o->screen = (u8)screen; o->atlas = atlas_slot; o->first = first; o->count = n; memcpy(o->clip, c, sizeof c); memcpy(o->to, c, sizeof c);
 }
 static u32 frame_rec(u32 id) {
     u32 k = cur->rmap[id % PROV_RECS];
@@ -174,11 +177,23 @@ static void use_drawing(Vtx *v, const VecPart *d, u32 tex, const u8 lim[4]) {
     v->tex = (tex & 0xFFFu) | 1u << 7 | TEX_VECTOR | (u32)d->layer << 16; v->win = x0 | y0 << 16;
     v->lim[0] = (u8)x1; v->lim[1] = (u8)(x1 >> 8); v->lim[2] = (u8)y1; v->lim[3] = (u8)(y1 >> 8);
 }
-static void q_prim(const GpuPrim *p, const GpuState *s, const GpuTexels *wiped) {
+static void q_wipe(const GpuPrim *p, const GpuState *s, int sf) {      /* place_wipe gives it its shape */
+    if (!p->n || cur->nw == SDL_arraysize(cur->wipe)) return;
+    const float at = (float)p->row0;
+    cur->wipe[cur->nw].w = (Wipe){p->n, (float)p->v[0].x, (float)(p->v[0].y - sf * 256)};
+    cur->wipe[cur->nw].at = cur->wipe[cur->nw].to = at; cur->wipe[cur->nw].first = cur->nv;
+    cur->wipe[cur->nw++].whole = s->clip_x0 <= 0 && whole_width(s->clip_x1 + 1);
+    const u32 first = cur->nv;
+    for (int i = 0; i < WIPE_VERTICES; i++) add_vertex(&(Vtx){.w = 1, .col = {0, 0, 0, 255}}, &(VSrc){0});
+    draw_op(s, 0, 0, first, WIPE_VERTICES);
+}
+/* Whether it is drawn on the picture that is on the screen. The game does that while it is paused, again and again; a new picture it draws out of sight. */
+static bool on_show(const GpuState *s) { return !cur->cleared && (gpu_display(s).y >> 8 & 1) == surface_at(s->clip_x0, s->clip_y0); }
+static void q_shape(const GpuPrim *p, const GpuState *s) {
     Vtx v[4];
-    if (wiped) q_vram(wiped->px, wiped->w, wiped->x, wiped->y, wiped->w, wiped->h);
     int sf = surface_at(s->clip_x0, s->clip_y0);
     if (sf < 0) return;
+    if (p->kind == PRIM_WIPE) { q_wipe(p, s, sf); return; }
     float oy = (float)(sf * 256);
     u32 tex = (u32)(s->tp.x / 64) | (u32)(s->tp.y / 256) << 4 | (u32)s->tp.depth << 5 | (u32)p->textured << 7 | (u32)p->raw << 8 |
               (u32)p->semi << 9 | (u32)s->tp.blend << 10 | (u32)(s->clut_x / 16) << 16 | (u32)s->clut_y << 22;
@@ -203,7 +218,7 @@ static void q_prim(const GpuPrim *p, const GpuState *s, const GpuTexels *wiped) 
         if (g->x > xmax) xmax = g->x;
         if (g->y < ymin) ymin = g->y;
         if (g->y > ymax) ymax = g->y;
-        src[i] = (VSrc){g_render.precise && g->rec ? frame_rec(g->rec) : 0, g->dx, g->dy, g->ox, (float)g->oy - oy, V_POINT};
+        src[i] = (VSrc){g_render.precise && g->rec ? frame_rec(g->rec) : 0, g->dx, g->dy, g->ox, (float)g->oy - oy, V_POINT, {0}};
         if (solid && src[i].rec && (g->dx || g->dy)) {
             u32 k = stitched(g);
             if (k) src[i].rec = k;
@@ -261,7 +276,7 @@ static void q_prim(const GpuPrim *p, const GpuState *s, const GpuTexels *wiped) 
             u32 at = cur->nv;
             add_triangles(p, d, src, persp && solid);
             atlas_slot = part[k].slot;
-            if (cur->nv > at) draw_op(s, glass ? s->tp.blend == 2 ? PASS_SUB : PASS_ADD : cur->cleared ? PASS_ADD : PASS_AGAIN, screen, at, cur->nv - at);
+            if (cur->nv > at) draw_op(s, glass ? s->tp.blend == 2 ? PASS_SUB : PASS_ADD : on_show(s) ? PASS_AGAIN : PASS_ADD, screen, at, cur->nv - at);
             atlas_slot = 0;
         }
         return;
@@ -281,7 +296,7 @@ static void q_prim(const GpuPrim *p, const GpuState *s, const GpuTexels *wiped) 
     if (p->kind == PRIM_LINE) {                         /* one-pixel-wide quad, placed by place_line */
         if (too_big(&p->v[0], &p->v[1])) return;
         cur->l = grow(cur->l, &cur->cap_l, cur->nl + 1, sizeof(Line));
-        cur->l[cur->nl++] = (Line){first, src[0], src[1]};
+        cur->l[cur->nl++] = (Line){first, false, src[0], src[1]};
         VSrc none = {0};
         static const u8 k[6] = {0, 0, 1, 0, 1, 1};
         for (int i = 0; i < 6; i++) { VSrc e = none; e.dx = v[k[i]].x; e.dy = v[k[i]].y; add_vertex(&v[k[i]], &e); }
@@ -313,6 +328,24 @@ static void q_sky(u32 rec, u32 rgb, const GpuState *s) {
     const Vtx v = {.col = {(u8)rgb, (u8)(rgb >> 8), (u8)(rgb >> 16), 255}};
     for (u32 i = 0; i < 4; i++) for (u32 k = 0; k < 3; k++) add_vertex(&v, &(VSrc){.rec = at + 1 + (k == 2 ? 4 : (i + k) % 4), .ox = (float)s->off_x, .oy = (float)(s->off_y - sf * 256), .mode = V_3D});
     draw_op(s, 0, 0, first, 12);
+}
+static u64 mix(u64 h, u32 v) { return (h ^ v) * 0x100000001B3ull; }
+static void q_prim(const GpuPrim *p, const GpuState *s, const GpuTexels *wiped) {
+    if (wiped) q_vram(wiped->px, wiped->w, wiped->x, wiped->y, wiped->w, wiped->h);
+    const u32 at = cur->nv, lines = cur->nl;
+    q_shape(p, s);
+    const u32 n = cur->nv - at;
+    if (fb_w == 320 || !n || s->clip_x1 < s->clip_x0 || s->clip_y1 < s->clip_y0) return;      /* races have their own way; a closed box still has its text, all of it cut off */
+    for (u32 i = at; i < cur->nv; i++) if (cur->s[i].mode != V_FIXED) return;
+    if (cur->nl > lines) { if (cur->l[lines].a.rec || cur->l[lines].b.rec) return; cur->l[lines].flat = true; }
+    u64 h = mix(mix(0xCBF29CE484222325ull, n), (u32)p->kind | (u32)p->semi << 2 | (u32)p->textured << 3 | (u32)p->raw << 4 | (u32)s->tp.blend << 5);
+    if (p->textured) {
+        h = mix(mix(h, (u32)(s->tp.x | s->tp.y << 10 | s->tp.depth << 20)), (u32)(s->clut_x | s->clut_y << 10));
+        for (int i = 0; i < p->n; i++) h = mix(h, (u32)(u16)p->v[i].u | (u32)(u16)p->v[i].v << 16);
+    }
+    cur->q = grow(cur->q, &cur->cap_q, cur->nq + 1, sizeof(Flat));
+    cur->q[cur->nq++] = (Flat){h, at, n, 0, !p->textured};
+    for (u32 i = at; i < cur->nv; i++) { VSrc *q = &cur->s[i]; const Vtx *v = &cur->v[i]; q->dx = q->ox = v->x; q->dy = q->oy = v->y; memcpy(q->col, v->col, 3); }
 }
 static void q_vram(const u16 *px, int row, int x, int y, int w, int h) {      /* px: rows of texels, row apart */
     if (x + w > 1024) { q_vram(px, row, x, y, 1024 - x, h); q_vram(px + 1024 - x, row, 0, y, x + w - 1024, h); return; }
@@ -356,7 +389,17 @@ static void q_upload(const GpuTexels *t, const GpuState *s) {
         atlas_slot = part[k].slot; draw_op(&st, 0, 0, first, 6); atlas_slot = 0;
     }
 }
-static void q_copy(const GpuTexels *t, const GpuState *s) { if (t->x < fb_w && t->w * t->h < 16) return; q_upload(t, s); }
+/* The title screen copies its logo into a picture when the next one has already begun. It has to
+ * join the drawing of its own picture, which is redrawn for every moment until that next one. */
+static void q_late(const GpuTexels *t, const GpuState *s) {
+    Frame *const now = cur;
+    const int surf = t->y >> 8 & 1;
+    const bool late = fb_w != 320 && t->x < fb_w && t->h > 1 && (t->y + t->h - 1) >> 8 == t->y >> 8 && cur->cleared && prv->cleared && prv->surf == surf && cur->surf != surf;
+    if (late) cur = prv;
+    q_upload(t, s);
+    cur = now;
+}
+static void q_copy(const GpuTexels *t, const GpuState *s) { if (t->x < fb_w && t->w * t->h < 16) return; q_late(t, s); }
 static void see_state(const GpuState *s) { disp = gpu_display(s); disp_mode = s->mode; }
 static void next_frame(int surf, u64 vb, u32 view);
 static void q_fill(const GpuTexels *t, u32 rgb, const GpuState *s, u64 vb, u32 view) {
@@ -369,7 +412,7 @@ static void q_fill(const GpuTexels *t, u32 rgb, const GpuState *s, u64 vb, u32 v
     o->surf = (u8)(y >> 8 & 1); o->x = x; o->y = y; o->w = w; o->h = h; o->rgb = rgb;
     if (s->mode & 16) q_vram(row, 0, x, y, w, h);
 }
-static const GpuBackend backend = {q_prim, q_sky, q_fill, q_copy, q_upload};
+static const GpuBackend backend = {q_prim, q_sky, q_fill, q_copy, q_late};
 
 /* ---- device objects --------------------------------------------------- */
 static SDL_GPUShader *shader(const uint32_t *code, size_t n, SDL_GPUShaderStage st, u32 samplers, u32 ubo) {
@@ -411,11 +454,10 @@ static SDL_GPUTexture *texture(SDL_GPUTextureFormat f, int w, int h, SDL_GPUText
     if (!t) rs_fatal("texture: %s", SDL_GetError());
     return t;
 }
-static bool unkept[2];                                   /* only the finished picture is there, not the one with all samples */
+static bool flat_only[2];                                /* only the finished picture of a target is left, not the samples it was made of */
 static void make_targets(void) {
     out_w = g_render.width; out_h = g_render.height;
     SDL_GPUSampleCount sc = samples();
-    unkept[0] = unkept[1] = false;
     for (int i = 0; i < 2; i++) {
         SDL_ReleaseGPUTexture(dev, t_ms[i]); SDL_ReleaseGPUTexture(dev, t_surf[i]);
         t_ms[i] = sc > SDL_GPU_SAMPLECOUNT_1 ? texture(FMT, out_w, out_h, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, sc) : NULL;
@@ -427,6 +469,7 @@ static void make_targets(void) {
     SDL_ReleaseGPUTransferBuffer(dev, tread);
     tread = SDL_CreateGPUTransferBuffer(dev, &(SDL_GPUTransferBufferCreateInfo){.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, .size = (Uint32)(out_w * out_h * 4)});
     /* fresh targets start black */
+    flat_only[0] = flat_only[1] = false;
     SDL_GPUCommandBuffer *cb = SDL_AcquireGPUCommandBuffer(dev);
     for (int i = 0; i < 2; i++) {
         SDL_GPUColorTargetInfo t = {.texture = t_ms[i] ? t_ms[i] : t_surf[i], .load_op = SDL_GPU_LOADOP_CLEAR, .store_op = SDL_GPU_STOREOP_STORE, .clear_color = {0, 0, 0, 1}};
@@ -482,42 +525,36 @@ bool render_init(SDL_Window *win) {
     t_vram = texture(SDL_GPU_TEXTUREFORMAT_R16_UINT, 1024, 512, SDL_GPU_TEXTUREUSAGE_SAMPLER, SDL_GPU_SAMPLECOUNT_1);
     make_targets();
     gpu_set_backend(&backend);
+    g_exact_cull = g_render.precise;
     gpu_sync();
     q_vram(g_vram[0], 1024, 0, 0, 1024, 512);
     return true;
 }
 void render_size(int *w, int *h) { *w = out_w; *h = out_h; }
 void render_resize(int w, int h) { if (w > 0 && h > 0) { g_render.width = w; g_render.height = h; } }
-void render_quit(void) { if (!dev) return; overlay_quit(); gpu_set_backend(NULL); SDL_WaitForGPUIdle(dev); if (window) SDL_ReleaseWindowFromGPUDevice(dev, window); SDL_DestroyGPUDevice(dev); dev = NULL; }
+void render_quit(void) { if (!dev) return; vectors_quit(); overlay_quit(); gpu_set_backend(NULL); SDL_WaitForGPUIdle(dev); if (window) SDL_ReleaseWindowFromGPUDevice(dev, window); SDL_DestroyGPUDevice(dev); dev = NULL; }
 
 /* ---- drawing ---------------------------------------------------------- */
 static SDL_GPURenderPass *rp; static int rp_surf;
 static SDL_GPUCommandBuffer *cmd;
 static void end_pass(void) { if (rp) { SDL_EndGPURenderPass(rp); rp = NULL; } }
-/* With anti-aliasing, a picture at the size of a large window takes hundreds of megabytes before it is put together. To write
- * all that to memory and read it back costs as much time as several layers of smoke, so it is only done if it is needed again. */
-static void copy_surface(int s, SDL_GPUTexture **to);
-static void set_scissor(const int c[4], int s, bool clear);
-static void blit(SDL_GPUGraphicsPipeline *p, float x0, float y0, float x1, float y1, const float src[4], int mode, int sxp, int syp, SDL_GPUTexture *tx, float over);
-/* covered: everything in it is about to be drawn over; keep: another pass goes on from here */
-static void begin_pass(int s, bool covered, bool keep) {
-    if (rp && rp_surf == s) return;
+/* clear: the whole target gets this colour first; last: nothing will be drawn over this. Both save the GPU from
+ * carrying all samples to and from its memory, which is a large part of its work if it draws in tiles or shares that memory. */
+static void begin_pass(int s, const u32 *clear, bool last) {
     end_pass();
-    const bool again = t_ms[s] && unkept[s] && !covered;
-    if (again) copy_surface(s, &t_copy);
-    SDL_GPUColorTargetInfo t = {.texture = t_surf[s], .load_op = covered || again ? SDL_GPU_LOADOP_DONT_CARE : SDL_GPU_LOADOP_LOAD, .store_op = SDL_GPU_STOREOP_STORE};
-    if (t_ms[s]) { t.texture = t_ms[s]; t.resolve_texture = t_surf[s]; t.store_op = keep ? SDL_GPU_STOREOP_RESOLVE_AND_STORE : SDL_GPU_STOREOP_RESOLVE; unkept[s] = !keep; }
+    SDL_GPUColorTargetInfo t = {.texture = t_surf[s], .load_op = clear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD, .store_op = SDL_GPU_STOREOP_STORE};
+    if (clear) t.clear_color = (SDL_FColor){(float)(*clear & 255) / 255, (float)(*clear >> 8 & 255) / 255, (float)(*clear >> 16 & 255) / 255, 1};
+    if (t_ms[s]) { t.texture = t_ms[s]; t.resolve_texture = t_surf[s]; t.store_op = last ? SDL_GPU_STOREOP_RESOLVE : SDL_GPU_STOREOP_RESOLVE_AND_STORE; flat_only[s] = last; }
     rp = SDL_BeginGPURenderPass(cmd, &t, 1, NULL);
     rp_surf = s;
-    if (again) blit(p_blit, 0, 0, (float)out_w, (float)out_h, (float[4]){0, 0, 1, 1}, 1, 0, 0, t_copy, 0);
 }
 /* framebuffer pixels -> output pixels; also maps the wide margins */
 static float sx, sy, ox;
-static void set_scissor(const int c[4], int s, bool clear) {
+static void set_scissor(const float c[4], int s, bool clear) {
     /* The 512-wide menus are flat 4:3 pages that park spare tiles just off screen: only a race uses the margins. */
-    bool full = c[0] <= 0 && whole_width(c[2]) && (clear || fb_w == 320);
-    float x0 = full ? 0 : ((float)c[0] + ox) * sx, x1 = full ? (float)out_w : ((float)c[2] + ox) * sx;
-    float y0 = (float)(c[1] - s * 256) * sy, y1 = (float)(c[3] - s * 256) * sy;
+    bool full = c[0] <= 0 && whole_width((int)c[2]) && (clear || fb_w == 320);
+    float x0 = full ? 0 : (c[0] + ox) * sx, x1 = full ? (float)out_w : (c[2] + ox) * sx;
+    float y0 = (c[1] - (float)(s * 256)) * sy, y1 = (c[3] - (float)(s * 256)) * sy;
     x0 = SDL_clamp(x0, 0, (float)out_w); x1 = SDL_clamp(x1, x0, (float)out_w); y0 = SDL_clamp(y0, 0, (float)out_h); y1 = SDL_clamp(y1, y0, (float)out_h);
     SDL_Rect r = {(int)(x0 + .5f), (int)(y0 + .5f), 0, 0};
     r.w = (int)(x1 + .5f) - r.x; r.h = (int)(y1 + .5f) - r.y;
@@ -533,7 +570,7 @@ static void blit(SDL_GPUGraphicsPipeline *p, float x0, float y0, float x1, float
     SDL_PushGPUFragmentUniformData(cmd, 0, fu, sizeof fu);
     SDL_DrawGPUPrimitives(rp, 4, 1, 0, 0);
 }
-static void reset_frame(Frame *f) { cells_frame(); f->no = f->nv = f->nl = f->npx = f->nr = f->ng = f->done_o = f->indexed = f->matched_nr = 0; f->n_3d = f->n_point = f->n_fixed = 0; f->cleared = f->cut = false; f->lens = 0; }
+static void reset_frame(Frame *f) { cells_frame(); f->no = f->nv = f->nl = f->npx = f->nr = f->ng = f->nq = f->done_o = f->indexed = f->matched_nr = f->paired_nq = 0; f->n_3d = f->n_point = f->n_fixed = f->nw = 0; f->cleared = f->cut = false; f->lens = 0; }
 
 /* ---- motion between frames -------------------------------------------- */
 static void to_view(const float r[9], const float t[3], const float v[3], float out[3]) {
@@ -563,8 +600,10 @@ static u32 key_hash(u32 k) { return (k * 0x9E3779B1u) >> 8; }
  * between them: under a pixel on a PS1, several at our size. Put such a corner back in
  * the exact middle of the edge. Corners of corners need another round. */
 static void close_gaps(Frame *f) {
+    typedef struct { u32 a, b, r; } Middle;              /* r belongs in the middle of a and b */
+    static Middle *mid; static u32 cap; u32 n = 0;
     if (!g_render.precise) return;
-    for (int round = 0; round < 3; round++) for (u32 i = 0; i + 2 < f->nv; i += 3) {
+    for (u32 i = 0; i + 2 < f->nv; i += 3) {
         const VSrc *s = &f->s[i];
         if (s[0].mode != V_3D) continue;
         for (int k = 0; k < 3; k++) {
@@ -576,9 +615,14 @@ static void close_gaps(Frame *f) {
             for (u32 j = f->head[key_hash(key) & f->hmask]; j; j = f->next[j - 1]) {
                 FRec *r = &f->r[j - 1];
                 if (r->key != key || f->g[r->g].same != f->g[a->g].same || r->v[0] != m[0] || r->v[1] != m[1] || r->v[2] != m[2] || r == a || r == b) continue;
-                for (int c = 0; c < 3; c++) r->e[c] = (a->e[c] + b->e[c]) / 2;
+                mid = grow(mid, &cap, n + 1, sizeof *mid);
+                mid[n++] = (Middle){sa->rec - 1, sb->rec - 1, j - 1};
             }
         }
+    }
+    for (int round = 0; round < 3; round++) for (u32 i = 0; i < n; i++) {
+        const FRec *a = &f->r[mid[i].a], *b = &f->r[mid[i].b]; FRec *r = &f->r[mid[i].r];
+        for (int c = 0; c < 3; c++) r->e[c] = (a->e[c] + b->e[c]) / 2;
     }
     for (u32 i = 0; i < f->nr; i++) {
         FRec *r = &f->r[i];
@@ -820,6 +864,7 @@ static void match_frames(Frame *f, Frame *n) {
     f->matched_nr = n->nr;
     for (u32 i = 0; i < f->nr; i++) memcpy(f->r[i].p1, f->r[i].p0, sizeof f->r[i].p1);
     f->cut = true; f->lens = 0; f->copies = f->misfits = 0;
+    for (u32 i = 0; i < f->nw; i++) f->wipe[i].to = i < n->nw && !memcmp(&f->wipe[i].w, &n->wipe[i].w, sizeof f->wipe[i].w) ? n->wipe[i].at : f->wipe[i].at;
     if (!f->nr || !n->nr || !f->cleared || n->vb - f->vb > 6) return;
     int cam = match_objects(f, n);
     u32 found = 0;
@@ -849,7 +894,79 @@ static void match_frames(Frame *f, Frame *n) {
     }
     match_strokes(f, n, cam);
 }
-/* Positions of all queued vertices at moment t: 0 = as the game drew them, 1 = next frame. */
+/* A menu is a few hundred flat shapes in an order that hardly changes: tiles of the background, letters, frames of
+ * boxes. This finds each one in the next frame, n, by what it looks like: the longest row of shapes that both frames
+ * have in the same order, and among equals the one that moves least. Anything else stays as it is until the next frame. */
+static float moved(const Frame *f, const Flat *a, const Frame *n, const Flat *b) {
+    float d = 0;
+    for (u32 i = 0; i < a->n; i++) { const VSrc *p = &f->s[a->at + i], *q = &n->s[b->at + i]; d = fmaxf(d, fmaxf(fabsf(q->dx - p->dx), fabsf(q->dy - p->dy))); }
+    return d;
+}
+static u32 likeness(const Frame *f, const Flat *a, const Frame *n, const Flat *b) { return a->look != b->look ? 0 : 1000 + (u32)fmaxf(0, 500 - moved(f, a, n, b)); }
+static void pair_flats(Frame *f, Frame *n) {
+    static u32 *best; static u32 cap;
+    u32 a0 = 0, a1 = f->nq, b0 = 0, b1 = n->nq, pairs = 0;
+    Flat *a = f->q; const Flat *b = n->q;
+    f->paired_nq = n->nq;
+    for (u32 i = 0; i < f->nq; i++) a[i].to = 0;
+    enum { NEAR = 1000 + 500 - 2 };
+    while (a0 < a1 && b0 < b1 && likeness(f, &a[a0], n, &b[b0]) >= NEAR) { a[a0++].to = b[b0++].at + 1; pairs++; }
+    while (a0 < a1 && b0 < b1 && likeness(f, &a[a1 - 1], n, &b[b1 - 1]) >= NEAR) { a[--a1].to = b[--b1].at + 1; pairs++; }
+    const u32 na = a1 - a0, nb = b1 - b0;
+    if (na && nb && (u64)na * nb < 4000000) {
+        best = grow(best, &cap, (na + 1) * (nb + 1), sizeof *best);
+#define BEST(i, j) best[(i) * (nb + 1) + (j)]
+        for (u32 i = 0; i <= na; i++) BEST(i, nb) = 0;
+        for (u32 j = 0; j <= nb; j++) BEST(na, j) = 0;
+        for (u32 i = na; i-- > 0;) for (u32 j = nb; j-- > 0;) {
+            const u32 l = likeness(f, &a[a0 + i], n, &b[b0 + j]), m = SDL_max(BEST(i + 1, j), BEST(i, j + 1));
+            BEST(i, j) = l ? SDL_max(m, BEST(i + 1, j + 1) + l) : m;
+        }
+        for (u32 i = 0, j = 0; i < na && j < nb;) {
+            if (BEST(i, j) == BEST(i + 1, j)) i++;
+            else if (BEST(i, j) == BEST(i, j + 1)) j++;
+            else { a[a0 + i++].to = b[b0 + j++].at + 1; pairs++; }
+        }
+#undef BEST
+    }
+    for (u32 i = 0; i < n->nq; i++) for (u32 k = b[i].at; k < b[i].at + b[i].n; k++) { n->s[k].ox = n->s[k].dx; n->s[k].oy = n->s[k].dy; }
+    /* When much is new, this is another screen: what is alike there is mostly the same letter in another word. */
+    const bool other = (f->nq + n->nq - 2 * pairs) * 8 > f->nq + n->nq;
+    for (u32 i = 0; i < f->nq; i++) {
+        if (!a[i].to) continue;
+        const Flat to = {.at = a[i].to - 1, .n = a[i].n};
+        const float d = moved(f, &a[i], n, &to);
+        if (d > (!other ? 64 : a[i].plain ? 48 : 4)) { a[i].to = 0; continue; }
+        /* The game puts shapes on whole pixels. At half a pixel per frame, like the background, that is a step in every
+         * other frame: the middle between the last two places moves evenly. */
+        if (d <= 1) for (u32 k = 0; k < to.n; k++) { const VSrc *p = &f->s[a[i].at + k]; VSrc *q = &n->s[to.at + k]; q->ox = (p->dx + q->dx) / 2; q->oy = (p->dy + q->dy) / 2; }
+    }
+}
+/* What is inside a box is cut off at its edges. They have to move with the box while it opens. */
+static void pair_clips(Frame *f, const Frame *n) {
+    for (u32 i = 0; i < f->no; i++) memcpy(f->o[i].to, f->o[i].clip, sizeof f->o[i].to);
+    for (u32 i = 0, a = 0, b = 0; i < f->nq; i++) {     /* vertices, draws and pairs are all in the same order */
+        if (!f->q[i].to) continue;
+        while (a < f->no && (f->o[a].kind != OP_DRAW || f->o[a].first + f->o[a].count <= f->q[i].at)) a++;
+        while (b < n->no && (n->o[b].kind != OP_DRAW || n->o[b].first + n->o[b].count <= f->q[i].to - 1)) b++;
+        if (a == f->no || b == n->no) break;
+        const int *from = f->o[a].clip, *next = n->o[b].clip, down = (f->o[a].surf - n->o[b].surf) * 256;      /* in the other framebuffer */
+        const int to[4] = {next[0], next[1] + down, next[2], next[3] + down};
+        int far = 0;
+        for (int k = 0; k < 4; k++) far = SDL_max(far, abs(to[k] - from[k]));
+        if (!far || far > 64) continue;
+        for (u32 j = 0; j < f->no; j++) if (f->o[j].kind == OP_DRAW && !memcmp(f->o[j].clip, from, sizeof f->o[j].clip)) memcpy(f->o[j].to, to, sizeof f->o[j].to);
+    }
+}
+static void place_flats(Frame *f, const Frame *n, float t) {
+    for (u32 i = 0; i < f->no; i++) for (int k = 0; k < 4; k++) f->o[i].now[k] = (float)f->o[i].clip[k] + (float)(f->o[i].to[k] - f->o[i].clip[k]) * t;
+    for (u32 i = 0; i < f->nq; i++) for (u32 k = 0; k < f->q[i].n; k++) {
+        Vtx *v = &f->v[f->q[i].at + k]; const VSrc *p = &f->s[f->q[i].at + k], *q = n && f->q[i].to ? &n->s[f->q[i].to - 1 + k] : p;
+        v->x = p->ox + (q->ox - p->ox) * t; v->y = p->oy + (q->oy - p->oy) * t;
+        for (int c = 0; c < 3; c++) v->col[c] = (u8)((float)p->col[c] + ((float)q->col[c] - (float)p->col[c]) * t + .5f);
+    }
+}
+/* Positions of all queued vertices at moment t: 0 = as the game drew them, 1 = next frame, n. */
 static void place_vertex(Vtx *v, const VSrc *s, const Frame *f) {
     if (s->mode == V_FIXED) return;
     const FRec *r = &f->r[s->rec - 1];
@@ -867,7 +984,13 @@ static void place_vertex(Vtx *v, const VSrc *s, const Frame *f) {
     v->x = hx / z + s->ox + s->dx * k; v->y = hy / z + s->oy + s->dy * k; v->w = 1;
 }
 static bool passed(const Frame *f, const VSrc *s) { return s->rec && f->r[s->rec - 1].z < f->near_z; }
-static void place_all(Frame *f, float t) {
+static void place_wipe(const Frame *f, u32 k, float t) {
+    static float xy[WIPE_VERTICES][2];
+    const float m = f->wipe[k].whole ? render_wide_margin() : 0, w = (float)fb_w;
+    int n = wipe_shape(&f->wipe[k].w, f->wipe[k].at + (f->wipe[k].to - f->wipe[k].at) * t, -m, w + m, w, xy);
+    for (int i = 0; i < WIPE_VERTICES; i++) { Vtx *v = &f->v[f->wipe[k].first + (u32)i]; v->x = i < n ? xy[i][0] : 0; v->y = i < n ? xy[i][1] : 0; }
+}
+static void place_all(Frame *f, const Frame *n, float t) {
     float h = 0; u32 most = 0;
     for (u32 i = 0; i < f->ng; i++) {                    /* the lens zooms with speed: blend it too */
         FGroup *g = &f->g[i];
@@ -883,6 +1006,8 @@ static void place_all(Frame *f, float t) {
         r->hx = x * m->h + m->ox * r->z; r->hy = y * m->h + m->oy * r->z;
     }
     for (u32 i = 0; i < f->nv; i++) place_vertex(&f->v[i], &f->s[i], f);
+    for (u32 i = 0; i < f->nw; i++) place_wipe(f, i, t);
+    place_flats(f, n, t);
     for (u32 i = 0; i + 2 < f->nv; i += 3) {             /* sprites would fill the screen as they pass the camera; solid shapes the GPU cuts off properly */
         const VSrc *q = &f->s[i]; Vtx *v = &f->v[i];
         if (q[0].mode == V_POINT && q[1].mode == V_POINT && q[2].mode == V_POINT && passed(f, &q[0]) && passed(f, &q[1]) && passed(f, &q[2])) for (int k = 0; k < 3; k++) v[k].x = v[k].y = v[k].w = 0;
@@ -891,7 +1016,7 @@ static void place_all(Frame *f, float t) {
     }
     for (u32 i = 0; i < f->nl; i++) {
         const Line *l = &f->l[i]; Vtx *v = &f->v[l->at], a = v[0], b = v[2];
-        a.x = f->s[l->at].dx; a.y = f->s[l->at].dy; b.x = f->s[l->at + 2].dx; b.y = f->s[l->at + 2].dy;
+        if (!l->flat) { a.x = f->s[l->at].dx; a.y = f->s[l->at].dy; b.x = f->s[l->at + 2].dx; b.y = f->s[l->at + 2].dy; }
         VSrc sa = l->a, sb = l->b;
         if (sa.mode) sa.mode = V_POINT;
         if (sb.mode) sb.mode = V_POINT;
@@ -926,12 +1051,34 @@ static void copy_surface(int s, SDL_GPUTexture **to) {
     SDL_CopyGPUTextureToTexture(cp, &(SDL_GPUTextureLocation){.texture = t_surf[s]}, &(SDL_GPUTextureLocation){.texture = *to}, (Uint32)out_w, (Uint32)out_h, 1, false);
     SDL_EndGPUCopyPass(cp);
 }
-/* Whether drawing op i, an OP_DRAW, needs to see what is on its own surface. */
-static bool reads_itself(const Op *o) { return o->kind == OP_DRAW && o->screen == o->surf + 1; }
-/* again: this frame can be drawn from its start as often as needed, so nothing else will go on from where it ends */
+static void draw_on(int s, bool last) {                 /* a pass on top of what is there */
+    if (rp && rp_surf == s) return;
+    const bool flat = flat_only[s];
+    if (flat) copy_surface(s, &t_copy);
+    begin_pass(s, NULL, last);
+    if (!flat) return;
+    SDL_SetGPUScissor(rp, &(SDL_Rect){0, 0, out_w, out_h});
+    blit(p_blit, 0, 0, (float)out_w, (float)out_h, (float[4]){0, 0, 1, 1}, 1, 0, 0, t_copy, 0);
+}
+static bool clears_all(const Op *o) {
+    const float y = (float)(o->y - o->surf * 256) * sy;
+    return o->kind == OP_CLEAR && o->x <= 0 && o->w >= fb_w && y <= 0 && y + (float)o->h * sy >= (float)out_h;
+}
+/* Gives the GPU the changes of video memory from op i on: up to the next op of another kind, or all there are. Returns where it got to. */
+static u32 send_texels(const Frame *f, u32 i, bool all) {
+    end_pass();
+    SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cmd);
+    for (; i < f->no && (all || f->o[i].kind == OP_VRAM); i++) {
+        const Op *o = &f->o[i];
+        if (o->kind == OP_VRAM) SDL_UploadToGPUTexture(cp, &(SDL_GPUTextureTransferInfo){.transfer_buffer = tvram, .offset = o->first * 2, .pixels_per_row = (Uint32)o->w, .rows_per_layer = (Uint32)o->h},
+                                                       &(SDL_GPUTextureRegion){.texture = t_vram, .x = (Uint32)o->x, .y = (Uint32)o->y, .w = (Uint32)o->w, .h = (Uint32)o->h, .d = 1}, false);
+    }
+    SDL_EndGPUCopyPass(cp);
+    return i;
+}
+/* again: f is drawn once more for every moment that is shown. Its texels are all sent before the first of them: for the
+ * others they are there from the start anyway, and so all of them look the same and take a single pass. */
 static void run_ops(Frame *f, u32 first, bool again) {
-    u32 last_pass = first;                               /* the op that begins it */
-    for (u32 i = first + 1; i < f->no; i++) if (reads_itself(&f->o[i]) || (f->o[i].kind == OP_VRAM && i >= f->done_o) || (f->o[i].kind != OP_VRAM && f->o[i].surf != f->surf)) last_pass = i;
     float since = (float)(now_at - hist_at) / now_span; bool blurred = false;
     sx = (float)out_w / view_w(); ox = render_wide_margin();
     sy = (float)out_h / (float)(disp.h < 200 || disp.h > 256 ? 256 : disp.h);
@@ -958,22 +1105,22 @@ static void run_ops(Frame *f, u32 first, bool again) {
         memcpy(SDL_MapGPUTransferBuffer(dev, tvram, true), f->px, need);
         SDL_UnmapGPUTransferBuffer(dev, tvram);
     }
+    if (again && f->npx) { send_texels(f, f->done_o, true); f->done_o = f->no; }
+    u32 last = again ? first : f->no; bool begun = false;      /* from this op to the end there is no stop to copy what is there, so the pass it begins is the last one */
+    for (u32 i = first; i < f->no && last < f->no; i++) {
+        const Op *o = &f->o[i];
+        if (o->kind == OP_VRAM) continue;
+        if ((!begun && !clears_all(o)) || o->surf != f->surf) last = f->no;
+        else if (o->kind == OP_DRAW && o->screen == f->surf + 1) last = i;
+        begun = true;
+    }
     enum { NEAREST = 4 };                                /* where the GPU cuts shapes off: well inside near_z, or beams and cars passing the camera lose pieces */
     float xf[8] = {2 * sx / (float)out_w, -2 * sy / (float)out_h, ox * 2 * sx / (float)out_w - 1, 1, NEAREST};
     for (u32 i = first; i < f->no; i++) {
         Op *o = &f->o[i];
         switch (o->kind) {
         case OP_VRAM: {
-            if (i < f->done_o) break;
-            end_pass();
-            SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cmd);
-            for (; i < f->no && f->o[i].kind == OP_VRAM; i++) {
-                o = &f->o[i];
-                SDL_UploadToGPUTexture(cp, &(SDL_GPUTextureTransferInfo){.transfer_buffer = tvram, .offset = o->first * 2, .pixels_per_row = (Uint32)o->w, .rows_per_layer = (Uint32)o->h},
-                                       &(SDL_GPUTextureRegion){.texture = t_vram, .x = (Uint32)o->x, .y = (Uint32)o->y, .w = (Uint32)o->w, .h = (Uint32)o->h, .d = 1}, false);
-            }
-            i--;
-            SDL_EndGPUCopyPass(cp);
+            if (i >= f->done_o) i = send_texels(f, i, false) - 1;
             break;
         }
         case OP_DRAW: {
@@ -987,23 +1134,24 @@ static void run_ops(Frame *f, u32 first, bool again) {
                 blurred = true;
                 if (now_live && t_hist && since >= 0 && since < 4) { seen = t_hist; step = since; }
             }
-            begin_pass(o->surf, false, !again || i < last_pass);
+            draw_on(o->surf, i >= last);
             struct { int sub, filter; float step, samples; float screen[4]; } fu = {o->sub == PASS_SUB, g_render.filter, step, (float)(1 << samples()), {sx / (float)out_w, ox * sx / (float)out_w, sy / (float)out_h, (float)fb_w}};
             SDL_BindGPUGraphicsPipeline(rp, o->sub == PASS_SUB ? p_sub : o->sub == PASS_AGAIN && t_ms[o->surf] ? p_again : p_add);
             SDL_BindGPUVertexBuffers(rp, 0, &(SDL_GPUBufferBinding){vbuf, 0}, 1);
             SDL_BindGPUFragmentSamplers(rp, 0, (SDL_GPUTextureSamplerBinding[]){{t_vram, s_near}, {seen, s_lin}, {vectors_atlas(o->atlas), s_vec}, {cells_texture(), s_lin}}, 4);
             SDL_PushGPUVertexUniformData(cmd, 0, xf, sizeof xf);
             SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof fu);
-            set_scissor(o->clip, o->surf, false);
+            set_scissor(o->now, o->surf, false);
             SDL_DrawGPUPrimitives(rp, o->count, 1, o->first, 0);
             break;
         }
         case OP_BLIT: case OP_CLEAR: {
+            if (clears_all(o)) { begin_pass(o->surf, &o->rgb, i >= last); break; }
+            draw_on(o->surf, i >= last);
+            float c[4] = {(float)o->x, (float)o->y, (float)(o->x + o->w), (float)(o->y + o->h)};
+            set_scissor(c, o->surf, true);
             float y0 = (float)(o->y - o->surf * 256) * sy, y1 = y0 + (float)o->h * sy;
             bool full = o->x <= 0 && o->w >= fb_w;
-            begin_pass(o->surf, full && o->kind == OP_CLEAR && y0 <= 0 && y1 >= (float)out_h, !again || i < last_pass);
-            int c[4] = {o->x, o->y, o->x + o->w, o->y + o->h};
-            set_scissor(c, o->surf, true);
             if (o->kind == OP_CLEAR || full) {           /* a full-width picture gets black margins, a clear covers them */
                 float s0[4] = {0};
                 blit(p_blit, full ? 0 : ((float)o->x + ox) * sx, y0, full ? (float)out_w : ((float)(o->x + o->w) + ox) * sx, y1, s0, 3 + (o->kind == OP_CLEAR ? (int)o->rgb << 2 : 0), 0, 0, t_out, 0);
@@ -1020,11 +1168,12 @@ static void run_ops(Frame *f, u32 first, bool again) {
     f->done_o = f->no; f->npx = 0;
 }
 static bool is_scene(const Frame *f) { return f->cleared && f->n_3d >= 20 && fb_w == 320 && !(disp_mode & 16); }
+static bool is_menu(const Frame *f) { return f->cleared && f->nq && fb_w != 320 && !(disp_mode & 16); }
 /* Draws whatever f has not drawn yet, exactly as the game placed it. */
 static void finish(Frame *f) {
     if (f->done_o == f->no) return;
     index_keys(f);
-    place_all(f, 0);
+    place_all(f, NULL, 0);
     run_ops(f, f->done_o, false);
 }
 /* A full-screen clear begins the next picture. */
@@ -1048,40 +1197,51 @@ void render_vblank(void) {
     g_tall = g_render.smooth ? 48 : 0;
     fb_w = was;
 }
+static float darker;
+void render_dark(float dark) { darker = dark; }
+static u64 waited;
+u64 render_waited(void) { return waited; }
 bool render_frame(double when, int how) {
     if (!dev) return true;
     vectors_prepare(dev, out_w, out_h, out_aspect(), !window);
     const GpuDisplay d = disp;
     bool live = false;
     float t = 0;
-    if (g_render.smooth && is_scene(cur) && is_scene(prv) && when - (double)cur->vb < 8) {
-        if (prv->matched_nr != cur->nr) {
+    const double span = SDL_clamp((double)(cur->vb - prv->vb), 1.0, 4.0);
+    /* A menu may be over with any picture, and what follows, such as a loading screen, must not wait. */
+    const bool menu = is_menu(cur) && is_menu(prv) && cur->vb - prv->vb <= 4;
+    if (g_render.smooth && (menu || (is_scene(cur) && is_scene(prv))) && when - (double)cur->vb < (menu ? span + .01 : 8)) {
+        if (prv->matched_nr != cur->nr || prv->paired_nq != cur->nq) {
             match_frames(prv, cur);
+            pair_flats(prv, cur);
+            pair_clips(prv, cur);
             if (g_render.stats) {
-                u32 g = 0, spin = 0;
+                u32 g = 0, spin = 0, flat = 0;
+                for (u32 i = 0; i < prv->nq; i++) flat += prv->q[i].to > 0;
                 for (u32 i = 0; i < prv->ng; i++) { g += prv->g[i].next >= 0; spin += prv->g[i].spin; }
-                printf("frame %llu: %u 3D, %u point, %u flat; %u vertices; %u/%u transforms matched, %u spinning, %u copies, %u misfits%s\n", (unsigned long long)prv->vb,
-                       prv->n_3d, prv->n_point, prv->n_fixed, prv->nr, g, prv->ng, spin, prv->copies, prv->misfits, prv->cut ? ", CUT" : "");
+                printf("frame %llu: %u 3D, %u point, %u flat; %u vertices; %u/%u transforms matched, %u spinning, %u copies, %u misfits%s, %u/%u flat shapes matched\n", (unsigned long long)prv->vb,
+                       prv->n_3d, prv->n_point, prv->n_fixed, prv->nr, g, prv->ng, spin, prv->copies, prv->misfits, prv->cut ? ", CUT" : "", flat, prv->nq);
             }
         }
-        double span = (double)(cur->vb - prv->vb);
-        live = !prv->cut;
-        t = (float)SDL_clamp((when - (double)cur->vb) / (span < 1 ? 1 : span > 4 ? 4 : span), 0.0, 1.0);
+        live = menu || !prv->cut;
+        t = (float)SDL_clamp((when - (double)cur->vb) / span, 0.0, 1.0);
     }
     cmd = SDL_AcquireGPUCommandBuffer(dev);
     if (!cmd) return true;
     SDL_GPUTexture *sw = NULL; Uint32 sw_w = 0, sw_h = 0;
+    const u64 before = SDL_GetTicksNS();
     if (window && how == RENDER_IF_READY) {
         if (!SDL_AcquireGPUSwapchainTexture(cmd, window, &sw, &sw_w, &sw_h) || !sw) { SDL_CancelGPUCommandBuffer(cmd); return false; }
     } else if (window && how == RENDER_SHOW) {
         if (!SDL_WaitAndAcquireGPUSwapchainTexture(cmd, window, &sw, &sw_w, &sw_h)) sw = NULL;
     }
-    now_live = live; now_at = when; now_span = (float)SDL_clamp((double)(cur->vb - prv->vb), 1.0, 4.0);
-    if (live) { place_all(prv, t); run_ops(prv, 0, true); }
+    waited = SDL_GetTicksNS() - before;
+    now_live = live; now_at = when; now_span = (float)span;
+    if (live) { place_all(prv, cur, t); run_ops(prv, 0, true); }
     else { finish(prv); finish(cur); }
     int shown = live ? prv->surf : d.y >> 8 & 1;
     if (!cur->cleared || when - (double)cur->vb >= 8) reset_frame(cur);                 /* movies and loading screens draw piecemeal */
-    const bool over = overlay_prepare(dev, cmd, out_h);
+    const bool over = overlay_prepare(dev, cmd, out_w, out_h);
     /* show the framebuffer the guest is displaying */
     SDL_GPUColorTargetInfo ct = {.texture = t_out, .load_op = SDL_GPU_LOADOP_CLEAR, .store_op = SDL_GPU_STOREOP_STORE, .clear_color = {0, 0, 0, 1}};
     rp = SDL_BeginGPURenderPass(cmd, &ct, 1, NULL);
@@ -1091,7 +1251,7 @@ bool render_frame(double when, int how) {
             blit(p_show, x, 0, x + w, (float)out_h, s, 2, d.x, d.y, t_out == t_surf[0] ? t_surf[1] : t_surf[0], 0);
         } else {
             float s[4] = {0, 0, 1, 1};
-            blit(p_show, 0, 0, (float)out_w, (float)out_h, s, 1, 0, 0, t_surf[shown], 0);
+            blit(p_show, 0, 0, (float)out_w, (float)out_h, s, 1, (int)(darker * 255 + .5f), 0, t_surf[shown], 0);
         }
     }
     OverlayQuad q[OVERLAY_QUADS];

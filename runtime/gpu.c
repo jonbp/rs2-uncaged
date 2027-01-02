@@ -2,7 +2,8 @@
  *
  * Rasterising is a third of all the work there is, and the game hardly ever looks at the
  * result. So everything that changes VRAM goes into a log, and a thread of its own carries
- * it out in that order. Whoever wants to see VRAM waits for it first (gpu_sync).
+ * it out in that order. Most shapes it only puts aside, because the game clears the picture
+ * again before anybody has seen them. Whoever wants to see VRAM calls gpu_sync first.
  * At every vblank the host passes the log on to the hardware renderer (gpu_commit): until
  * then the renderer still has the pictures from before, and can go on showing them. */
 #include "gpu.h"
@@ -180,12 +181,13 @@ typedef struct {
     GpuPrim p; const GpuPrim *exact; bool soft, hard;    /* exact: what the hardware renderer draws instead; soft, hard: only the software, hardware renderer draws it */
 } Cmd;
 static inline u16 *vram_at(const GpuTexels *t, int i, int j) { return &g_vram[(t->y + j) & 511][(t->x + i) & 1023]; }
+static void draw(const GpuPrim *p) { if (p->kind == PRIM_POLY) soft_poly(p); else if (p->kind == PRIM_RECT) soft_rect(p); else soft_line(p); }
 static void store(u16 *d, u16 c) { if (!(st->mask_check && *d & 0x8000)) *d = c | (st->mask_set ? 0x8000 : 0); }
 static void carry_out(const Cmd *c) {
     const GpuTexels *t = &c->t;
     st = c->s;
     switch (c->kind) {
-    case C_PRIM: if (c->hard) return; if (c->p.kind == PRIM_POLY) soft_poly(&c->p); else if (c->p.kind == PRIM_RECT) soft_rect(&c->p); else soft_line(&c->p); break;
+    case C_PRIM: draw(&c->p); break;
     case C_SKY: return;
     case C_FILL: {
         u16 v = gpu_rgb15(c->rgb);
@@ -203,6 +205,106 @@ static void carry_out(const Cmd *c) {
     case C_UPLOAD: for (u32 k = 0; k < c->n; k++) store(vram_at(t, (int)k % t->w, (int)k / t->w), t->px[k]); break;
     }
     if (t->px) for (int j = 0; j < t->h; j++) for (int i = 0; i < t->w; i++) t->px[j * t->w + i] = *vram_at(t, i, j);
+}
+
+/* ---- shapes that wait, on the same thread ------------------------------ */
+/* With a graphics chip at work nobody looks at the pictures in VRAM, and the game clears each of them before it
+ * draws it anew. So shapes wait here, and a clear drops those it would have covered. Whatever else has to do with
+ * a picture that has shapes waiting, and whoever wants to look at VRAM, has all of them drawn first: draw_late().
+ * The game may change a texture meanwhile. That is done at once, and noted here with the texels from before and
+ * after, so that shapes from before still get the old ones.
+ *
+ * A picture is what lies in one half of VRAM, the upper or the lower one. Nothing waits that reads a picture. */
+typedef struct { bool shape; u8 half; GpuState s; GpuPrim p; GpuTexels t; } Late;      /* t: a change, with the texels before, then those after */
+typedef struct { int x0, y0, x1, y1; } Box;              /* inclusive */
+enum { LATE = 8192, LATE_TEXELS = 4 << 20 };
+static Late late[LATE]; static u32 late_first, late_end, late_texels;      /* numbered from the start, as commands are; the place is the number % LATE */
+static u32 dropped[2];                                   /* by half: the shapes before this number */
+static struct { bool any; Box box; u16 cols; } drawn[2]; /* by half: whether shapes wait, and where they draw at most. A column is 64 words wide, one bit each */
+static u16 page_cols[2], row_cols[512];                  /* where their textures are, by half; their palettes and all changes noted here, by row */
+
+static u16 columns(int x, int w) { u32 m = 0; for (int c = x >> 6; c <= (x + w - 1) >> 6; c++) m |= 1u << (c & 15); return (u16)m; }
+static bool meets(const Box *b, int x, int y, int w, int h) { return x <= b->x1 && x + w > b->x0 && y <= b->y1 && y + h > b->y0; }
+static bool in_pictures(int x, int y, int w, int h) { return (drawn[0].any && meets(&drawn[0].box, x, y, w, h)) || (drawn[1].any && meets(&drawn[1].box, x, y, w, h)); }
+static bool in_textures(const GpuTexels *t) {
+    const u16 cols = columns(t->x, t->w);
+    for (int y = t->y; y < t->y + t->h; y++) if ((page_cols[y >> 8] | row_cols[y]) & cols) return true;
+    return false;
+}
+static void swap_texels(const GpuTexels *t, const u16 *px) { for (int j = 0; j < t->h; j++) memcpy(vram_at(t, 0, j), px + j * t->w, (size_t)t->w * sizeof *px); }
+static void keep_texels(const GpuTexels *t, u16 *px) { for (int j = 0; j < t->h; j++) memcpy(px + j * t->w, vram_at(t, 0, j), (size_t)t->w * sizeof *px); }
+static void forget_first(void) {
+    Late *l = &late[late_first++ % LATE];
+    if (!l->shape) { late_texels -= (u32)(l->t.w * l->t.h); free(l->t.px); }
+}
+static void nothing_waits(void) { dropped[0] = dropped[1] = late_end; memset(drawn, 0, sizeof drawn); memset(page_cols, 0, sizeof page_cols); memset(row_cols, 0, sizeof row_cols); }
+static void draw_late(void) {
+    if (late_first == late_end) return;
+    for (u32 i = late_end; i-- != late_first;) { const Late *l = &late[i % LATE]; if (!l->shape) swap_texels(&l->t, l->t.px); }
+    for (; late_first != late_end; forget_first()) {
+        const Late *l = &late[late_first % LATE];
+        if (!l->shape) swap_texels(&l->t, l->t.px + l->t.w * l->t.h);
+        else if ((s32)(late_first - dropped[l->half]) >= 0) { st = &l->s; draw(&l->p); }
+    }
+    nothing_waits();
+}
+static void drop(int half) {
+    drawn[half].any = false; dropped[half] = late_end;
+    while (late_first != late_end && (!late[late_first % LATE].shape || (s32)(late_first - dropped[late[late_first % LATE].half]) < 0)) forget_first();
+    if (late_first == late_end) nothing_waits();
+}
+static bool put_aside(const GpuPrim *p, const GpuState *s) {      /* false: it cannot wait */
+    const Box clip = {s->clip_x0, s->clip_y0, s->clip_x1, s->clip_y1};
+    if (clip.x0 > clip.x1 || clip.y0 > clip.y1) return true;      /* nothing of it can be seen */
+    const int half = clip.y0 >> 8, page = s->tp.y >> 8, colours = s->tp.depth == 0 ? 16 : s->tp.depth == 1 ? 256 : 0;
+    if (clip.y1 >> 8 != half) return false;
+    const u16 pages = p->textured ? columns(s->tp.x, 64 << s->tp.depth) : 0, clut = p->textured && colours ? columns(s->clut_x, colours) : 0;
+    for (int again = 0; again < 2; again++) {
+        Box b = clip; const Box *o = &drawn[half].box;
+        if (drawn[half].any) b = (Box){SDL_min(b.x0, o->x0), SDL_min(b.y0, o->y0), SDL_max(b.x1, o->x1), SDL_max(b.y1, o->y1)};
+        const u16 cols = columns(b.x0, b.x1 - b.x0 + 1);
+        bool reads = false;                              /* whether a texture, of this or of those that wait, is in a picture */
+        if (!drawn[half].any || memcmp(&b, o, sizeof b)) {
+            reads = page_cols[half] & cols;
+            for (int y = b.y0; y <= b.y1; y++) reads |= (row_cols[y] & cols) != 0;
+        }
+        for (int k = 0; k < 2; k++) {
+            if (k != half && !drawn[k].any) continue;
+            const Box *d = k == half ? &b : &drawn[k].box; const u16 there = k == half ? cols : drawn[k].cols;
+            reads |= (page == k && pages & there) || (clut & there && s->clut_y >= d->y0 && s->clut_y <= d->y1);
+        }
+        if (!reads && late_end - late_first < LATE) {
+            drawn[half].any = true; drawn[half].box = b; drawn[half].cols = cols;
+            page_cols[page] |= pages; row_cols[s->clut_y] |= clut;
+            Late *l = &late[late_end++ % LATE];
+            l->shape = true; l->half = (u8)half; l->s = *s; l->p = *p;
+            return true;
+        }
+        draw_late();                                     /* then it may fit, unless it reads the very picture that it is drawn into */
+    }
+    return false;
+}
+static void take_on(const Cmd *c) {
+    const GpuTexels *t = &c->t;
+    if (c->hard || c->kind == C_SKY) return;             /* not in VRAM */
+    if (c->kind == C_PRIM && !t->px) { if (!put_aside(&c->p, c->s)) { draw_late(); carry_out(c); } return; }
+    if (c->kind == C_FILL) for (int k = 0; k < 2; k++) {
+        const Box *b = &drawn[k].box;
+        if (drawn[k].any && t->x <= b->x0 && t->y <= b->y0 && t->x + t->w > b->x1 && t->y + t->h > b->y1) drop(k);
+    }
+    if (late_first == late_end) { carry_out(c); return; }
+    const u32 n = (u32)(t->w * t->h);
+    if (c->kind == C_PRIM || t->x + t->w > 1024 || t->y + t->h > 512 || in_pictures(t->x, t->y, t->w, t->h) ||
+        (c->kind == C_COPY && (c->sx + t->w > 1024 || c->sy + t->h > 512 || in_pictures(c->sx, c->sy, t->w, t->h))) || late_end - late_first == LATE || late_texels + n > LATE_TEXELS) {
+        draw_late(); carry_out(c);
+    } else if (!in_textures(t)) carry_out(c);
+    else {
+        Late *l = &late[late_end++ % LATE];
+        l->shape = false; l->t = *t; late_texels += n;
+        if (!(l->t.px = malloc(n * 2 * sizeof(u16)))) rs_fatal("out of memory");
+        keep_texels(t, l->t.px); carry_out(c); keep_texels(t, l->t.px + n);
+        for (int y = t->y; y < t->y + t->h; y++) row_cols[y] |= columns(t->x, t->w);      /* what changes here again has to be noted too */
+    }
 }
 
 /* ---- the log --------------------------------------------------------- */
@@ -234,7 +336,7 @@ static int SDLCALL work_off(void *unused) {
     for (;;) {
         u32 n = finished;
         if (n != posted) {
-            carry_out(cmd_at(n - first_cmd));
+            take_on(cmd_at(n - first_cmd));
             finished = n + 1;
             if (main_waits && n + 1 == posted) SDL_SignalSemaphore(done);
             continue;
@@ -267,7 +369,7 @@ static void add(const Cmd *c) {
     n_cmds++;
     if (!listing || n_cmds % 64 == 0) post();
 }
-void gpu_sync(void) {
+static void wait_for_it(void) {                          /* until every command so far is carried out, or its shape put aside */
     post();
     while (finished != posted) {
         main_waits = true;
@@ -275,8 +377,9 @@ void gpu_sync(void) {
         main_waits = false;
     }
 }
+void gpu_sync(void) { wait_for_it(); draw_late(); }      /* the thread has nothing to do now, so this one can do it */
 void gpu_commit(void) {
-    gpu_sync();
+    wait_for_it();
     if (hw) for (u32 i = 0; i < n_cmds; i++) {
         const Cmd *c = cmd_at(i);
         switch (c->kind) {
@@ -323,7 +426,7 @@ static void draw_poly(void) {
     }
     p.dither = gs.dither && (g || (p.textured && !p.raw));
     Cmd c = {.kind = C_PRIM, .p = p, .soft = packet && sky_replaces(packet), .hard = extra};
-    if (packet && p.textured && gs.tp.depth == 2 && shock_exact(packet, &p, &gs)) c.exact = memcpy(take(sizeof p), &p, sizeof p);
+    if (packet && (p.textured ? gs.tp.depth == 2 && shock_exact(packet, &p, &gs) : wipe_exact(packet, &p, &gs))) c.exact = memcpy(take(sizeof p), &p, sizeof p);
     add(&c);
 }
 static void draw_rect(void) {
@@ -355,11 +458,24 @@ static void draw_line(const GpuVertex *a, const GpuVertex *b, u32 cmd) {
     p.v[0] = *a; p.v[1] = *b;
     add(&(Cmd){.kind = C_PRIM, .p = p});
 }
+/* The game shows a loading screen by sending a whole picture to video memory, and then draws nothing but
+ * dots over it. Everything else it shows is drawn anew each time, after a clear, or is a 24-bit movie. */
+static u8 pictures;                                      /* which halves of video memory hold such a picture */
+bool gpu_loading(void) { return !gs.disp_off && !(gs.mode & 16) && pictures >> (gs.disp_y >> 8 & 1) & 1; }
+static void whole_screen(int x, int y, int w, int h, bool picture) {
+    if (x || w < 320) return;
+    for (int i = 0; i < 2; i++) {
+        if (SDL_min(y + h, i * 256 + 256) - SDL_max(y, i * 256) < 200) continue;
+        if (picture && !(gs.mode & 16)) pictures |= (u8)(1 << i); else pictures &= (u8)~(1 << i);
+    }
+}
 static void fill(void) {
     int x = fifo[1] & 0x3F0, y = fifo[1] >> 16 & 511, w = ((fifo[2] & 1023) + 15) & ~15, h = fifo[2] >> 16 & 511;
+    whole_screen(x, y, w, h, false);
     add(&(Cmd){.kind = C_FILL, .t = {x, y, w, h, NULL}, .rgb = fifo[0] & 0xFFFFFF});
 }
 static void copy(void) {
+    if (fifo[1] == fifo[2] && !gs.mask_set) return;      /* to the same place: the game only wants to wait for the GPU */
     int w = ((fifo[3] - 1) & 1023) + 1, h = (((fifo[3] >> 16) - 1) & 511) + 1;
     add(&(Cmd){.kind = C_COPY, .t = {fifo[2] & 1023, fifo[2] >> 16 & 511, w, h, room(w, h)}, .sx = fifo[1] & 1023, .sy = fifo[1] >> 16 & 511});
 }
@@ -380,6 +496,7 @@ static void up_end(void) {                               /* all of it has arrive
     int n = up.active ? up.py * up.w + up.px : 0;
     up.active = false;
     if (!n) return;
+    whole_screen(up.x, up.y, up.w, up.h, true);
     Cmd c = {.kind = C_UPLOAD, .t = {up.x, up.y, up.w, up.h, room(up.w, up.h)}, .n = (u32)n};
     memcpy(c.t.px, up_px, (size_t)n * sizeof(u16));
     add(&c);
@@ -528,7 +645,7 @@ void gpu_reset(void) {
     up_end();
     memset(&gs, 0, sizeof gs);
     gs.tw_mx = gs.tw_my = 255; gs.mode = 8; gs.disp_off = true; gs.hx0 = 0x260; gs.hx1 = 0x260 + 2560; gs.vy0 = 0x23; gs.vy1 = 0x23 + 256;
-    n_fifo = 0; dn.active = poly_line = false;
+    n_fifo = 0; dn.active = poly_line = false; pictures = 0;
 }
 GpuDisplay gpu_display(const GpuState *s) {
     static const int wd[4] = {256, 320, 512, 640}, dv[4] = {10, 8, 5, 4};

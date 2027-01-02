@@ -102,6 +102,10 @@ is line *n* of a text with several lines, counted from 0. The ids and lines are 
 020 to 024. Texts may use Western European letters, but each of the game's fonts has
 only the characters it needed; the small one in races lacks `Ä` and `!`, for example.
 
+The program itself changes the texts about the memory card, and adds *Quit Game* to the main menu as
+`GAME#8` and `MAIN_TEXT#8` (`runtime/texts.c`). Mods come after it, so theirs are used. If yours
+replaces a whole text file, put those two lines in it, or the menu ends without *Quit Game*.
+
 ## Replacing files
 
 Nearly everything the game loads comes from one archive with 347 numbered entries.
@@ -182,6 +186,12 @@ same height above the line. Outline and shadow count as part of the box. Stay in
 original's own area, and leave its empty columns empty: the game draws from even columns
 only, so a letter that starts on an odd one also shows the last column of the one before.
 
+Where the font's character does not look like the game's, draw it yourself: `shapes` gives
+an SVG path for a character, such as `"shapes": {"I": "M0-5H2.4V0H0Z"}`. The unit is up to you,
+as long as it stays within 32 by 32, and y = 0 is the line it stands on. The path is fitted
+into the box like a character of the font, but always fills its width. Holes go
+anticlockwise and everything else clockwise.
+
 **Screens** are laid over a full picture the game copies to the screen, such as a loading
 screen. Where the drawing is transparent, the original stays visible.
 
@@ -237,7 +247,7 @@ RS2_EXPORT bool rs2_mod_init(const Rs2Api *api) {
 | `on_frame(self, fn, user)` | Every video frame |
 | `on_image(self, image, fn, user)` | Each time a part of the game was loaded, before it starts |
 | `call(self, addr, a0, a1, a2, a3)` | Calls a game function. Only inside a hook |
-| `address(self, image, addr)` | Where an address is right now; 0 if that part is not loaded |
+| `address(self, image, addr)` | Where an address is right now; 0 if that part is not loaded, or has nothing like it on this disc |
 | `option`, `option_text`, `folder`, `log` | The mod's settings, its folder, and a line in the terminal |
 
 `rs2_read32`, `rs2_write16` and so on read and write the game's memory by its own
@@ -245,7 +255,8 @@ addresses. `rs2_stack_arg` reads a function's fifth and later arguments.
 
 `python3 tools/build_mod.py <folder>` compiles every `.c` file in the folder. A library
 only runs on the kind of system it was built on (`.dylib` for macOS, `.so` for Linux,
-`.dll` for Windows); put one of each in the folder to support them all.
+`.dll` for Windows); put one of each in the folder to support them all. A `.dll` is for either
+x86-64 or ARM, whichever it was built on, and does not load in the other download.
 
 ### Two builds of the race code
 
@@ -253,6 +264,13 @@ The disc has two builds of the race code with the same functions at slightly dif
 addresses. The second runs when the tracks are mirrored. Always give addresses from the first (entry
 000, `game_a`): hooks and patches are translated for the other. If you keep an address
 yourself, pass it through `address()`.
+
+### Two versions of the disc
+
+The program runs the European and the USA version, in which things are at different addresses. Always
+give those of the European one: hooks, patches and `address()` are translated for the other. A few
+functions are not the same there. You can hook those, but a patch in the middle of one has no
+counterpart, so it is skipped and reported.
 
 ### Known addresses
 

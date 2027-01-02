@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Go from your own Rollcage Stage II disc image to a build with the game's code translated and compiled in.
+"""Go from your own Rollcage Stage II disc image, European or USA, to a build with the game's code translated and compiled in.
 
 This is only for working on the project, and a little faster than the downloads. Those run
 the code from the disc instead, and so does a build made with cmake -DRS2_STANDALONE=ON.
@@ -13,6 +13,7 @@ Ninja, Clang, SDL3, glslc and a Vulkan driver. On macOS:
 
     brew install cmake ninja sdl3 shaderc molten-vk vulkan-loader
 """
+import json
 import os
 import re
 import shutil
@@ -39,11 +40,16 @@ def data_track(cue):
 
 
 def translate(cue):
-    disc = os.path.join(ROOT, "disc")
+    disc, track = os.path.join(ROOT, "disc"), data_track(cue)
+    files = subprocess.run([sys.executable, "tools/psxiso.py", "list", track], check=True, cwd=ROOT, capture_output=True, text=True).stdout
+    versions = json.load(open(os.path.join(ROOT, "config", "images.json")))["discs"]
+    this = next((v for v in versions if v["exe"] in files), None)
+    if not this:
+        sys.exit("this disc is not Rollcage Stage II, " + " or ".join(f"{v['name']} ({v['code']})" for v in versions))
     if not os.path.isfile(os.path.join(disc, "SPEED.IMG")):
-        run(sys.executable, "tools/psxiso.py", "extract", data_track(cue), disc)
-    if not os.path.isfile(os.path.join(disc, "SCES_019.22")):
-        sys.exit("this disc is not Rollcage Stage II (Europe), SCES-01922")
+        run(sys.executable, "tools/psxiso.py", "extract", track, disc)
+    elif not os.path.isfile(os.path.join(disc, this["exe"])):
+        sys.exit(f"disc/ has the files of another version, and this is the {this['name']} disc. Delete disc/ first.")
     run(sys.executable, "recomp/recomp.py", "config/images.json", "disc", "generated")
 
 

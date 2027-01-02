@@ -21,6 +21,11 @@
 #include "button_signal_2.h"
 #include "button_signal_3.h"
 #include "button_signal_4.h"
+#include "button_download.h"
+#include "button_exit.h"
+#include "flag_europe.h"
+#include "flag_usa.h"
+#include "logo.h"
 
 static SDL_Renderer *ren;
 static float S = 1;                                      /* pixels per unit */
@@ -95,26 +100,33 @@ static int next_char(const char **s) {
     return c;
 }
 /* ---- pictures in a text ---- */
-enum { ICON = F_COUNT, ICONS = 8 };                      /* in place of a font; the characters 1 to 8 */
+enum { ICON = F_COUNT, ICONS = 15 };                     /* in place of a font; the characters 1 to 8, 11, 12, 14 and 15 */
 static const struct { const unsigned char *svg; size_t n; } icon_file[ICONS] = {
     {button_cross, sizeof button_cross}, {button_triangle, sizeof button_triangle}, {button_square, sizeof button_square}, {button_tab, sizeof button_tab},
-    {button_signal_1, sizeof button_signal_1}, {button_signal_2, sizeof button_signal_2}, {button_signal_3, sizeof button_signal_3}, {button_signal_4, sizeof button_signal_4}};
+    {button_signal_1, sizeof button_signal_1}, {button_signal_2, sizeof button_signal_2}, {button_signal_3, sizeof button_signal_3}, {button_signal_4, sizeof button_signal_4},
+    [10] = {flag_europe, sizeof flag_europe}, [11] = {flag_usa, sizeof flag_usa},
+    [13] = {button_download, sizeof button_download}, [14] = {button_exit, sizeof button_exit}};
 static NSVGimage *icon[ICONS];
+static NSVGimage *parse(const unsigned char *svg, size_t n) {
+    char *t = calloc(n + 1, 1);                          /* nanosvg writes into the text, and needs an end */
+    NSVGimage *im = NULL;
+    if (t) { memcpy(t, svg, n); im = nsvgParse(t, "px", 96); }
+    free(t);
+    return im;
+}
 static bool is_icon(int c) { return c >= 1 && c <= ICONS && icon[c - 1]; }
 static bool load_icons(void) {
-    for (int i = 0; i < ICONS; i++) if (!icon[i]) {
-        char *t = calloc(icon_file[i].n + 1, 1);         /* nanosvg writes into the text, and needs an end */
-        if (t) { memcpy(t, icon_file[i].svg, icon_file[i].n); icon[i] = nsvgParse(t, "px", 96); }
-        free(t);
+    for (int i = 0; i < ICONS; i++) if (icon_file[i].svg && !icon[i]) {
+        icon[i] = parse(icon_file[i].svg, icon_file[i].n);
         if (!icon[i] || icon[i]->height <= 0) return false;
     }
     return true;
 }
 static int icon_height(int px) { return (int)lroundf((float)px * 1.32f); }      /* a little higher than the letters, around their middle */
 static int icon_width(int c, int px) { return (int)ceilf(icon[c - 1]->width / icon[c - 1]->height * (float)icon_height(px)); }
-static void draw_icon(int c, Uint32 *t, int w, int h) {
+static void rasterize(NSVGimage *im, Uint32 *t, int w, int h) {
     unsigned char *a = calloc((size_t)w * (size_t)h, 4); NSVGrasterizer *r = nsvgCreateRasterizer();
-    if (a && r) nsvgRasterize(r, icon[c - 1], 0, 0, (float)h / icon[c - 1]->height, a, w, h, w * 4);
+    if (a && r) nsvgRasterize(r, im, 0, 0, (float)h / im->height, a, w, h, w * 4);
     for (int k = 0; k < w * h; k++) t[k] = a ? (Uint32)a[k * 4 + 3] << 24 | (Uint32)a[k * 4] << 16 | (Uint32)a[k * 4 + 1] << 8 | a[k * 4 + 2] : 0;
     nsvgDeleteRasterizer(r); free(a);
 }
@@ -142,7 +154,7 @@ static const Glyph *get(int f, int px, int index) {      /* f: a font, or ICON *
     *g = (Glyph){key, (short)shelf_x, (short)shelf_y, (short)w, (short)h, (short)x0, (short)y0};
     if (w && h) {
         unsigned char *a = calloc((size_t)w, (size_t)h); Uint32 *t = malloc((size_t)w * (size_t)h * 4);
-        if (t && f == ICON) { draw_icon(index, t, w, h); SDL_UpdateTexture(atlas, &(SDL_Rect){shelf_x, shelf_y, w, h}, t, w * 4); }
+        if (t && f == ICON) { rasterize(icon[index - 1], t, w, h); SDL_UpdateTexture(atlas, &(SDL_Rect){shelf_x, shelf_y, w, h}, t, w * 4); }
         else if (a && t) {
             stbtt_vertex *v; int n = stbtt_GetGlyphShape(&font[f], index, &v);
             for (int k = 0; k < n; k++) { v[k].x += (short)lroundf(lean * v[k].y); v[k].cx += (short)lroundf(lean * v[k].cy); }
@@ -232,5 +244,37 @@ bool ui_init(SDL_Renderer *r) {
     forget_glyphs();
     return true;
 }
-void ui_quit(void) { SDL_DestroyTexture(atlas); atlas = NULL; }
+/* ---- the logo ------------------------------------------------------------ */
+static SDL_Texture *logo_t; static int logo_w; static Uint32 logo_c;
+static unsigned shade(SDL_FColor c, float to, float much) {      /* as nanosvg has its colours; to: 0 black, 1 white */
+    const float v[3] = {c.r, c.g, c.b}; unsigned o = 255u << 24;
+    for (int i = 0; i < 3; i++) o |= (unsigned)lroundf(SDL_clamp(v[i] + (to - v[i]) * much, 0, 1) * 255) << i * 8;
+    return o;
+}
+void ui_logo(float x, float y, float width, SDL_FColor page) {
+    static NSVGimage *im;
+    static struct { NSVGshape *s; int blue; } part[64]; static int parts;
+    if (!im) {
+        if (!(im = parse(logo, sizeof logo)) || im->width <= 0) return;
+        static const unsigned blue[] = {0xFFE0B45F, 0xFF946000, 0xFF452E0A};      /* light, the Play page's own, dark; red is the lowest byte */
+        for (NSVGshape *s = im->shapes; s; s = s->next) for (int k = 0; k < 3; k++) if (s->fill.type == NSVG_PAINT_COLOR && s->fill.color == blue[k] && parts < 64) { part[parts].s = s; part[parts++].blue = k; }
+    }
+    const int w = (int)lroundf(width * S), h = (int)lroundf(width * S * im->height / im->width);
+    const Uint32 c = shade(page, 0, 0);
+    if (w < 1 || h < 1) return;
+    if (!logo_t || logo_w != w || logo_c != c) {
+        Uint32 *t = malloc((size_t)w * (size_t)h * 4);
+        if (!t) return;
+        const unsigned to[] = {shade(page, 1, .6f), shade(page, 1, .22f), shade(page, 0, .62f)};
+        for (int i = 0; i < parts; i++) part[i].s->fill.color = to[part[i].blue];
+        rasterize(im, t, w, h);
+        if (logo_w != w || !logo_t) { SDL_DestroyTexture(logo_t); logo_t = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, w, h); }
+        if (logo_t) SDL_UpdateTexture(logo_t, NULL, t, w * 4);
+        free(t);
+        logo_w = w; logo_c = c;
+    }
+    if (logo_t) SDL_RenderTexture(ren, logo_t, NULL, &(SDL_FRect){roundf(x * S), roundf(y * S), (float)w, (float)h});
+}
+
+void ui_quit(void) { SDL_DestroyTexture(atlas); SDL_DestroyTexture(logo_t); atlas = logo_t = NULL; }
 void ui_frame(float scale) { S = scale; SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND); }

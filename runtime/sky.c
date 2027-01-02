@@ -14,8 +14,9 @@
 #include "render.h"
 #include "runtime.h"
 
-typedef struct { const char *image; u32 above, ring, data; } Build;  /* the functions that make the triangles and the ring; how much further the variables are */
-static const Build builds[] = {{"game_a", 0x80050AA0, 0x80050674, 0}, {"game_b", 0x80050ACC, 0x800506A0, 0xCC}};
+typedef struct { u32 data; } Build;                     /* how much further the variables are */
+static Build builds[2];                                  /* game_a and game_b of this disc */
+enum { ABOVE = 0x80050AA0, RING = 0x80050674 };          /* the functions that make the triangles and the ring, and variables, as in the European game_a */
 enum { SCREEN = 0x800C1D20, SCREEN_0 = 0x800C0C40, TRIANGLES = 0x800BE0A0, LIST = 0x868, PLACE = 0x2E };
 enum { ROOM = 0x78, PATIENCE = 30 };                     /* bytes of triangles for each picture; frames until a list is surely an old one */
 enum { KIND = 0x800BE014, CORNERS = 0x800BE058, TEXTURED = 0x800BE060, SHADED = 0x800BE06C };       /* kind 1: textured, 3: shaded; a list of pieces for each picture */
@@ -90,10 +91,10 @@ void sky_ring(void (*word)(u32 w, u32 tag)) {
 void sky_list(void) { shown = NULL; }
 bool sky_replaces(u32 packet) { return shown && (packet - shown->triangles < ROOM || (shown->ring && packet - shown->ring < AROUND * 2 * shown->size)); }
 void sky_init(void) {
-    for (size_t i = 0; i < sizeof builds / sizeof *builds; i++) {
-        const RecompImage *im = image_find(builds[i].image);
-        if (!im) continue;
-        hooks_add(im, builds[i].ring, ring, NULL, NULL, (void *)&builds[i]);
-        hooks_add(im, builds[i].above, above, NULL, NULL, (void *)&builds[i]);
+    for (int i = 0; i < 2; i++) {
+        const RecompImage *im = image_find(i ? "game_b" : "game_a");
+        builds[i].data = mods_address(im, KIND) - KIND;
+        hooks_add(im, mods_address(im, RING), ring, NULL, NULL, &builds[i]);
+        hooks_add(im, mods_address(im, ABOVE), above, NULL, NULL, &builds[i]);
     }
 }

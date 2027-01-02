@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 410" role="img" aria-label="Four computers are connected to the host. Each sends what its player presses, and the host passes on what everybody presses. Every computer runs the whole race itself." font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">
+<defs><marker id="o" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#F89B00"/></marker><marker id="b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#5FB4E0"/></marker><marker id="r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#CE3A3F"/></marker><marker id="g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#4CC38A"/></marker></defs>
+<rect width="960" height="410" rx="14" fill="#0B4F78"/>
+<rect x="330" y="30" width="300" height="112" rx="8" fill="#00263B" stroke="#F89B00" stroke-width="2.5"/>
+<text x="480" y="64" font-size="20" fill="#FFFFFF" font-weight="600" text-anchor="middle">The host</text>
+<text x="480" y="92" font-size="16" fill="#C3DCEB" text-anchor="middle">runs the whole race</text>
+<text x="480" y="114" font-size="16" fill="#C3DCEB" text-anchor="middle">and passes on the controls</text>
+<rect x="30" y="268" width="210" height="84" rx="8" fill="#00263B"/>
+<text x="135" y="302" font-size="19" fill="#FFFFFF" font-weight="600" text-anchor="middle">Player 2</text>
+<text x="135" y="328" font-size="16" fill="#C3DCEB" text-anchor="middle">runs the whole race</text>
+<rect x="260" y="268" width="210" height="84" rx="8" fill="#00263B"/>
+<text x="365" y="302" font-size="19" fill="#FFFFFF" font-weight="600" text-anchor="middle">Player 3</text>
+<text x="365" y="328" font-size="16" fill="#C3DCEB" text-anchor="middle">runs the whole race</text>
+<rect x="490" y="268" width="210" height="84" rx="8" fill="#00263B"/>
+<text x="595" y="302" font-size="19" fill="#FFFFFF" font-weight="600" text-anchor="middle">Player 4</text>
+<text x="595" y="328" font-size="16" fill="#C3DCEB" text-anchor="middle">runs the whole race</text>
+<rect x="720" y="268" width="210" height="84" rx="8" fill="#00263B"/>
+<text x="825" y="302" font-size="19" fill="#FFFFFF" font-weight="600" text-anchor="middle">Player 5</text>
+<text x="825" y="328" font-size="16" fill="#C3DCEB" text-anchor="middle">runs the whole race</text>
+<path d="M365 150 135 260" fill="none" stroke="#F89B00" stroke-width="2.5" marker-end="url(#o)" marker-start="url(#o)"/>
+<path d="M442 150 365 260" fill="none" stroke="#F89B00" stroke-width="2.5" marker-end="url(#o)" marker-start="url(#o)"/>
+<path d="M518 150 595 260" fill="none" stroke="#F89B00" stroke-width="2.5" marker-end="url(#o)" marker-start="url(#o)"/>
+<path d="M595 150 825 260" fill="none" stroke="#F89B00" stroke-width="2.5" marker-end="url(#o)" marker-start="url(#o)"/>
+<text x="30" y="60" font-size="17" fill="#F89B00" font-weight="600">What travels</text>
+<text x="30" y="86" font-size="16" fill="#C3DCEB">only the controls: a few bytes</text>
+<text x="30" y="108" font-size="16" fill="#C3DCEB">from each player, for each of</text>
+<text x="30" y="130" font-size="16" fill="#C3DCEB">the 30 steps in a second</text>
+<text x="930" y="60" font-size="17" fill="#F89B00" font-weight="600" text-anchor="end">What does not</text>
+<text x="930" y="86" font-size="16" fill="#C3DCEB" text-anchor="end">the cars and the picture:</text>
+<text x="930" y="108" font-size="16" fill="#C3DCEB" text-anchor="end">each computer works them</text>
+<text x="930" y="130" font-size="16" fill="#C3DCEB" text-anchor="end">out itself, all the same</text>
+<text x="480" y="388" font-size="17" fill="#FFFFFF" font-weight="600" text-anchor="middle">Same start + same controls = same race on every computer</text>
+</svg>

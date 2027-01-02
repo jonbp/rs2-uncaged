@@ -184,7 +184,7 @@ bool art_ready(void) { return ready; }
 bool art_open(const char *cue, char *why, size_t n) {
     int lba; u32 size;
     if (!disc_open(cue)) { ready = false; snprintf(why, n, "%s", disc_error()); return false; }
-    if (!disc_find("SCES_019.22", &lba, &size)) { ready = false; snprintf(why, n, "This is not the European Rollcage Stage II disc (SCES-01922)."); return false; }
+    if (!images_find_disc(why, n)) { ready = false; return false; }
     *why = 0;
     if (disc_track_count() < 13) snprintf(why, n, "The music tracks are missing from this disc image. The game runs without music.");
     if (ready) return true;                              /* the same disc, perhaps from another place: pictures are loaded already */

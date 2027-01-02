@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 346" role="img" aria-label="One player hosts and picks a race. The others join with the host's address and choose a car. The race starts for everybody, and after the results the host picks the next one." font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">
+<defs><marker id="o" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#F89B00"/></marker><marker id="b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#5FB4E0"/></marker><marker id="r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#CE3A3F"/></marker><marker id="g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#4CC38A"/></marker></defs>
+<rect width="960" height="346" rx="14" fill="#0B4F78"/>
+<text x="30" y="56" font-size="17" fill="#F89B00" font-weight="600">The host</text>
+<text x="30" y="206" font-size="17" fill="#F89B00" font-weight="600">Everybody else</text>
+<rect x="30" y="70" width="260" height="98" rx="8" fill="#00263B"/>
+<text x="48" y="104" font-size="20" fill="#F89B00" font-weight="700">1</text>
+<text x="70" y="104" font-size="19" fill="#FFFFFF" font-weight="600">Host a game</text>
+<text x="48" y="132" font-size="16" fill="#C3DCEB">The menus show your</text>
+<text x="48" y="154" font-size="16" fill="#C3DCEB">address for the others</text>
+<rect x="340" y="70" width="260" height="98" rx="8" fill="#00263B"/>
+<text x="358" y="104" font-size="20" fill="#F89B00" font-weight="700">3</text>
+<text x="380" y="104" font-size="19" fill="#FFFFFF" font-weight="600">Pick a race</text>
+<text x="358" y="132" font-size="16" fill="#C3DCEB">In the game's own menus,</text>
+<text x="358" y="154" font-size="16" fill="#C3DCEB">with everything unlocked</text>
+<rect x="30" y="220" width="260" height="98" rx="8" fill="#00263B"/>
+<text x="48" y="254" font-size="20" fill="#F89B00" font-weight="700">2</text>
+<text x="70" y="254" font-size="19" fill="#FFFFFF" font-weight="600">Join a game</text>
+<text x="48" y="282" font-size="16" fill="#C3DCEB">Type in the host's address</text>
+<rect x="340" y="220" width="260" height="98" rx="8" fill="#00263B"/>
+<text x="358" y="254" font-size="20" fill="#F89B00" font-weight="700"></text>
+<text x="358" y="254" font-size="19" fill="#FFFFFF" font-weight="600">Choose a car</text>
+<text x="358" y="282" font-size="16" fill="#C3DCEB">and see the host's screen</text>
+<text x="358" y="304" font-size="16" fill="#C3DCEB">in a small picture</text>
+<rect x="700" y="130" width="230" height="126" rx="8" fill="#00263B" stroke="#F89B00" stroke-width="2.5"/>
+<text x="718" y="164" font-size="20" fill="#F89B00" font-weight="700">4</text>
+<text x="740" y="164" font-size="19" fill="#FFFFFF" font-weight="600">Race</text>
+<text x="718" y="192" font-size="16" fill="#C3DCEB">Up to five players, each</text>
+<text x="718" y="214" font-size="16" fill="#C3DCEB">with the whole screen.</text>
+<text x="718" y="236" font-size="16" fill="#C3DCEB">Then the results</text>
+<path d="M290 119H332" fill="none" stroke="#F89B00" stroke-width="2.5" marker-end="url(#o)"/>
+<path d="M290 269H332" fill="none" stroke="#F89B00" stroke-width="2.5" marker-end="url(#o)"/>
+<path d="M600 119H650V170H692" fill="none" stroke="#F89B00" stroke-width="2.5" marker-end="url(#o)"/>
+<path d="M600 269H650V216H692" fill="none" stroke="#F89B00" stroke-width="2.5" marker-end="url(#o)"/>
+<path d="M815 130V34H470V62" fill="none" stroke="#F89B00" stroke-width="2.5" stroke-dasharray="7 6" marker-end="url(#o)"/>
+<rect x="582" y="22" width="122" height="24" rx="0" fill="#0B4F78"/>
+<text x="643" y="39" font-size="16" fill="#C3DCEB" text-anchor="middle">the next race</text>
+</svg>

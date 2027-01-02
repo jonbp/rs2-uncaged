@@ -46,13 +46,15 @@ foreach(f title:Orbitron-Black text:Inter-Medium)
   list(APPEND SPV ${o})
 endforeach()
 
-foreach(f cross:mods/vector-ui/vectors/button-cross triangle:mods/vector-ui/vectors/button-triangle square:assets/buttons/square tab:assets/buttons/tab
-    signal_1:assets/buttons/signal-1 signal_2:assets/buttons/signal-2 signal_3:assets/buttons/signal-3 signal_4:assets/buttons/signal-4)
+foreach(f logo:assets/logo-launcher button_cross:mods/vector-ui/vectors/button-cross button_triangle:mods/vector-ui/vectors/button-triangle button_square:assets/buttons/square button_tab:assets/buttons/tab
+    button_signal_1:assets/buttons/signal-1 button_signal_2:assets/buttons/signal-2 button_signal_3:assets/buttons/signal-3 button_signal_4:assets/buttons/signal-4
+    button_download:assets/buttons/download button_exit:assets/buttons/exit
+    flag_europe:assets/flags/europe flag_usa:assets/flags/usa)
   string(REPLACE ":" ";" f ${f})
   list(GET f 0 n)
   list(GET f 1 t)
-  set(o ${CMAKE_BINARY_DIR}/shaders/button_${n}.h)
-  add_custom_command(OUTPUT ${o} COMMAND ${CMAKE_COMMAND} -DIN=${CMAKE_SOURCE_DIR}/${t}.svg -DOUT=${o} -DNAME=button_${n} -P ${CMAKE_SOURCE_DIR}/cmake/embed.cmake
+  set(o ${CMAKE_BINARY_DIR}/shaders/${n}.h)
+  add_custom_command(OUTPUT ${o} COMMAND ${CMAKE_COMMAND} -DIN=${CMAKE_SOURCE_DIR}/${t}.svg -DOUT=${o} -DNAME=${n} -P ${CMAKE_SOURCE_DIR}/cmake/embed.cmake
     DEPENDS ${CMAKE_SOURCE_DIR}/${t}.svg ${CMAKE_SOURCE_DIR}/cmake/embed.cmake VERBATIM)
   list(APPEND SPV ${o})
 endforeach()
@@ -67,8 +69,55 @@ endif()
 file(GLOB RUNTIME CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/runtime/*.c)
 add_executable(rs2 ${RUNTIME} ${SPV} $<TARGET_OBJECTS:rs2_game>)
 target_include_directories(rs2 PRIVATE runtime ${GAME_DIR} ${CMAKE_BINARY_DIR}/shaders)
-set_source_files_properties(runtime/update.c PROPERTIES COMPILE_DEFINITIONS "RS2_VERSION=\"${RS2_VERSION}\"")
+# What the launcher shows: the version, or in other builds the last one and the commits since, such as 1.2.1+12
+set(shown "${RS2_VERSION}")
+find_package(Git QUIET)
+if(NOT shown AND GIT_FOUND)
+  execute_process(COMMAND ${GIT_EXECUTABLE} describe --tags --long --match "v[0-9]*" WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} OUTPUT_VARIABLE since ERROR_QUIET)
+  if(since MATCHES "^v(.+)-([0-9]+)-g[0-9a-f]+")
+    set(shown "${CMAKE_MATCH_1}+${CMAKE_MATCH_2}")
+    string(REGEX REPLACE "[+]0$" "" shown "${shown}")
+  endif()
+  execute_process(COMMAND ${GIT_EXECUTABLE} rev-parse --git-path logs/HEAD WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} OUTPUT_VARIABLE log OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+  get_filename_component(log "${log}" ABSOLUTE BASE_DIR ${CMAKE_SOURCE_DIR})
+  if(log AND EXISTS "${log}" AND NOT IS_DIRECTORY "${log}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${log}")      # look again after every commit
+  endif()
+endif()
+set_source_files_properties(runtime/update.c PROPERTIES COMPILE_DEFINITIONS "RS2_VERSION=\"${RS2_VERSION}\";RS2_SHOWN=\"${shown}\"")
 target_compile_options(rs2 PRIVATE -O2 -Wall -Wextra -Wno-parentheses)
+# Each operation of the interpreter should end in a jump of its own, which a processor predicts best. Newer versions of Clang join them all to compile faster, unless told otherwise.
+include(CheckCSourceCompiles)
+set(CMAKE_REQUIRED_FLAGS "-mllvm -tail-dup-pred-size=1000 -mllvm -tail-dup-succ-size=1000")
+check_c_source_compiles("int main(void) { return 0; }" RS2_OWN_JUMPS)
+unset(CMAKE_REQUIRED_FLAGS)
+if(RS2_OWN_JUMPS)
+  set_source_files_properties(runtime/play.c PROPERTIES COMPILE_OPTIONS "-mllvm;-tail-dup-pred-size=1000;-mllvm;-tail-dup-succ-size=1000")
+endif()
+
+# How often each part of the program runs in a race: tools/make_profile.py writes that down, and the compiler lays out the code for it.
+# What has changed since is compiled as usual. Without llvm-profdata, all of it is.
+option(RS2_RECORD_PROFILE "Only for tools/make_profile.py: count how often everything runs" OFF)
+if(RS2_RECORD_PROFILE)
+  target_compile_options(rs2 PRIVATE -fprofile-instr-generate)
+  target_link_options(rs2 PRIVATE -fprofile-instr-generate)
+else()
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS cmake/rs2.proftext)
+  execute_process(COMMAND ${CMAKE_C_COMPILER} -print-prog-name=llvm-profdata OUTPUT_VARIABLE beside OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+  find_program(LLVM_PROFDATA NAMES "${beside}" llvm-profdata)
+  set(o ${CMAKE_BINARY_DIR}/rs2.profdata)
+  if(LLVM_PROFDATA)
+    execute_process(COMMAND ${LLVM_PROFDATA} merge -o ${o}.new ${CMAKE_SOURCE_DIR}/cmake/rs2.proftext RESULT_VARIABLE failed)
+  endif()
+  if(LLVM_PROFDATA AND NOT failed)
+    configure_file(${o}.new ${o} COPYONLY)               # only if it is different, or everything would be compiled again
+    target_compile_options(rs2 PRIVATE -fprofile-instr-use=${o} -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date)
+    set_property(SOURCE ${RUNTIME} APPEND PROPERTY OBJECT_DEPENDS ${o})
+    message(STATUS "Compiling for how the program is used: cmake/rs2.proftext")
+  else()
+    message(STATUS "No llvm-profdata: the program will be about a tenth slower")
+  endif()
+endif()
 target_link_libraries(rs2 PRIVATE SDL3::SDL3 m ${CMAKE_DL_LIBS})
 set_target_properties(rs2 PROPERTIES ENABLE_EXPORTS ON)
 

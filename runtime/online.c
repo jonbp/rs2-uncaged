@@ -10,7 +10,12 @@
  *   guest   waits in the menus' screen for choosing a car, puts the host's choice in place
  *           of its own, and from there on the game starts that race as always.
  *
- * All messages go through the host, who passes them on. What a player does now counts a few
+ * All messages go through the host, who passes them on. They go by TCP, which brings everything,
+ * and in order, but makes the rest wait when something is lost on the way. So what the players do
+ * also goes by UDP, each time with the last few steps again: whichever comes first counts (see
+ * "quick messages"). If a router lets no UDP through, TCP is enough.
+ *
+ * What a player does now counts a few
  * steps later (race.delay), so that it has time to arrive. If it is late, everybody waits,
  * and if that happens again and again, it counts later still (see "gaps in a connection").
  * From time to time the host sends a sum of the positions of all cars (CHECK): a guest whose
@@ -30,12 +35,15 @@
 #include "overlay.h"
 #include "preview.h"
 #include "runtime.h"
+#include "secret.h"
 #include "ui.h"
 #include <SDL3/SDL.h>
 #include <math.h>
 #include <stdlib.h>
 
-enum { PROTOCOL = 5 };                                   /* one more whenever a race can come out differently, or a message changes */
+enum { PROTOCOL = 6 };                                   /* one more whenever a race can come out differently, or a message changes */
+/* In the race on the USA disc some times are longer. Everybody needs the same disc, so the other byte says which one it is. */
+static u32 version(void) { return PROTOCOL | (images_disc()->lines == 240 ? 0x100 : 0); }
 enum { CARS = 5, PAD = 7, RING = 256, LAYOUT = 0x30, SILENCE = 12 };      /* most cars in a race; bytes of a controller; steps kept; seconds */
 
 /* ---- the game's memory --------------------------------------------------------------- */
@@ -57,8 +65,10 @@ enum { M_PLAYERS = 0x801CEC04, M_SCREEN = 0x801CED5C, M_MODE = 0x801CEBAC, M_CAR
 
 typedef struct { const RecompImage *im; u32 more; } Build;      /* game_a, and game_b for mirrored tracks; how much further its variables are */
 static Build builds[2]; static const Build *game = &builds[0];
+/* From the addresses here, which are the European disc's, to where things are now: a variable and a function of the race, and anything in the menus. */
 static u32 V(u32 a) { return a + game->more; }
 static u32 F(u32 a) { return mods_address(game->im, a); }
+static u32 M(u32 a) { return mods_address(image_find("front"), a); }
 static u32 entry(int car) { return V(ENTRY) + (u32)car * ENTRY_SIZE; }
 static u32 call(u32 fn, u32 a0, u32 a1) {                /* a function of the game, from inside a hook */
     Cpu *c = &g_cpu;
@@ -72,7 +82,7 @@ static u32 call(u32 fn, u32 a0, u32 a1) {                /* a function of the ga
 
 /* ---- options --------------------------------------------------------------------------- */
 static enum { ALONE, HOST, GUEST } role;
-static char address[256], my_name[ONLINE_NAME + 1] = "Player";
+static char address[256], my_name[ONLINE_NAME + 1] = "Player", password[128];
 static int port = ONLINE_PORT, my_car, my_type, fixed_delay;      /* my_type: the one that was chosen, where all are allowed */
 static bool robot; static FILE *steps_log; static u32 last_step; static int wait_for_players;      /* for tests */
 bool online_wanted(void) { return role != ALONE; }
@@ -88,6 +98,7 @@ bool online_option(const char *k, const char *v) {
     else if (!v) return false;
     else if (!strcmp(k, "--join")) { role = GUEST; snprintf(address, sizeof address, "%s", v); }
     else if (!strcmp(k, "--port")) port = atoi(v);
+    else if (!strcmp(k, "--password")) snprintf(password, sizeof password, "%s", v);
     else if (!strcmp(k, "--name")) set_name(my_name, v, strlen(v));
     else if (!strcmp(k, "--car")) { my_car = SDL_clamp(atoi(v), 0, ONLINE_CARS - 1); my_type = my_car % 3; }
     else if (!strcmp(k, "--delay")) fixed_delay = SDL_clamp(atoi(v), 0, 30);
@@ -100,16 +111,21 @@ bool online_option(const char *k, const char *v) {
     return true;
 }
 /* ---- players and messages ------------------------------------------------------------------ */
-enum { HELLO = 1, WELCOME, REFUSED, PLAYERS, READY, START, INPUT, CHECK, LEFT, PING, PONG, PACE, NEWS, CAR, STATE, SCREEN, SEEN, LATE, DELAY };
+enum { HELLO = 1, WELCOME, REFUSED, PLAYERS, READY, START, INPUT, CHECK, LEFT, PING, PONG, PACE, NEWS, CAR, STATE, SCREEN, SEEN, LATE, DELAY, ASK, PROOF };
 static const char magic[8] = "RS2U-MP";
 /* The host's list: everybody who is here. player[0] is the host; a guest only has the names. */
-typedef struct { bool here, ready, timed, looking; int link, car, slot; char name[ONLINE_NAME + 1]; u8 layout[LAYOUT]; u64 heard, asked; float trip, off; u32 seen; u16 trips[32]; u32 n_trips; } Player;      /* timed: trip is known; looking: at the picture `seen`, which has not arrived yet */
+typedef struct {
+    bool here, ready, timed, looking; int link, car, slot; char name[ONLINE_NAME + 1]; u8 layout[LAYOUT]; u64 heard, asked; float trip, off; u32 seen; u16 trips[32]; u32 n_trips;      /* timed: trip is known; looking: at the picture `seen`, which has not arrived yet */
+    char wish[ONLINE_NAME + 1]; u8 numbers[2 * SECRET_NUMBER], proof[SECRET_PROOF]; bool hello, proved; u64 since, refused;      /* before they are let in, which is when they get their name */
+    u64 quick_heard, quick_asked; u8 quick_no, quick_last; bool quick;      /* quick: messages by UDP have come back */
+} Player;
 enum { MAX_PLAYERS = NET_LINKS + 1 };
 static Player player[MAX_PLAYERS]; static int n_names; static char names[MAX_PLAYERS][ONLINE_NAME + 1];
-static int server = -1; static bool welcome, lost; static u64 server_heard, server_asked;
+static int server = -1; static bool welcome, lost; static u64 server_heard, server_asked, quick_asked; static u8 quick_no, my_number[SECRET_NUMBER];
 /* What the host tells everybody about everybody, in the order of the names. slot: in the race, or NOBODY; ping: to the host and back, in ms; peak: when it takes long */
 enum { NOBODY = 0xFF, NO_PING = 0xFFFF, ALL_TYPES = 7 }; typedef enum { CHOOSING, DRIVING_ALONE, SHARED } Doing;
 static struct { u8 doing, types, me, n, slot[MAX_PLAYERS]; u16 ping[MAX_PLAYERS], peak[MAX_PLAYERS]; } state = {.types = ALL_TYPES};      /* types: a bit for each type of car that the race is for */
+static bool joined(int i) { return player[i].here && *player[i].name; }      /* the others are at the door: they get to know nothing */
 static u32 picture_no; static bool has_picture;           /* a guest has got a picture of the host's game */
 
 /* The race that was chosen, or is running. */
@@ -161,12 +177,12 @@ static void say(const char *fmt, ...) {
     printf("online: %s\n", news); fflush(stdout);
 }
 static void to_all(u8 type, const void *d, size_t n, int but) {
-    for (int i = 1; i < MAX_PLAYERS; i++) if (player[i].here && i != but) net_send(player[i].link, type, d, n);
+    for (int i = 1; i < MAX_PLAYERS; i++) if (joined(i) && i != but) net_send(player[i].link, type, d, n);
 }
 static void announce(const char *text) { say("%s", text); to_all(NEWS, text, strlen(text), 0); }
 static void send_names(void) {
     n_names = 0;
-    for (int i = 0; i < MAX_PLAYERS; i++) if (player[i].here) strcpy(names[n_names++], player[i].name);
+    for (int i = 0; i < MAX_PLAYERS; i++) if (joined(i)) strcpy(names[n_names++], player[i].name);
     to_all(PLAYERS, names, (size_t)n_names * sizeof *names, 0);
 }
 
@@ -200,7 +216,7 @@ static void remove_player(int i, const char *why) {
 static void measure(int slot, u32 s) {
     const float ms = SDL_clamp((float)((s64)(came_at[slot][s % RING] - taken_at[s % RING]) / 1000) / 1000.f, -200.f, 200.f);
     if (role == GUEST) { if (!slot) { off = off_known ? off + (ms - off) / 8 : ms; off_known = true; } return; }
-    for (int i = 1; i < MAX_PLAYERS; i++) if (player[i].here && player[i].slot == slot) {
+    for (int i = 1; i < MAX_PLAYERS; i++) if (joined(i) && player[i].slot == slot) {
         player[i].off += (ms - player[i].off) / 8;
         if (s % 8 == 0) { u8 b[4]; memcpy(b, &player[i].off, 4); net_send(player[i].link, PACE, b, 4); }
     }
@@ -216,26 +232,25 @@ static void came(const Inputs *in, int slot, u32 s) {
  * a step earlier again when nothing has happened for a while. Every player sends one thing for
  * each step in any case, so this changes nothing about the race being the same everywhere. */
 enum { MOST_DELAY = 5, SETTLED = 90 };                   /* steps; from which step on a race runs evenly */
-static u64 last_stop, calm_since, calm; static int hopeless;      /* calm: how long nothing has to happen, in ns */
+static u64 last_stop, calm_since, calm;                  /* calm: how long nothing has to happen, in ns */
 static float tick_ms(void) { return 2 * (float)vblank_ns() / 1e6f; }
 static void set_delay(int d) {
     u8 m[3];
     race.delay = d; stops.least = SDL_min(stops.least, d); stops.most = SDL_max(stops.most, d); calm_since = now_ns();
     p16(m, run); m[2] = (u8)d;
+    printf("online: from step %u on, what players do counts %d steps later\n", step, d);
     to_all(DELAY, m, 3, 0);
 }
 static void held_up(float ms) {                          /* the host: somebody has had to wait */
-    const u64 t = now_ns(); const int most = SDL_max((int)MOST_DELAY, race.least);
+    const u64 t = now_ns(); const int most = SDL_max((int)MOST_DELAY, race.least + 1);
     if (fixed_delay || !on || step < SETTLED || ms > 500) return;
     calm_since = t;
     if (t - last_stop < 300000000u) return;              /* the same gap, on another computer */
     const bool again = t - last_stop < 5000000000u;
     last_stop = t;
-    if (!again || hopeless > 20) return;
-    if (race.delay < most) {
-        if (stops.most > race.delay) calm = SDL_min(calm * 2, 160000000000u);      /* it was too early to go back */
-        set_delay(SDL_min(race.delay + (ms > tick_ms() ? 2 : 1), most));
-    } else if (++hopeless > 20) set_delay(race.first);   /* it does not help: maybe a computer is too slow */
+    if (!again || race.delay >= most) return;            /* it stays at the most then: going back would only make it stop more often */
+    if (stops.most > race.delay) calm = SDL_min(calm * 2, 160000000000u);          /* it was too early to go back */
+    set_delay(SDL_min(race.delay + (ms > tick_ms() ? 2 : 1), most));
 }
 static void calm_down(void) { if (!fixed_delay && race.delay > race.least && now_ns() - calm_since > calm) set_delay(race.delay - 1); }
 static void race_report(void) {
@@ -251,31 +266,129 @@ static bool check_sum(u32 s) {                            /* false: this compute
     checked[s % RING] = false;
     return !known || checks[s % RING] == sums[s % RING];
 }
+static void note_trip(Player *p, float ms) {
+    p->trip = p->timed ? p->trip + (ms - p->trip) / 8 : ms; p->timed = true;
+    p->trips[p->n_trips++ % SDL_arraysize(p->trips)] = (u16)SDL_min(ms + .5f, 9999.f);
+}
+static void pass_on(int from, u16 r, u32 s, const u8 pad[PAD]) {      /* by TCP, to everybody else */
+    u8 m[7 + PAD] = {(u8)player[from].slot};
+    p16(m + 1, r); p32(m + 3, s); memcpy(m + 7, pad, PAD);
+    to_all(INPUT, m, sizeof m, from);
+}
+/* What the players do, as it arrives by TCP or UDP. false: it is here already, or something before it is still missing. */
+static bool new_input(int slot, u16 r, u32 s, const u8 pad[PAD]) {
+    if (r != run && r != (u16)(run + 1)) return false;
+    Inputs *in = inputs_of(r);
+    if (s != in->have[slot] || (r == run && s >= step + RING - 1) || (r != run && s >= RING - 1)) return false;
+    memcpy(in->pad[slot][s % RING], pad, PAD); in->have[slot]++;
+    came(in, slot, s);
+    return true;
+}
+/* ---- quick messages -------------------------------------------------------------------------------
+ * By UDP. What a player did goes out with the last steps before it, so that the next message makes
+ * up for a lost one. The way to a player is measured with them too. */
+enum { Q_PING = 1, Q_PONG, Q_INPUT, Q_HEAD = 9, Q_STEPS = 8 };
+static void quick_input(int slot, u16 r, int but) {
+    const Inputs *in = inputs_of(r); const u32 end = in->have[slot], from = end > Q_STEPS ? end - Q_STEPS : 0;
+    u8 m[Q_HEAD + Q_STEPS * PAD] = {Q_INPUT, (u8)slot}; const size_t n = Q_HEAD + (end - from) * PAD;
+    p16(m + 2, r); p32(m + 4, from); m[8] = (u8)(end - from);
+    for (u32 s = from; s < end; s++) memcpy(m + Q_HEAD + (s - from) * PAD, in->pad[slot][s % RING], PAD);
+    if (role == GUEST) net_quick_send(server, m, n);
+    else for (int i = 1; i < MAX_PLAYERS; i++) if (joined(i) && player[i].slot && i != but) net_quick_send(player[i].link, m, n);
+}
+static void quick_again(void) {                          /* while the race waits, nobody has anything new to send, and the last message may be the lost one */
+    if (role == GUEST) { quick_input(race.me, run, 0); return; }
+    quick_input(0, run, 0);
+    for (int i = 1; i < MAX_PLAYERS; i++) if (joined(i) && player[i].slot && player[i].slot < race.n && !left[player[i].slot]) quick_input(player[i].slot, run, i);
+}
+static void quick_ping(int link, u64 *asked, u64 every, u8 *no) {
+    const u64 t = now_ns(); u8 m[10] = {Q_PING};
+    if (t - *asked < every) return;
+    *asked = t; memcpy(m + 1, &t, 8); m[9] = (*no)++;
+    net_quick_send(link, m, sizeof m);
+}
+static void quick_pong(Player *p, const u8 *m, u64 t) {
+    u64 was; memcpy(&was, m + 1, 8);
+    const float ms = (float)((s64)(t - was) / 1000) / 1000.f; const u8 lost_ones = (u8)(m[9] - p->quick_last - 1);
+    if (ms < 0 || ms >= 5000 || (p->quick && lost_ones >= 100)) return;      /* or overtaken by a later one */
+    if (p->quick) for (int k = 0; k < SDL_min(lost_ones, 3); k++) note_trip(p, p->trip + tick_ms());      /* what a lost message says comes with the next, a step later */
+    if (!p->quick) { p->timed = false; p->n_trips = 0; }
+    p->quick = true; p->quick_last = m[9]; p->quick_heard = t;
+    note_trip(p, ms);
+}
+static void handle_quick(u64 t) {
+    int k; size_t n; const u8 *d;
+    for (int most = 300; most-- && (d = net_quick_next(&k, &n));) {
+        int i = 0;
+        if (role == HOST) { i = 1; while (i < MAX_PLAYERS && !(joined(i) && player[i].link == k)) i++; if (i == MAX_PLAYERS) continue; }
+        if (n == 10 && *d == Q_PING) { u8 m[10]; memcpy(m, d, 10); *m = Q_PONG; net_quick_send(k, m, 10); }
+        else if (n == 10 && *d == Q_PONG) { if (i) quick_pong(&player[i], d, t); }
+        else if (n >= Q_HEAD && *d == Q_INPUT && d[8] <= Q_STEPS && n == Q_HEAD + (size_t)d[8] * PAD) {
+            const int slot = i ? player[i].slot : d[1]; const u16 r = g16(d + 2); const u32 from = g32(d + 4); u8 count = d[8]; bool some = false;
+            if (!race.n || slot >= race.n || left[slot] || (i ? !slot : slot == race.me)) continue;
+            for (u32 c = 0; c < count; c++) if (new_input(slot, r, from + c, d + Q_HEAD + c * PAD)) { some = true; if (i) pass_on(i, r, from + c, d + Q_HEAD + c * PAD); }
+            if (some && i) quick_input(slot, r, i);
+        }
+    }
+}
+
+/* ---- joining ---------------------------------------------------------------------------------------
+ * A guest says HELLO, with a random number. If the game has a password, the host answers with a
+ * number of its own (ASK), and the guest proves with both that it knows the password (PROOF). */
+static u64 wrong_at;
+static void refuse(Player *p, const char *why) { net_send(p->link, REFUSED, why, strlen(why)); p->refused = now_ns(); }      /* the link stays for a second, or they might only see that it was closed */
+static void let_in(int i) {
+    Player *p = &player[i]; u8 key[NET_KEY]; int k = 0; char t[120];
+    for (int q = 0; q < MAX_PLAYERS; q++) k += joined(q);
+    if (k >= CARS) { refuse(p, "The game is full. Five players can be in it."); return; }
+    strcpy(p->name, p->wish);
+    for (int again = 2, q = 0; q < MAX_PLAYERS; q++) if (q != i && player[q].here && !strcmp(player[q].name, p->name)) {      /* two with the same name */
+        char base[ONLINE_NAME + 1];
+        set_name(base, p->name, ONLINE_NAME - 3); base[ONLINE_NAME - 3] = 0;
+        snprintf(p->name, sizeof p->name, "%.13s %d", base, again++); q = -1;
+    }
+    const bool quick = secret_random(key, sizeof key);
+    net_send(p->link, WELCOME, key, quick ? sizeof key : 0);
+    if (quick) net_quick_open(p->link, key);
+    send_names();
+    snprintf(t, sizeof t, on || race.n ? "%s is here and will be in the next race" : "%s is here", p->name);
+    announce(t);
+}
+static void at_the_door(int i, u8 type, const u8 *d, size_t n) {
+    Player *p = &player[i];
+    if (p->refused) return;
+    if (type == HELLO && !p->hello) {
+        if (n < 10 || memcmp(d, magic, 8)) refuse(p, "That is not a game of Rollcage Stage II.");
+        else if ((g16(d + 8) & 0xFF) != PROTOCOL) refuse(p, "The host has another version of rs2-uncaged. Everybody needs the same one.");
+        else if (g16(d + 8) != version()) {
+            char t[120];
+            snprintf(t, sizeof t, "The host plays with the %s disc. Everybody needs the same one.", images_disc()->name);
+            refuse(p, t);
+        }
+        else if (n != 11 + ONLINE_NAME + SECRET_NUMBER) refuse(p, "That is not a game of Rollcage Stage II.");
+        else {
+            p->hello = true; p->car = SDL_min(d[10], ONLINE_CARS - 1);
+            set_name(p->wish, (const char *)d + 11, strnlen((const char *)d + 11, ONLINE_NAME));
+            memcpy(p->numbers + SECRET_NUMBER, d + 11 + ONLINE_NAME, SECRET_NUMBER);
+            if (!*password) let_in(i);
+            else if (secret_random(p->numbers, SECRET_NUMBER)) net_send(p->link, ASK, p->numbers, SECRET_NUMBER);
+            else refuse(p, "The host cannot check the password.");
+        }
+    } else if (type == PROOF && p->hello && !p->proved && n == SECRET_PROOF) { memcpy(p->proof, d, n); p->proved = true; }
+    else { net_close(p->link); p->here = false; }
+}
+static void check_proof(int i) {                          /* after a wrong one, a second goes by before the next is looked at: that is too slow for guessing */
+    Player *p = &player[i]; u8 right[SECRET_PROOF];
+    if (wrong_at && now_ns() - wrong_at < 1000000000u) return;
+    secret_proof(right, password, p->numbers, sizeof p->numbers);
+    if (secret_same(right, p->proof, sizeof right)) { let_in(i); return; }
+    wrong_at = now_ns();
+    printf("online: somebody who called themselves %s did not know the password\n", p->wish); fflush(stdout);
+    refuse(p, "The password is wrong. It is on the Multiplayer page.");
+}
 static void from_guest(int i, u8 type, const u8 *d, size_t n) {
     Player *p = &player[i];
-    if (type == HELLO) {
-        const char *no = NULL;
-        if (p->ready || n < 11 + ONLINE_NAME || memcmp(d, magic, 8)) no = "That is not a game of Rollcage Stage II.";
-        else if (g16(d + 8) != PROTOCOL) no = "The host has another version of rs2-uncaged. Everybody needs the same one.";
-        else {
-            int k = 0;
-            for (int q = 0; q < MAX_PLAYERS; q++) k += player[q].here;
-            if (k > CARS) no = "The game is full. Five players can be in it.";
-        }
-        if (no) { net_send(p->link, REFUSED, no, strlen(no)); net_close(p->link); p->here = false; return; }
-        p->car = SDL_min(d[10], ONLINE_CARS - 1);
-        set_name(p->name, (const char *)d + 11, strnlen((const char *)d + 11, ONLINE_NAME));
-        for (int again = 2, q = 0; q < MAX_PLAYERS; q++) if (q != i && player[q].here && !strcmp(player[q].name, p->name)) {      /* two with the same name */
-            char base[ONLINE_NAME + 1];
-            set_name(base, p->name, ONLINE_NAME - 3); base[ONLINE_NAME - 3] = 0;
-            snprintf(p->name, sizeof p->name, "%.13s %d", base, again++); q = -1;
-        }
-        net_send(p->link, WELCOME, NULL, 0);
-        send_names();
-        char t[120];
-        snprintf(t, sizeof t, on || race.n ? "%s is here and will be in the next race" : "%s is here", p->name);
-        announce(t);
-    } else if (!*p->name) { net_close(p->link); p->here = false; }
+    if (!joined(i)) at_the_door(i, type, d, n);
     else if (type == LEFT && p->slot) { char t[120]; snprintf(t, sizeof t, "%s is out of the race: it was not the same there any more", p->name); leave_slot(i); announce(t); }
     else if (type == READY && n == LAYOUT) { memcpy(p->layout, d, LAYOUT); p->ready = true; }
     else if (type == CAR && n == 1) p->car = SDL_min(d[0], ONLINE_CARS - 1);
@@ -284,12 +397,9 @@ static void from_guest(int i, u8 type, const u8 *d, size_t n) {
     else if (type == INPUT && n == 7 + PAD && p->slot && p->slot < race.n && !left[p->slot]) {
         u16 r = g16(d + 1); u32 s = g32(d + 3);
         if (r != run && r != (u16)(run + 1)) return;
-        Inputs *in = inputs_of(r);
-        if (s != in->have[p->slot] || (r == run && s >= step + RING - 1) || (r != run && s >= RING - 1)) { remove_player(i, "sent something wrong and is out"); return; }
-        memcpy(in->pad[p->slot][s % RING], d + 7, PAD); in->have[p->slot]++;
-        u8 m[7 + PAD]; memcpy(m, d, sizeof m); m[0] = (u8)p->slot;
-        to_all(INPUT, m, sizeof m, i);
-        came(in, p->slot, s);
+        if (s < inputs_of(r)->have[p->slot]) return;     /* has come by UDP */
+        if (!new_input(p->slot, r, s, d + 7)) { remove_player(i, "sent something wrong and is out"); return; }
+        pass_on(i, r, s, d + 7); quick_input(p->slot, r, i);
     }
 }
 static void start_message(const u8 *d, size_t n) {
@@ -305,7 +415,14 @@ static void from_host(u8 type, const u8 *d, size_t n) {
     char t[200];
     snprintf(t, sizeof t, "%.*s", (int)SDL_min(n, sizeof t - 1), (const char *)d);
     for (char *s = t; *s; s++) if ((u8)*s < 32) *s = ' ';
-    if (type == WELCOME) welcome = true;
+    if (type == WELCOME) { welcome = true; if (n == NET_KEY) net_quick_open(server, d); }
+    else if (type == ASK && n == SECRET_NUMBER && !welcome) {
+        u8 numbers[2 * SECRET_NUMBER], proof[SECRET_PROOF];
+        if (!*password) { say("The host's game has a password. Type it in on the Multiplayer page."); lost = true; return; }
+        memcpy(numbers, d, SECRET_NUMBER); memcpy(numbers + SECRET_NUMBER, my_number, SECRET_NUMBER);
+        secret_proof(proof, password, numbers, sizeof numbers);
+        net_send(server, PROOF, proof, sizeof proof);
+    }
     else if (type == REFUSED) { say("%s", t); lost = true; }
     else if (type == NEWS) say("%s", t);
     else if (type == PLAYERS) {
@@ -320,12 +437,8 @@ static void from_host(u8 type, const u8 *d, size_t n) {
     } else if (type == START && !on) start_message(d, n);
     else if (!race.n) return;
     else if (type == INPUT && n == 7 + PAD && d[0] < race.n && d[0] != race.me) {
-        u16 r = g16(d + 1); u32 s = g32(d + 3); int k = d[0];
-        if (r != run && r != (u16)(run + 1)) return;
-        Inputs *in = inputs_of(r);
-        if (s != in->have[k]) return;
-        memcpy(in->pad[k][s % RING], d + 7, PAD); in->have[k]++;
-        came(in, k, s);
+        const u16 r = g16(d + 1); const u32 s = g32(d + 3); const int k = d[0];
+        new_input(k, r, s, d + 7);
     } else if (type == LEFT && n == 7 && d[0] && d[0] < race.n) {
         u16 r = g16(d + 1); int k = d[0];
         if (r != run && r != (u16)(run + 1)) return;
@@ -345,10 +458,6 @@ static void ping(int link, u64 *asked, u64 every) {
     *asked = t;
     net_send(link, PING, &t, 8);
 }
-static void note_trip(Player *p, float ms) {
-    p->trip = p->timed ? p->trip + (ms - p->trip) / 8 : ms; p->timed = true;
-    p->trips[p->n_trips++ % SDL_arraysize(p->trips)] = (u16)SDL_min(ms + .5f, 9999.f);
-}
 static u16 peak_of(const Player *p) {                    /* the third longest way of the last few seconds: once can be chance */
     u16 top[3] = {0};
     for (u32 i = 0; i < SDL_min(p->n_trips, SDL_arraysize(p->trips)); i++) {
@@ -359,49 +468,57 @@ static u16 peak_of(const Player *p) {                    /* the third longest wa
 }
 static u64 begun, tried;
 static bool join(void) {
-    u8 m[11 + ONLINE_NAME] = {0};
+    u8 m[11 + ONLINE_NAME + SECRET_NUMBER] = {0};
     tried = server_heard = now_ns();
     net_close(server);
     if ((server = net_connect(address, port)) < 0) return false;
-    memcpy(m, magic, 8); p16(m + 8, PROTOCOL); m[10] = (u8)my_car; memcpy(m + 11, my_name, strlen(my_name));
+    memcpy(m, magic, 8); p16(m + 8, version()); m[10] = (u8)my_car; memcpy(m + 11, my_name, strlen(my_name));
+    if (*password && !secret_random(my_number, sizeof my_number)) return false;
+    memcpy(m + 11 + ONLINE_NAME, my_number, sizeof my_number);
     net_send(server, HELLO, m, sizeof m);
     return true;
 }
 static void handle(void) {
     const u8 *d; u8 type; size_t n; const u64 t = now_ns();
     net_poll();
+    handle_quick(t);
     if (role == HOST) {
         for (int k; (k = net_accept()) >= 0;) {
             int i = 1;
             while (i < MAX_PLAYERS && player[i].here) i++;
             if (i == MAX_PLAYERS) { net_close(k); continue; }
-            player[i] = (Player){.here = true, .link = k, .heard = t, .trip = 20};
+            player[i] = (Player){.here = true, .link = k, .heard = t, .since = t, .trip = 20};
         }
         for (int i = 1; i < MAX_PLAYERS; i++) {
             Player *p = &player[i];
             while (p->here && (d = net_next(p->link, &type, &n))) {
                 p->heard = t;
                 if (type == PING && n == 8) net_send(p->link, PONG, d, n);
-                else if (type == PONG && n == 8) { u64 was; memcpy(&was, d, 8); float ms = (float)((s64)(t - was) / 1000) / 1000.f; if (ms >= 0 && ms < 5000) note_trip(p, ms); }
+                else if (type == PONG && n == 8) { u64 was; memcpy(&was, d, 8); float ms = (float)((s64)(t - was) / 1000) / 1000.f; if (!p->quick && ms >= 0 && ms < 5000) note_trip(p, ms); }
                 else from_guest(i, type, d, n);
             }
             if (!p->here) continue;
-            if (!*p->name) { if (net_state(p->link) != NET_OPEN || t - p->heard > 10000000000u) { net_close(p->link); p->here = false; } continue; }
-            ping(p->link, &p->asked, 130000000);         /* so that they fall into all parts of a gap that comes twice a second */
+            if (!joined(i) && p->proved && !p->refused) check_proof(i);
+            if (!p->here) continue;
+            if (!joined(i)) { if (net_state(p->link) != NET_OPEN || t - p->since > 10000000000u || (p->refused && t - p->refused > 1000000000u)) { net_close(p->link); p->here = false; } continue; }
+            if (p->quick && t - p->quick_heard > 3000000000u) p->quick = p->timed = false;      /* no longer by UDP: measured anew */
+            quick_ping(p->link, &p->quick_asked, 130000000, &p->quick_no);      /* so that they fall into all parts of a gap that comes twice a second */
+            ping(p->link, &p->asked, p->quick ? 1000000000 : 130000000);
             if (net_state(p->link) != NET_OPEN) remove_player(i, "has left");
             else if (t - p->heard > SILENCE * 1000000000ull) remove_player(i, "does not answer any more");
         }
     } else {
-        if (!welcome && !lost && net_state(server) != NET_OPEN && net_state(server) != NET_CONNECTING && t - begun < 10000000000u) {      /* the host may be starting just now */
-            if (t - tried > 1000000000u) join();
-            return;
-        }
         while ((d = net_next(server, &type, &n))) {
             server_heard = t;
             if (type == PING && n == 8) net_send(server, PONG, d, n);
             else if (type != PONG) from_host(type, d, n);
         }
+        if (!welcome && !lost && net_state(server) != NET_OPEN && net_state(server) != NET_CONNECTING && t - begun < 10000000000u) {      /* the host may be starting just now */
+            if (t - tried > 1000000000u) join();
+            return;
+        }
         ping(server, &server_asked, 500000000);
+        quick_ping(server, &quick_asked, 500000000, &quick_no);      /* tells the host where to send, and the routers in between */
         const int st = net_state(server);
         if (!lost && (st == NET_CLOSED || (t - server_heard > SILENCE * 1000000000ull))) {
             if (welcome) say("The connection to the host was lost."); else say("Cannot join %s: %s.", address, st == NET_CLOSED ? net_error() : "it does not answer");
@@ -446,12 +563,12 @@ static int fitting(int car, int types) {                 /* the same car, of a t
     return car;
 }
 static bool alone;                                       /* the host has gone into a race that is not for the others */
-static bool choosing_race(void) { const u32 s = rd32(M_SCREEN); return s >= 7 && s <= 15; }      /* what kind of game it is has been chosen */
+static bool choosing_race(void) { const u32 s = rd32(M(M_SCREEN)); return s >= 7 && s <= 15; }      /* what kind of game it is has been chosen */
 static void tell_state(void) {                           /* the host, at every video frame */
     static u64 last; static u8 sent[4 + MAX_PLAYERS]; static int sent_n;
     u8 m[4 + MAX_PLAYERS * 5], now[4 + MAX_PLAYERS]; int n = 0; const u64 t = now_ns();
     now[0] = race.n ? SHARED : alone ? DRIVING_ALONE : CHOOSING;
-    now[1] = (u8)(g_in_menus ? choosing_race() ? types_for(rd8(M_MODE), rd8(RACE + R_LEVEL)) : ALL_TYPES : race.n ? types_for(rd8(RACE + R_MODE), rd8(RACE + R_LEVEL)) : ALL_TYPES);
+    now[1] = (u8)(g_in_menus ? choosing_race() ? types_for(rd8(M(M_MODE)), rd8(RACE + R_LEVEL)) : ALL_TYPES : race.n ? types_for(rd8(RACE + R_MODE), rd8(RACE + R_LEVEL)) : ALL_TYPES);
     now[2] = 0;
     for (int i = 0; i < MAX_PLAYERS; i++) if (player[i].here && *player[i].name) now[4 + n++] = race.n && (!i || player[i].slot) ? (u8)player[i].slot : NOBODY;
     now[3] = (u8)n;
@@ -526,7 +643,7 @@ static int show_race(BoardRow *rows) {                   /* all cars in the race
         if (i < race.n && left[i]) ;
         else if (is_out(i)) strcpy(what, mode == PURSUIT ? "caught" : "out");
         else if (done(i)) strcpy(what, "finished");
-        else if (!points && mode != PURSUIT && laps && laps < 100) snprintf(what, sizeof what, "lap %u/%u", SDL_clamp(rd8(entry(i) + E_LAP), 1, laps), laps);
+        else if (!points && mode != PURSUIT && laps && laps < 100) snprintf(r->lap, sizeof r->lap, "%u/%u", SDL_clamp(rd8(entry(i) + E_LAP), 1, laps), laps);
         snprintf(r->more, sizeof r->more, "%s%s%s", is, *is && *what ? " · " : "", what);
         if (points || mode == CAMPAIGN) snprintf(r->score, sizeof r->score, "%u", points_of(i, mode));
         while (who < state.n && state.slot[who] != i) who++;
@@ -543,7 +660,9 @@ static void show_players(void) {
             rows[k] = (BoardRow){.more = "waiting"};
             SDL_strlcpy(rows[k].name, names[i], sizeof rows[k].name); SDL_strlcpy(rows[k++].value, ping_text(i), sizeof rows[0].value);
         }
-        overlay_board("Players", (const char *const[2]){mode == ROUNDS ? "Goals" : by_points(mode) || mode == CAMPAIGN ? "Points" : "", "Ping"}, rows, k, NULL);
+        bool laps = false;
+        for (int i = 0; i < k; i++) laps |= *rows[i].lap != 0;
+        overlay_board("Players", (const char *const[BOARD_HEADS]){laps ? "Lap" : "", mode == ROUNDS ? "Goals" : by_points(mode) || mode == CAMPAIGN ? "Points" : "", "Ping"}, rows, k, NULL);
         return;
     }
     for (int i = 0; i < n; i++) {
@@ -553,7 +672,7 @@ static void show_players(void) {
         snprintf(rows[i].more, sizeof rows[i].more, "%s%s", i ? "" : "host · ", !i ? host_does[SDL_min(state.doing, 2)] : racing ? "racing" : "waiting");
         SDL_strlcpy(rows[i].value, ping_text(i), sizeof rows[i].value);
     }
-    overlay_board("Players", NULL, rows, n, NULL);
+    overlay_board("Players", (const char *const[BOARD_HEADS]){"", "", "Ping"}, rows, n, NULL);
 }
 static bool show_racing(void) {                          /* this player is at the end of the race, or out, and others are not */
     BoardRow rows[CARS]; int n = 0; const u32 phase = rd32(RACE + R_PHASE), laps = rd8(RACE + R_LAPS);
@@ -703,11 +822,13 @@ static void take_step(bool paused) {
         if (role == HOST) to_all(INPUT, m, sizeof m, 0); else net_send(server, INPUT, m, sizeof m);
         for (int i = 0; i < race.n; i++) if (i != race.me && in->have[i] > s) measure(i, s);
     }
+    quick_input(race.me, run, 0);
     handle();
-    const u64 since = now_ns(); int who, first_who = -1;
+    const u64 since = now_ns(); int who, first_who = -1; u64 again = 10000000;
     for (bool first = true; (who = missing(in)) >= 0 && !g_quit && !lost && !strayed; first = false) {
         if (first) { stats.waits++; first_who = who; }
         const u64 waited = now_ns() - since;
+        if (waited > again) { quick_again(); again += waited < 500000000 ? 10000000 : 100000000; }
         if (waited > 1000000000u) snprintf(waiting_for, sizeof waiting_for, "Waiting for %s", race.name[who]);
         if (waited < 5000000) { host_poll(); net_wait(1); handle(); }
         else { net_wait(1); call(F(0x8009EE40), 0, 0); handle(); }      /* a video frame goes by: the sound and the window go on */
@@ -775,7 +896,7 @@ static void note_results(void) {
  * best of all others, until the action replay, which can be started from there, or the next race. */
 static const struct { u16 at, size; } of_player[] = {{R_MODEL, 1}, {R_TEAM, 1}, {R_POINTS - 4, 8}, {R_ROUNDS, 2}, {R_TIMES, TIMES}};
 static bool was_split, winner_screen, moved; static u8 second_was[80];
-static int team_of(int car) { for (u32 i = 0; i < 5 * TEAM_CARS; i++) if (rd8(TEAMS + i * 2) == (u32)(FIRST_MODEL + car)) return (int)(i / TEAM_CARS); return 0; }
+static int team_of(int car) { for (u32 i = 0; i < 5 * TEAM_CARS; i++) if (rd8(M(TEAMS) + i * 2) == (u32)(FIRST_MODEL + car)) return (int)(i / TEAM_CARS); return 0; }
 static void show_second(int i) {
     u8 *k = second_was;
     for (size_t f = 0; f < SDL_arraysize(of_player); f++) {
@@ -819,7 +940,7 @@ static void before_setup(Rs2Regs *r, void *u) {          /* the race is about to
     inputs_of(run);
     for (int i = 0; i < CARS; i++) film_gone[i] = ~0u;
     memset(&stops, 0, sizeof stops); stops.least = stops.most = race.delay; window_pictures(&stops.shown, &stops.late);
-    calm = 20000000000u; calm_since = now_ns(); last_stop = 0; hopeless = 0;
+    calm = 20000000000u; calm_since = now_ns(); last_stop = 0;
     const u32 seed = mix(race.seed + run) & 0x7FFFFFFF;
     wr32(V(SEED_VIEW), seed); wr32(V(SEED_RACE), seed); wr32(RACE + R_SEED, seed);
     printf("online: race %u with %d players, this is number %d, delay %d, mode %u\n", run, race.n, race.me + 1, race.delay, rd8(RACE + R_MODE)); fflush(stdout);
@@ -1087,31 +1208,31 @@ static void progress_out(Rs2Regs *r, void *u) { (void)r; (void)u; if (all_open) 
 /* The screen for choosing a car. A guest waits there and has it for itself. The host gets it
  * the same way: in the games for two it would also ask for the second player's car. */
 static bool one_panel;
-static void one_panel_in(void) { if ((one_panel = rd32(M_SCREEN) == CAR_SCREEN && rd8(M_PLAYERS) == 2)) { wr8(M_PLAYERS, 1); wr8(M_READY, 0); wr8(M_READY_2, 0); } }
-static void one_panel_out(void) { if (one_panel) wr8(M_PLAYERS, 2); one_panel = false; }
-static void lock_types(int types) { for (u32 i = 0; i < 5 * TEAM_CARS; i++) wr8(TEAMS + i * 2 + 1, !(types >> (rd8(TEAMS + i * 2) - FIRST_MODEL) % 3 & 1)); }
+static void one_panel_in(void) { if ((one_panel = rd32(M(M_SCREEN)) == CAR_SCREEN && rd8(M(M_PLAYERS)) == 2)) { wr8(M(M_PLAYERS), 1); wr8(M(M_READY), 0); wr8(M(M_READY_2), 0); } }
+static void one_panel_out(void) { if (one_panel) wr8(M(M_PLAYERS), 2); one_panel = false; }
+static void lock_types(int types) { for (u32 i = 0; i < 5 * TEAM_CARS; i++) wr8(M(TEAMS) + i * 2 + 1, !(types >> (rd8(M(TEAMS) + i * 2) - FIRST_MODEL) % 3 & 1)); }
 static void show_car(int car) {                          /* moves the car screen to it */
-    for (u32 i = 0; i < 5 * TEAM_CARS; i++) if (rd8(TEAMS + i * 2) == (u32)(FIRST_MODEL + car)) {
-        wr8(CAR_LIST + L_LINE, i / TEAM_CARS); wr8(CAR_LIST + L_DRAWN, i / TEAM_CARS); wr8(CAR_LIST + L_CAR, i % TEAM_CARS);
+    for (u32 i = 0; i < 5 * TEAM_CARS; i++) if (rd8(M(TEAMS) + i * 2) == (u32)(FIRST_MODEL + car)) {
+        wr8(M(CAR_LIST) + L_LINE, i / TEAM_CARS); wr8(M(CAR_LIST) + L_DRAWN, i / TEAM_CARS); wr8(M(CAR_LIST) + L_CAR, i % TEAM_CARS);
     }
 }
 static u32 waited_frames; static bool told;
-static void first_screen(Rs2Regs *r, void *u) { (void)u; if (role == GUEST) { r->r[RS2_V0] = CAR_SCREEN; wr8(M_PLAYERS, 1); } }      /* where the menus begin */
+static void first_screen(Rs2Regs *r, void *u) { (void)u; if (role == GUEST) { r->r[RS2_V0] = CAR_SCREEN; wr8(M(M_PLAYERS), 1); } }      /* where the menus begin */
 static void menu_frame(Rs2Regs *r, void *u) {
     (void)u;
     if (role == HOST) {
         const Player *second = NULL;
         for (int i = MAX_PLAYERS - 1; i > 0; i--) if (player[i].here && player[i].ready) second = &player[i];
         static bool there, shared_there;                 /* decided when the car screen opens: somebody may come or go while it is there */
-        const bool now_there = rd32(M_SCREEN) == CAR_SCREEN;
+        const bool now_there = rd32(M(M_SCREEN)) == CAR_SCREEN;
         if (now_there && !there) shared_there = second != NULL;
         there = now_there;
         if (there && shared_there) one_panel_in();
         static int shown;                                /* the car next to the host's */
-        if (rd32(M_SCREEN) != BEGIN_SCREEN || rd8(M_PLAYERS) != 2 || !second) shown = -1;
+        if (rd32(M(M_SCREEN)) != BEGIN_SCREEN || rd8(M(M_PLAYERS)) != 2 || !second) shown = -1;
         else if (shown != second->car) {
             shown = second->car;
-            wr8(M_CAR_2, (u32)shown); wr8(RACE + R_TEAM + 1, (u32)team_of(shown)); wr32(M_DRAW_2, 1);
+            wr8(M(M_CAR_2), (u32)shown); wr8(RACE + R_TEAM + 1, (u32)team_of(shown)); wr32(M(M_DRAW_2), 1);
         }
         return;
     }
@@ -1133,7 +1254,7 @@ static void menu_frame(Rs2Regs *r, void *u) {
         net_send(server, READY, g_ram + PHYS(RACE) + R_LAYOUT, LAYOUT); net_send(server, CAR, &c, 1);
         told = true;
     }
-    wr32(M_SCREEN, CAR_SCREEN); wr8(CAR_LIST + L_BACK, 0xFF);      /* there is no way out but a race */
+    wr32(M(M_SCREEN), CAR_SCREEN); wr8(M(CAR_LIST) + L_BACK, 0xFF);      /* there is no way out but a race */
     if (waited_frames++ < 3) show_car(my_car);
     lock_types(types);
 }
@@ -1142,7 +1263,7 @@ static void menu_done(Rs2Regs *r, void *u) {
     one_panel_out();
     if (role != GUEST || !waiting_room) return;
     r->r[RS2_V0] = 1;
-    const int car = (int)rd8(M_CAR);
+    const int car = (int)rd8(M(M_CAR));
     if (waited_frames < 6 || car == my_car || car >= ONLINE_CARS) return;
     const u8 c = (u8)(my_car = car);
     if (state.types == ALL_TYPES) my_type = car % 3;
@@ -1151,18 +1272,18 @@ static void menu_done(Rs2Regs *r, void *u) {
 static void menu_input(Rs2Regs *r, void *u) {            /* a guest's buttons, just before a screen reacts to them */
     (void)r; (void)u;
     if (role != GUEST) return;
-    const u32 b = rd16(M_DOWN), now = b & ~held;      /* b: everything that is down, at every frame until it is let go */
+    const u32 b = rd16(M(M_DOWN)), now = b & ~held;      /* b: everything that is down, at every frame until it is let go */
     const bool results = n_board && !board_away, big = large && has_picture;
     held = b;
     if (now & B_SQUARE) large = !large;
     if (big) {                                           /* the screen behind it does nothing */
         if (now & (B_CROSS | B_START | B_TRIANGLE | B_CIRCLE)) large = false;
-        wr16(M_DOWN, 0);
+        wr16(M(M_DOWN), 0);
         return;
     }
     if (now & (B_CROSS | B_START)) board_away = true;
     if (now & B_TRIANGLE) board_away = !board_away;
-    wr16(M_DOWN, results ? 0 : b & ~(u32)(B_CROSS | B_START | B_TRIANGLE | B_SQUARE | B_CIRCLE));
+    wr16(M(M_DOWN), results ? 0 : b & ~(u32)(B_CROSS | B_START | B_TRIANGLE | B_SQUARE | B_CIRCLE));
 }
 static void before_choice(Rs2Regs *r, void *u) {         /* the game writes down what was chosen: for a guest, the host has done that */
     (void)r; (void)u;
@@ -1180,7 +1301,7 @@ static void after_choice(Rs2Regs *r, void *u) {          /* the host has chosen 
     int who[CARS] = {0}, n = 1;
     race.n = 0;
     handle();
-    for (int here = 1; here < wait_for_players && !g_quit; call(0x801A90CC, 0, 0)) { here = 1; for (int i = 1; i < MAX_PLAYERS; i++) here += player[i].here && player[i].ready; }
+    for (int here = 1; here < wait_for_players && !g_quit; call(M(0x801A90CC), 0, 0)) { here = 1; for (int i = 1; i < MAX_PLAYERS; i++) here += player[i].here && player[i].ready; }
     for (int i = 1; i < MAX_PLAYERS; i++) { player[i].slot = 0; if (player[i].here && player[i].ready && n < CARS) who[n++] = i; }
     if (n == 1 || rd8(RACE + R_KIND)) return;            /* nobody else, or the game shows a race by itself */
     if (rd8(RACE + R_MODE) == TIME_ATTACK || (!rd8(RACE + R_SPLIT) && rd8(RACE + R_CARS) < 2)) {      /* no other cars, but ghosts */
@@ -1215,7 +1336,7 @@ static void after_choice(Rs2Regs *r, void *u) {          /* the host has chosen 
     races++;
     const float tick = tick_ms();
     float gap = 0;                                       /* the longest way to somebody, in one of the gaps of their connection */
-    for (int s = 1; s < n; s++) { const Player *p = &player[who[s]]; if (p->timed) gap = SDL_max(gap, peak_of(p) - p->trip / 2); printf("online: %s is %.0f ms away, at times %d ms\n", p->name, (double)p->trip, peak_of(p)); }
+    for (int s = 1; s < n; s++) { const Player *p = &player[who[s]]; if (p->timed) gap = SDL_max(gap, peak_of(p) - p->trip / 2); printf("online: %s is %.0f ms away, at times %d ms%s\n", p->name, (double)p->trip, peak_of(p), p->quick ? "" : ", only by TCP"); }
     race.n = n; race.me = 0; race.run = run; race.ntsc = g_ntsc_speed; race.seed = mix((u32)now_ns()) ^ (u32)(now_ns() >> 32);
     race.least = fixed_delay ? fixed_delay : SDL_clamp(1 + (int)((worst + second + 12) / tick), 1, 12);
     race.delay = race.first = fixed_delay ? fixed_delay : SDL_max(race.least, SDL_min(1 + (int)((gap + 12) / tick), (int)MOST_DELAY));
@@ -1247,17 +1368,18 @@ bool online_init(void) {
         {0x80044EDC, seen_car_in, NULL}, {0x80041BD0, director_in, director_out}, {0x800953B8, display_in, display_out}, {0x800906A8, display_in, display_out}, {0x80095D10, new_label, NULL}, {0x80091E10, points_in, points_out}, {0x80091CA0, points_in, points_out}, {0x80043F5C, seen_car_in, NULL}, {0x8005573C, seen_car_in, NULL}, {0x80044DB4, NULL, seen_car_out}, {0x80053D2C, NULL, view_done},
         {0x80045520, turn_in, turn_out}, {0x80047B74, push, NULL}, {0x80047854, pop, NULL}, {0x80047954, drop_event, NULL}};
     for (int b = 0; b < 2; b++) {
-        builds[b] = (Build){image_find(b ? "game_b" : "game_a"), b ? 0xCC : 0};
-        if (builds[b].im) for (size_t i = 0; i < SDL_arraysize(hook); i++) hooks_add(builds[b].im, mods_address(builds[b].im, hook[i].at), hook[i].before, hook[i].after, NULL, &builds[b]);
+        const RecompImage *im = image_find(b ? "game_b" : "game_a");
+        builds[b] = (Build){im, mods_address(im, ENTRY) - ENTRY};
+        for (size_t i = 0; i < SDL_arraysize(hook); i++) hooks_add(builds[b].im, mods_address(builds[b].im, hook[i].at), hook[i].before, hook[i].after, NULL, &builds[b]);
     }
     const RecompImage *front = image_find("front");
-    hooks_add(front, 0x801A42EC, menus_start, NULL, NULL, NULL);
-    hooks_add(front, 0x80183D80, NULL, first_screen, NULL, NULL);
-    hooks_add(front, 0x801A4B10, menu_frame, menu_done, NULL, NULL);
-    hooks_add(front, 0x80191578, menu_input, NULL, NULL, NULL);
-    hooks_add(front, 0x80191578, progress_in, progress_out, NULL, NULL);
-    hooks_add(front, 0x8018B00C, progress_in, progress_out, NULL, NULL);
-    hooks_add(front, 0x80186D84, before_choice, after_choice, NULL, NULL);
+    hooks_add(front, M(0x801A42EC), menus_start, NULL, NULL, NULL);
+    hooks_add(front, M(0x80183D80), NULL, first_screen, NULL, NULL);
+    hooks_add(front, M(0x801A4B10), menu_frame, menu_done, NULL, NULL);
+    hooks_add(front, M(0x80191578), menu_input, NULL, NULL, NULL);
+    hooks_add(front, M(0x80191578), progress_in, progress_out, NULL, NULL);
+    hooks_add(front, M(0x8018B00C), progress_in, progress_out, NULL, NULL);
+    hooks_add(front, M(0x80186D84), before_choice, after_choice, NULL, NULL);
     return true;
 }
 int online_car(void) { return role == GUEST ? my_car / 3 * 3 + my_type : -1; }

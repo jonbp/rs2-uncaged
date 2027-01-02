@@ -25,7 +25,8 @@ jobs:
           # the oldest systems that are supported, because the result also works on newer ones
           - {name: macOS, os: macos-15, shell: bash}
           - {name: Linux, os: ubuntu-latest, container: 'debian:12', shell: bash}
-          - {name: Windows, os: windows-latest, shell: 'msys2 {0}'}
+          - {name: Windows, os: windows-latest, shell: 'msys2 {0}', msystem: CLANG64, cpu: x86_64}
+          - {name: Windows ARM, os: windows-11-arm, shell: 'msys2 {0}', msystem: CLANGARM64, cpu: aarch64}
     defaults:
       run:
         shell: ${{ matrix.shell }}
@@ -40,16 +41,17 @@ jobs:
         if: runner.os == 'Windows'
         uses: msys2/setup-msys2@v2
         with:
-          msystem: CLANG64
+          msystem: ${{ matrix.msystem }}
           update: true
           install: >-
             git
-            mingw-w64-clang-x86_64-clang
-            mingw-w64-clang-x86_64-cmake
-            mingw-w64-clang-x86_64-ninja
-            mingw-w64-clang-x86_64-python
-            mingw-w64-clang-x86_64-sdl3
-            mingw-w64-clang-x86_64-shaderc
+            mingw-w64-clang-${{ matrix.cpu }}-clang
+            mingw-w64-clang-${{ matrix.cpu }}-llvm-tools
+            mingw-w64-clang-${{ matrix.cpu }}-cmake
+            mingw-w64-clang-${{ matrix.cpu }}-ninja
+            mingw-w64-clang-${{ matrix.cpu }}-python
+            mingw-w64-clang-${{ matrix.cpu }}-sdl3
+            mingw-w64-clang-${{ matrix.cpu }}-shaderc
 
       - uses: actions/checkout@v7
 
@@ -90,6 +92,7 @@ jobs:
           - {name: macOS 26, download: macOS, os: macos-26, python: /usr/bin/python3}
           - {name: Ubuntu 26.04, download: Linux, os: ubuntu-latest, container: 'ubuntu:26.04', python: python3}
           - {name: Windows, download: Windows, os: windows-latest, python: python}
+          - {name: Windows ARM, download: Windows ARM, os: windows-11-arm, python: python}
     defaults:
       run:
         shell: bash

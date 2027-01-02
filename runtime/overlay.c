@@ -8,14 +8,14 @@ u32 g_overlay_view;
 
 /* Everything is drawn on one sheet, in units of 1/720 of the output's height, and each part
  * of it only again when its text or the size changes. The parts then go where they belong. */
-enum { NAME_W = 290, NAME_H = 40, SHEET_W = OVERLAY_CARS * NAME_W, NOTE_Y = 46, NOTE_W = 1200, NOTE_H = 32, PANEL_Y = 86, PANEL_W = 640, PANEL_H = 316, SHEET_H = PANEL_Y + PANEL_H,
-       TITLE_X = PANEL_W + 20, TITLE_W = 400, TITLE_H = 30, SOLID_Y = PANEL_Y + 40, SOLID = 16 };      /* the title of the picture, and a spot without anything on it */
+enum { NAME_W = 290, NAME_H = 40, SHEET_W = OVERLAY_CARS * NAME_W, NOTE_Y = 46, NOTE_W = 1200, NOTE_H = 32, PANEL_Y = 86, PANEL_W = 640, PANEL_H = 316,
+       TITLE_Y = PANEL_Y + PANEL_H, TITLE_W = 400, TITLE_H = 30, SOLID_X = TITLE_W + 4, SOLID = 16, SHEET_H = TITLE_Y + TITLE_H };      /* the title of the picture, and a spot without anything on it */
 enum { NOTE = OVERLAY_CARS, PANEL, TITLE, PARTS };       /* the names come first */
 static const SDL_Rect place[PARTS] = {{0, 0, NAME_W, NAME_H}, {NAME_W, 0, NAME_W, NAME_H}, {NAME_W * 2, 0, NAME_W, NAME_H}, {NAME_W * 3, 0, NAME_W, NAME_H}, {NAME_W * 4, 0, NAME_W, NAME_H},
-                                      {0, NOTE_Y, NOTE_W, NOTE_H}, {0, PANEL_Y, PANEL_W, PANEL_H}, {TITLE_X, PANEL_Y, TITLE_W, SOLID_Y + SOLID - PANEL_Y}};
+                                      {0, NOTE_Y, NOTE_W, NOTE_H}, {0, PANEL_Y, SHEET_W, PANEL_H}, {0, TITLE_Y, SOLID_X + SOLID, TITLE_H}};
 static char name[OVERLAY_CARS][64], more[OVERLAY_CARS][16], note[400], title[80], text[400], pic_title[80];
-static BoardRow rows[BOARD_ROWS]; static int n_rows; static char head[2][16];
-static float name_w[OVERLAY_CARS], note_w, panel_h, title_w; static bool low;
+static BoardRow rows[BOARD_ROWS]; static int n_rows; static char head[BOARD_HEADS][16];
+static float name_w[OVERLAY_CARS], note_w, panel_w = PANEL_W, panel_h, title_w; static bool low, wide;
 static bool stale[PARTS]; static float scale;
 static SDL_Surface *sheet; static SDL_Renderer *ren;
 static SDL_GPUTexture *tex; static SDL_GPUTransferBuffer *up; static int tex_w, tex_h;
@@ -30,13 +30,13 @@ static void set(char *to, size_t n, const char *s, int part) {
     snprintf(to, n, "%s", s); stale[part] = true;
 }
 void overlay_note(const char *s) { set(note, sizeof note, s, NOTE); }
-void overlay_board(const char *t, const char *const heads[2], const BoardRow *r, int n, const char *s) {
+void overlay_board(const char *t, const char *const heads[BOARD_HEADS], const BoardRow *r, int n, const char *s) {
     n = SDL_clamp(n, 0, BOARD_ROWS);
-    for (int i = 0; i < 2; i++) set(head[i], sizeof head[i], heads ? heads[i] : "", PANEL);
-    low = !s;
+    for (int i = 0; i < BOARD_HEADS; i++) set(head[i], sizeof head[i], heads ? heads[i] : "", PANEL);
+    low = !s; stale[PANEL] |= wide != (heads != NULL); wide = heads;
     set(title, sizeof title, t, PANEL); set(text, sizeof text, s ? s : "", PANEL);
     stale[PANEL] |= n != n_rows;
-    for (int i = 0; i < n; i++) if (strcmp(rows[i].place, r[i].place) || strcmp(rows[i].name, r[i].name) || strcmp(rows[i].more, r[i].more) || strcmp(rows[i].score, r[i].score) || strcmp(rows[i].value, r[i].value) || rows[i].mine != r[i].mine) { rows[i] = r[i]; stale[PANEL] = true; }
+    for (int i = 0; i < n; i++) if (strcmp(rows[i].place, r[i].place) || strcmp(rows[i].name, r[i].name) || strcmp(rows[i].more, r[i].more) || strcmp(rows[i].lap, r[i].lap) || strcmp(rows[i].score, r[i].score) || strcmp(rows[i].value, r[i].value) || rows[i].mine != r[i].mine) { rows[i] = r[i]; stale[PANEL] = true; }
     n_rows = n;
 }
 void overlay_panel(const char *t, const char *s) { overlay_board(t, NULL, NULL, 0, s); }
@@ -51,7 +51,7 @@ void overlay_mark(int i, float x, float y, float z) {
     v->has[i] = true; v->x[i] = x; v->y[i] = y; v->z[i] = z;
 }
 
-static const SDL_FColor white = {1, 1, 1, 1}, grey = {.72f, .74f, .78f, 1}, orange = {.973f, .608f, 0, 1}, shade = {0, 0, 0, .62f}, dark = {0, 0, 0, .78f};
+static const SDL_FColor white = {1, 1, 1, 1}, stripe = {1, 1, 1, .06f}, grey = {.72f, .74f, .78f, 1}, orange = {.973f, .608f, 0, 1}, shade = {0, 0, 0, .62f}, dark = {0, 0, 0, .78f}, darker = {.02f, .02f, .03f, .97f};
 static void draw_name(int i) {
     char fit[400];
     name_w[i] = 0;
@@ -76,31 +76,33 @@ static void draw_panel(void) {
     char fit[400];
     panel_h = 0;
     if (!*title && !*text) return;
-    const int lines = ui_wrap(F_TEXT, 19, 0, -1000, PANEL_W - 80, 27, 4, white, text);      /* only counts */
+    const int lines = ui_wrap(F_TEXT, 19, 0, -1000, panel_w - 80, 27, 4, white, text);      /* only counts */
     const float top = *title ? 52 : 16, below = top + (float)n_rows * 30 + (n_rows && *text ? 6 : 0);
     panel_h = SDL_min(below + (*text ? (float)lines * 27 : 0) + 18, PANEL_H);
-    ui_rect(0, PANEL_Y, PANEL_W, panel_h, dark);
+    ui_rect(0, PANEL_Y, panel_w, panel_h, wide ? darker : dark);      /* a wide one is on top of the game's own numbers */
     ui_rect(0, PANEL_Y, 5, panel_h, orange);
     if (*title) ui_text(F_TITLE, 22, 40, PANEL_Y + 40, white, title);
-    const float right[2] = {PANEL_W - 170, PANEL_W - 40};      /* where the scores and the values end */
-    for (int i = 0; i < 2; i++) ui_text(F_TEXT, 14, right[i] - ui_width(F_TEXT, 14, head[i]), PANEL_Y + 40, grey, head[i]);
+    const float right[BOARD_HEADS] = {panel_w * .66f, panel_w * .82f, panel_w - 40}, what = wide ? panel_w * .36f : 270;      /* where the columns on the right end, and where "more" begins */
+    for (int i = 0; i < BOARD_HEADS; i++) ui_text(F_TEXT, 14, right[i] - ui_width(F_TEXT, 14, head[i]), PANEL_Y + 40, grey, head[i]);
     for (int i = 0; i < n_rows; i++) {
         const BoardRow *r = &rows[i]; const float y = PANEL_Y + top + (float)i * 30 + 21, x = *r->place ? 80 : 40; const SDL_FColor c = r->mine ? orange : white;
+        if (wide && !(i & 1)) ui_rect(20, y - 21, panel_w - 40, 30, stripe);      /* helps to follow a line all the way */
         ui_text(F_TEXT, 19, 40, y, c, r->place);
-        const float w = ui_fit(F_TEXT, 19, (*r->more ? 270 : PANEL_W - 170) - x, r->name, fit, sizeof fit);
+        ui_fit(F_TEXT, 19, (*r->more || wide ? what - 16 : panel_w - 170) - x, r->name, fit, sizeof fit);
         ui_text(F_TEXT, 19, x, y, c, fit);
-        ui_text(F_TEXT, 17, SDL_max(x + w + 16, 270), y, grey, r->more);
-        ui_text(F_TEXT, 19, right[0] - ui_width(F_TEXT, 19, r->score), y, c, r->score);
-        ui_text(F_TEXT, 19, right[1] - ui_width(F_TEXT, 19, r->value), y, c, r->value);
+        ui_fit(F_TEXT, 17, (wide ? right[BOARD_LAP] - 70 : panel_w - 40 - ui_width(F_TEXT, 19, r->value) - 16) - what, r->more, fit, sizeof fit);
+        ui_text(F_TEXT, 17, what, y, grey, fit);
+        const char *const cell[BOARD_HEADS] = {r->lap, r->score, r->value};
+        for (int k = wide ? 0 : BOARD_VALUE; k < BOARD_HEADS; k++) ui_text(F_TEXT, 19, right[k] - ui_width(F_TEXT, 19, cell[k]), y, c, cell[k]);
     }
-    ui_wrap(F_TEXT, 19, 40, PANEL_Y + below + 20, PANEL_W - 80, 27, 4, white, text);
+    ui_wrap(F_TEXT, 19, 40, PANEL_Y + below + 20, panel_w - 80, 27, 4, white, text);
 }
 static void draw_title(void) {
     char fit[400];
     title_w = ui_fit(F_TEXT, 17, TITLE_W - 50, pic_title, fit, sizeof fit) + 42;
-    ui_slant(TITLE_X, PANEL_Y, title_w, TITLE_H - 2, dark);
-    ui_text(F_TEXT, 17, TITLE_X + 21, PANEL_Y + 20, white, fit);
-    ui_rect(TITLE_X, SOLID_Y, SOLID, SOLID, dark);
+    ui_slant(0, TITLE_Y, title_w, TITLE_H - 2, dark);
+    ui_text(F_TEXT, 17, 21, TITLE_Y + 20, white, fit);
+    ui_rect(SOLID_X, TITLE_Y, SOLID, SOLID, dark);
 }
 static SDL_Rect pixels(int part) {                       /* where it is on the sheet */
     const SDL_Rect *r = &place[part];
@@ -143,7 +145,7 @@ static void prepare_picture(SDL_GPUDevice *dev, SDL_GPUCommandBuffer *cmd) {
     SDL_EndGPUCopyPass(cp);
     pic_shown = pic_no;
 }
-bool overlay_prepare(SDL_GPUDevice *dev, SDL_GPUCommandBuffer *cmd, int out_h) {
+bool overlay_prepare(SDL_GPUDevice *dev, SDL_GPUCommandBuffer *cmd, int out_w, int out_h) {
     bool any = *note || *title || *text || pic;
     for (int i = 0; i < OVERLAY_CARS; i++) any |= *name[i] != 0;
     if (!any) return false;
@@ -158,6 +160,8 @@ bool overlay_prepare(SDL_GPUDevice *dev, SDL_GPUCommandBuffer *cmd, int out_h) {
         tex = new_texture(dev, tex_w, tex_h); up = new_buffer(dev, tex_w, tex_h);
         for (int i = 0; i < PARTS; i++) stale[i] = true;
     }
+    const float pw = wide ? SDL_clamp((float)out_w / scale - 28, PANEL_W, SHEET_W) : PANEL_W;
+    if (pw != panel_w) { panel_w = pw; stale[PANEL] = true; }
     if (!tex || !up) return false;
     if (pic) prepare_picture(dev, cmd);
     bool some = false;
@@ -188,12 +192,12 @@ static OverlayQuad part(float x, float y, float w, float h, float at_x, float at
 static int picture_quads(OverlayQuad *q, int out_w, int out_h) {      /* 3 of them */
     const float all_w = (float)out_w / scale, all_h = (float)out_h / scale;
     const float w = pic_large ? SDL_min(SDL_min(all_w - 40, (all_h - 130) * 4 / 3), 860) : SDL_min(300, all_w / 3), h = w * 3 / 4;
-    const bool crowded = panel_h > 0 && all_w - w - 14 < (all_w + PANEL_W) / 2;      /* the panel is in the way, in a narrow window */
+    const bool crowded = panel_h > 0 && all_w - w - 14 < (all_w + panel_w) / 2;      /* the panel is in the way, in a narrow window */
     const float x = roundf((pic_large ? (all_w - w) / 2 : all_w - w - 14) * scale), y = roundf((pic_large ? (all_h - h) / 2 + 24 : crowded ? 84 : all_h - h - 14) * scale), x1 = x + roundf(w * scale), y1 = y + roundf(h * scale), edge = roundf(3 * scale);
-    q[0] = part(TITLE_X + SOLID / 4, SOLID_Y + SOLID / 4, SOLID / 2, SOLID / 2, 0, 0, 1, 1);
+    q[0] = part(SOLID_X + SOLID / 4, TITLE_Y + SOLID / 4, SOLID / 2, SOLID / 2, 0, 0, 1, 1);
     q[0].x0 = x - edge; q[0].y0 = y - edge; q[0].x1 = x1 + edge; q[0].y1 = y1 + edge;
     q[1] = (OverlayQuad){pic_tex, x, y, x1, y1, 0, 0, 1, 1, 1};
-    q[2] = part(TITLE_X, PANEL_Y, title_w, TITLE_H, x - edge, y - edge - roundf(TITLE_H * scale), 1, 1);
+    q[2] = part(0, TITLE_Y, title_w, TITLE_H, x - edge, y - edge - roundf(TITLE_H * scale), 1, 1);
     return 3;
 }
 int overlay_quads(OverlayQuad *q, int max, u32 from, u32 to, float t, int out_w, int out_h, float sx, float sy, float ox) {
@@ -210,6 +214,6 @@ int overlay_quads(OverlayQuad *q, int max, u32 from, u32 to, float t, int out_w,
     }
     if (pic && pic_tex && n + 3 <= max) n += picture_quads(q + n, out_w, out_h);
     if (note_w > 0 && n < max) q[n++] = part(0, NOTE_Y, note_w, NOTE_H, roundf(16 * scale), roundf(14 * scale), 1, 1);
-    if (panel_h > 0 && n < max) q[n++] = part(0, PANEL_Y, PANEL_W, panel_h, roundf(((float)out_w - PANEL_W * scale) / 2), roundf(low ? (float)out_h - (panel_h + 14) * scale : (float)out_h * 0.56f), 1, 1);
+    if (panel_h > 0 && n < max) q[n++] = part(0, PANEL_Y, panel_w, panel_h, roundf(((float)out_w - panel_w * scale) / 2), roundf(low ? (float)out_h - (panel_h + 14) * scale : (float)out_h * 0.56f), 1, 1);
     return n;
 }

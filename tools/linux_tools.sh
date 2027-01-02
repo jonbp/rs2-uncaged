@@ -8,7 +8,7 @@ SDL=3.4.22
 SUM=60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
 
 apt-get update -qq
-apt-get install -y -qq --no-install-recommends ca-certificates curl git python3 clang cmake ninja-build pkg-config glslc \
+apt-get install -y -qq --no-install-recommends ca-certificates curl git python3 clang llvm cmake ninja-build pkg-config glslc \
     libasound2-dev libpulse-dev libpipewire-0.3-dev libdbus-1-dev libudev-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
     libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev libdecor-0-dev libdrm-dev libgbm-dev libegl-dev libgl-dev libgles-dev > /dev/null
 work=$(mktemp -d)

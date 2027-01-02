@@ -6,7 +6,7 @@ typedef struct { const char *value, *label; } Choice;
 typedef struct { const char *key, *page, *label, *help; const Choice *choice; int n, def; } Setting;
 extern const Setting settings_table[]; extern const int n_settings;
 typedef struct { const char *key, *label, *help, *def; int max; } TextSetting;      /* max: bytes */
-enum { T_ADDRESS, T_NAME, T_PORT, N_TEXTS };
+enum { T_ADDRESS, T_PASSWORD, T_NAME, T_PORT, N_TEXTS };
 extern const TextSetting text_settings[N_TEXTS];
 
 typedef struct { const char *id, *label; u16 bit; SDL_Scancode def; } PadKey;

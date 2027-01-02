@@ -25,7 +25,8 @@ jobs:
         include:
           - {name: macOS, os: macos-latest, shell: bash}
           - {name: Linux, os: ubuntu-latest, shell: bash}
-          - {name: Windows, os: windows-latest, shell: 'msys2 {0}'}
+          - {name: Windows, os: windows-latest, shell: 'msys2 {0}', msystem: CLANG64, cpu: x86_64}
+          - {name: Windows ARM, os: windows-11-arm, shell: 'msys2 {0}', msystem: CLANGARM64, cpu: aarch64}
     defaults:
       run:
         shell: ${{ matrix.shell }}
@@ -40,22 +41,23 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build libsdl3-dev glslc
+          sudo apt-get install -y clang llvm cmake ninja-build libsdl3-dev glslc
 
       - name: Install tools (Windows)
         if: runner.os == 'Windows'
         uses: msys2/setup-msys2@v2
         with:
-          msystem: CLANG64
+          msystem: ${{ matrix.msystem }}
           update: true
           install: >-
             git
-            mingw-w64-clang-x86_64-clang
-            mingw-w64-clang-x86_64-cmake
-            mingw-w64-clang-x86_64-ninja
-            mingw-w64-clang-x86_64-python
-            mingw-w64-clang-x86_64-sdl3
-            mingw-w64-clang-x86_64-shaderc
+            mingw-w64-clang-${{ matrix.cpu }}-clang
+            mingw-w64-clang-${{ matrix.cpu }}-llvm-tools
+            mingw-w64-clang-${{ matrix.cpu }}-cmake
+            mingw-w64-clang-${{ matrix.cpu }}-ninja
+            mingw-w64-clang-${{ matrix.cpu }}-python
+            mingw-w64-clang-${{ matrix.cpu }}-sdl3
+            mingw-w64-clang-${{ matrix.cpu }}-shaderc
 
       - name: Build
         run: |

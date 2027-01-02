@@ -7,7 +7,7 @@
  * the same places, moves vertex tags along (prov.c), makes the changes for wide pictures
  * and the longer view, and follows the same rules for calls. A race therefore runs the
  * same way in both. What the translator had to work out about the game, such as where
- * those changes go, is in standalone/images.c. */
+ * those changes go, is in standalone/. */
 #include "runtime.h"
 
 typedef struct { u8 op, a, b, d; u32 imm; s32 jump; u32 cost; } Op;    /* cost: cycles from here to the end of the block */
@@ -97,6 +97,7 @@ static Op code[RAM_SIZE / 4], real[RAM_SIZE / 4];                      /* real: 
     X(INTERP)   /* the next instruction still sees the old value of a loaded register: only in code that a mod changed */ \
     X(WAIT)     /* a branch back to the start of a loop that only waits: d is the branch, cost what one round takes */ \
     X(BLOCK)    /* jumped to from elsewhere: count the cycles from here on, then do real[] */ \
+    X(BEQ_N) X(BNE_N) X(BLEZ_N) X(BGTZ_N) X(BLTZ_N) X(BGEZ_N) X(J_N) X(JAL_N) X(JR_RA_N)      /* their delay slot is done already: see slots_first() */ \
     X(POLL)     /* top of a loop: the same, but look for hardware events first */ \
     X(START)    /* the same at the start of a function, which a mod may have a hook on */
 
@@ -135,6 +136,7 @@ static bool holds(u32 op, u32 a, u32 b) {
 #define NEXT do { o = ++p; DO; } while (0)
 #define ENTER(q) do { o = p = (q); c->cyc -= (s32)p->cost; DO; } while (0)
 #define BRANCH(cond) do { bool t_ = (cond); s32 j_ = o->jump; SLOT; ENTER(p + (t_ ? j_ : 2)); } while (0)
+#define BRANCH_N(cond) ENTER(p + ((cond) ? o->jump : 1))
 #define CALL_TO(target) do { u32 back_ = ADDRESS(p + 2); c->pc = (target); g_fn[FN_INDEX(c->pc)](c); if (c->pc != back_) return; ENTER(p + 2); } while (0)
 #define LINK_IF(cond) do { bool t_ = (cond); u32 to_ = o->imm; r[31] = ADDRESS(p + 2); SLOT; if (t_) CALL_TO(to_); ENTER(p + 2); } while (0)
 
@@ -175,6 +177,20 @@ L_BGTZ: BRANCH((s32)r[o->a] > 0);
 L_BLTZ: BRANCH((s32)r[o->a] < 0);
 L_BGEZ: BRANCH((s32)r[o->a] >= 0);
 L_J:    BRANCH(true);
+L_BEQ_N:  BRANCH_N(r[o->a] == r[o->b]);
+L_BNE_N:  BRANCH_N(r[o->a] != r[o->b]);
+L_BLEZ_N: BRANCH_N((s32)r[o->a] <= 0);
+L_BGTZ_N: BRANCH_N((s32)r[o->a] > 0);
+L_BLTZ_N: BRANCH_N((s32)r[o->a] < 0);
+L_BGEZ_N: BRANCH_N((s32)r[o->a] >= 0);
+L_J_N:    ENTER(p + o->jump);
+L_JAL_N: {
+        u32 back = ADDRESS(p + 1);
+        r[31] = back; c->pc = o->imm; g_fn[FN_INDEX(c->pc)](c);
+        if (c->pc != back) return;
+        ENTER(p + 1);
+    }
+L_JR_RA_N: c->pc = r[31]; return;
 L_WAIT: {
         bool again = holds(o->d, r[o->a], r[o->b]); s32 back = o->jump, n = (s32)o->cost;
         SLOT;
@@ -341,6 +357,29 @@ static bool waits(u32 top, u32 end) {
     }
     return !(used_first & set);
 }
+/* Whether an operation changes a register. Only for those that are not jumps; when in doubt, it does. */
+static bool writes(const Op *o, u32 reg) {
+    switch (o->op) {
+    case MTHI: case MTLO: case MULT: case MULTU: case DIV: case DIVU: case LB_0: case LH_0: case LW_0: case SB: case SH: case SW: case SWL: case SWR:
+    case MTC2: case MTC2_V0: case MTC2_XY: case CTC2: case LWC2: case LWC2_V0: case LWC2_XY: case SWC2: case SWC2_XY: case GTE: return false;
+    case RING: return true;
+    default: return o->d == reg;
+    }
+}
+/* A branch decides first, and its delay slot runs after that, which takes a detour through step(). Where the
+ * slot does not change what the branch looks at, the two change places, and both run like everything else. */
+static void slots_first(u32 lo, u32 hi) {
+    static const u8 plain[] = {[BEQ] = BEQ_N, [BNE] = BNE_N, [BLEZ] = BLEZ_N, [BGTZ] = BGTZ_N, [BLTZ] = BLTZ_N, [BGEZ] = BGEZ_N, [J] = J_N, [JAL] = JAL_N, [JR_RA] = JR_RA_N};
+    for (u32 a = lo; a + 4 < hi; a += 4) {
+        Op *const o = &code[FN_INDEX(a)], *const slot = o + 1, branch = *o;
+        const u8 now = branch.op < sizeof plain ? plain[branch.op] : 0;
+        if (!now || slot->op == NOP || slot->op >= BEQ || slot->op == MTC0 || slot->op == RFE || slot->op == BREAK || slot->op == ILLEGAL || mark[FN_INDEX(a + 4)]) continue;
+        if (now <= BGEZ_N ? writes(slot, branch.a) || writes(slot, branch.b) : now != J_N && (writes(slot, 31) || reads(word(a + 4), 31))) continue;
+        *o = *slot; o->cost = branch.cost;
+        *slot = branch; slot->op = now; slot->jump--;
+        a += 4;
+    }
+}
 void play_load(const RecompImage *im) {
     const u32 lo = im->text_lo, hi = im->text_hi;
     #define IN_TEXT(x) ((x) >= lo && (x) < hi)
@@ -371,6 +410,7 @@ void play_load(const RecompImage *im) {
         if (o->op < BEQ || o->op > BGEZ || o->jump > 0 || a + (u32)o->jump * 4 < lo || !waits(a + (u32)o->jump * 4, a)) continue;
         o->d = o->op; o->op = WAIT; o->cost = o[o->jump].cost;
     }
+    slots_first(lo, hi);
     for (u32 i = FN_INDEX(lo); i < FN_INDEX(lo) + (hi - lo) / 4; i++) if (mark[i]) {
         real[i] = code[i];
         code[i] = (Op){.op = mark[i] & M_START ? START : mark[i] & M_POLL ? POLL : BLOCK};

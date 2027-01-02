@@ -6,8 +6,9 @@ usage: recomp.py <config/images.json> <extracted disc dir> <output dir>
 
 --standalone writes no code, only what runtime/play.c needs to run the game's code from
 the disc: addresses of functions and of changes (SITE_ in runtime/recomp.h), and checksums to
-recognise each image. The result is part of the repository, in standalone/. Make it
-again after a change to config/images.json or to what is changed in the game's code.
+recognise each image. The result is part of the repository, in standalone/, with a file for each
+version of the disc. Make them again, each from its own disc, after a change to config/images.json or
+to what is changed in the game's code.
 
 Execution model of the emitted code
 -----------------------------------
@@ -914,7 +915,16 @@ def fnv(words):
     return h
 
 
+def find_disc(cfg, folder):
+    """The version of the disc that was extracted to this folder."""
+    for d in cfg["discs"]:
+        if os.path.isfile(os.path.join(folder, d["exe"])):
+            return d
+    sys.exit(f"{folder}: no disc that is in the config; they have one of these: {', '.join(d['exe'] for d in cfg['discs'])}")
+
+
 def load_images(cfg, disc):
+    """The images of one version, as find_disc() gives it."""
     arc = Archive(os.path.join(disc, "SPEED.IDX"), os.path.join(disc, "SPEED.IMG"))
     for im in cfg["images"]:
         src = im["source"]
@@ -963,7 +973,7 @@ class Out:
 
 
 def process(job):
-    im, out = job
+    im, out, moves = job
     im.analyse()
     names, entries, texts = [], [], []
     owner = {}
@@ -993,10 +1003,12 @@ def process(job):
         fo.write("};\n\n")
         ents = ", ".join(f"{e:#x}u" for e in im.entries)
         fo.write(f"static const u32 image_entries[] = {{{ents}}};\n")
+        if moves:
+            fo.write(f"static const RecompMove moves[] = {{{', '.join(moves)}}};\n")
         fo.write(f"const RecompImage image_{im.name} = {{\n"
                  f"  \"{im.name}\", {im.t0:#x}u, {im.t1:#x}u, {fnv(text_words):#x}u,\n"
                  f"  entries, sizeof entries / sizeof *entries, funcs, sizeof funcs / sizeof *funcs,\n"
-                 f"  image_entries, {len(im.entries)}\n}};\n")
+                 f"  image_entries, {len(im.entries)},\n" + (f"  .moves = moves, .n_moves = {len(moves)},\n" if moves else "") + "};\n")
     covered = set()
     for f in im.funcs.values():
         covered |= f.addrs
@@ -1012,10 +1024,10 @@ def process(job):
         say(f"    computed jump at {a:#x}")
     for w in sorted(set(im.warn)):
         say("    " + w)
-    return im.name, log
+    return log
 
 
-def standalone(im):
+def standalone(im, moves):
     """What runtime/play.c cannot see for itself, as C."""
     im.analyse()
     for f in im.funcs.values():
@@ -1032,44 +1044,63 @@ def standalone(im):
     out += f"static const RecompFunc {n}_funcs[] = {{\n{rows(funcs, 3)}}};\n"
     if im.changes:
         out += f"static const RecompSite {n}_sites[] = {{\n{rows([f'{{{a:#x}, SITE_{k}}}' for a, k in sorted(im.changes.items())], 5)}}};\n"
-    out += (f"const RecompImage image_{n} = {{\n    .name = \"{n}\", .text_lo = {im.t0:#x}, .text_hi = {im.t1:#x}, .text_hash = {text:#x},\n"
+    if moves:
+        out += f"static const RecompMove {n}_moves[] = {{\n{rows(moves, 6)}}};\n"
+    out += (f"static const RecompImage {n} = {{\n    .name = \"{n}\", .text_lo = {im.t0:#x}, .text_hi = {im.t1:#x}, .text_hash = {text:#x},\n"
             f"    .funcs = {n}_funcs, .n_funcs = N({n}_funcs), .image_entries = {n}_entries, .n_image_entries = N({n}_entries),\n"
-            + (f"    .sites = {n}_sites, .n_sites = N({n}_sites),\n" if im.changes else "") + "};\n")
+            + (f"    .sites = {n}_sites, .n_sites = N({n}_sites),\n" if im.changes else "")
+            + (f"    .moves = {n}_moves, .n_moves = N({n}_moves),\n" if moves else "") + "};\n")
     return out, f"{n:8s} {len(im.funcs):5d} functions, {len(im.changes)} changes"
 
 
-def main_standalone(cfg, disc, out):
+def moved(path, disc, im):
+    """Rows for RecompImage.moves: where things are that the runtime and mods know by their European address."""
+    rows = json.load(open(os.path.join(os.path.dirname(path), disc["moved"])))[im] if "moved" in disc else []
+    return [f"{{{a}, {'MOVED_AWAY' if by is None else by}}}" for a, by in rows]
+
+
+def disc_text(disc):
+    images = ", ".join(f"&image_{im['name']}" for im in disc["images"])
+    return (f"const RecompDisc disc_{disc['id']} = {{.name = \"{disc['name']}\", .code = \"{disc['code']}\", .exe = \"{disc['exe']}\", .lines = {disc['lines']},\n"
+            f"    .images = {{{images}}}}};\n")
+
+
+def main_standalone(path, folder, out):
     os.makedirs(out, exist_ok=True)
-    images = list(load_images(json.load(open(cfg)), disc))
+    cfg = json.load(open(path))
+    disc = find_disc(cfg, folder)
     text = ("/* Made by: python3 recomp/recomp.py --standalone config/images.json disc standalone\n"
-            " *\n * Where things are in the four parts of the game's code, for runtime/play.c. There is no\n"
-            " * code from the game in here, only addresses and checksums. */\n"
+            f" *\n * Where things are in the four parts of the game's code on the {disc['name']} disc, for runtime/play.c.\n"
+            " * There is no code from the game in here, only addresses and checksums. */\n"
             '#include "images.h"\n\n#define N(a) (sizeof (a) / sizeof *(a))\n')
     with concurrent.futures.ProcessPoolExecutor() as pool:
-        for t, log in pool.map(standalone, images):
+        images = list(load_images(disc, folder))
+        for t, log in pool.map(standalone, images, [moved(path, disc, im.name) for im in images]):
             text += t
             print(log)
-    write_if_changed(os.path.join(out, "images.c"), text)
+    write_if_changed(os.path.join(out, disc["id"] + ".c"), text + "\n" + disc_text(disc).replace("&image_", "&"))
+    ids = [d["id"] for d in cfg["discs"]]
     write_if_changed(os.path.join(out, "images.h"), "/* made by recomp.py --standalone */\n#pragma once\n#include \"recomp.h\"\n"
-                     f"extern const RecompImage {', '.join('image_' + im.name for im in images)};\n"
-                     f"#define RECOMP_IMAGES {', '.join('&image_' + im.name for im in images)}\n")
+                     f"extern const RecompDisc {', '.join('disc_' + i for i in ids)};\n"
+                     f"#define RECOMP_DISCS {', '.join('&disc_' + i for i in ids)}\n")
 
 
 def main():
     if sys.argv[1:2] == ["--standalone"]:
         return main_standalone(*sys.argv[2:5])
-    cfg = json.load(open(sys.argv[1]))
-    disc, out = sys.argv[2], sys.argv[3]
+    path, folder, out = sys.argv[1:4]
+    disc = find_disc(json.load(open(path)), folder)
     os.makedirs(out, exist_ok=True)
-    infos = []
+    names = [im["name"] for im in disc["images"]]
     with concurrent.futures.ProcessPoolExecutor() as pool:
-        for name, log in pool.map(process, ((im, out) for im in load_images(cfg, disc))):
-            infos.append(name)
+        for log in pool.map(process, ((im, out, moved(path, disc, im.name)) for im in load_images(disc, folder))):
             print("\n".join(log))
     with Out(os.path.join(out, "images.h")) as fo:
         fo.write("/* generated by recomp.py */\n#pragma once\n#include \"recomp.h\"\n")
-        fo.write("".join(f"extern const RecompImage image_{n};\n" for n in infos))
-        fo.write("#define RECOMP_IMAGES " + ", ".join(f"&image_{n}" for n in infos) + "\n")
+        fo.write("".join(f"extern const RecompImage image_{n};\n" for n in names))
+        fo.write(f"extern const RecompDisc disc_{disc['id']};\n#define RECOMP_DISCS &disc_{disc['id']}\n")
+    with Out(os.path.join(out, "disc.c")) as fo:
+        fo.write('#include "images.h"\n' + disc_text(disc))
 
 
 if __name__ == "__main__":

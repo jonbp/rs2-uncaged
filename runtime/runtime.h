@@ -22,6 +22,8 @@ extern u32 g_stop_pc;                          /* where the guest was when it wa
 extern u64 g_interp_entries;
 
 /* images */
+bool images_find_disc(char *why, size_t n);    /* which version is in the drive; false: none that this program knows */
+const RecompDisc *images_disc(void);
 void images_init(void);
 void images_refresh(void);                     /* re-check which images are resident */
 const RecompImage *image_find(const char *name);
@@ -46,6 +48,11 @@ void view_init(void);
 /* cars.c */
 void cars_init(void);
 void sky_init(void);
+
+/* wipe.c */
+void wipe_init(void);
+/* quit.c */
+void quit_init(void);                         /* "Quit Game" in the main menu */
 
 extern bool g_ntsc_speed;
 u64  vblank_ns(void);                          /* length of a video frame */
@@ -83,12 +90,13 @@ u32  gpu_stat(void);
 void gpu_dma(u32 madr, u32 bcr, u32 chcr);
 void gpu_vblank(void);
 bool gpu_is_pal(void);
+bool gpu_loading(void);                        /* a loading screen is on display */
 typedef struct { int x, y, w, h; bool enabled, rgb24, interlace; } GpuDisplay;
 void gpu_screenshot(u32 *argb, int *w, int *h); /* buffer >= 1024*512 */
 /* vertex provenance (prov.c) */
 #define PROV_RECS 262144u
 #define PROV_GROUPS 16384u
-typedef struct { u32 id, sxy, key, grp, stroke, spot, obj, from; s16 v[3]; } ProvRec;   /* the last four are for shapes that the game makes up in the scratchpad: see prov.c */
+typedef struct { u32 id, sxy, key, grp, stroke, spot, obj, from; s16 v[3]; bool clamped; } ProvRec;   /* stroke to from are for shapes that the game makes up in the scratchpad: see prov.c; clamped: closer than the GTE can project */
 typedef struct { u32 id; float r[9], t[3], h, ox, oy; } ProvGroup;     /* view = r * v + t */
 extern bool g_prov_dirty;
 void prov_vertex(Cpu *c, const s32 v[3], u32 src, bool alone);                /* alone: not one of three at once, as in most models */
@@ -96,6 +104,8 @@ const ProvRec *prov_rec(u32 id);
 const ProvGroup *prov_group(u32 id);
 u32 prov_key(s32 x, s32 y, s32 z);                                            /* key of a vertex that is not model data */
 u32 prov_latest(void);
+extern bool g_exact_cull;                                                     /* the picture is drawn from the true corners */
+s32 prov_facing(const Cpu *c, s32 area);
 
 /* spu */
 void spu_reset(void);

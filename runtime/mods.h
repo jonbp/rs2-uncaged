@@ -5,7 +5,7 @@
 /* mods.c */
 bool mods_option(const char *spec);                    /* "mod.option=value" from the command line */
 void mods_init(const char *dir);
-u32  mods_address(const RecompImage *im, u32 addr);     /* where game_a's addr is in game_a or game_b; 0: nowhere */
+u32  mods_address(const RecompImage *im, u32 addr);     /* where something is now that is at addr in the European front or game_a; 0: nowhere */
 
 /* The list of installed mods, for the launcher. Changes are kept by mods_save. */
 typedef struct { const char *id, *name, *version, *author, *about; char problem[256]; bool on; const struct Json *options; } ModInfo;
@@ -28,7 +28,10 @@ bool mods_music_sector(int track, int rel, int len, u8 raw[2352], int *next);
 void modfiles_archive(int entry, const char *path, const char *who);
 void modfiles_text(const char *language, const char *id, const char *utf8, const char *who);
 void modfiles_music(int track, const char *path, const char *who);
-void modfiles_finish(void);
+void modfiles_finish(void);                            /* once, after all of them: mods_init does it */
+/* texts.c */
+#define TEXTS_OWN "rs2-uncaged"
+void texts_init(void);                                 /* before the mods */
 
 /* gt20.c */
 u8 *gt20_pack(const u8 *data, u32 size, u32 *stored, u32 *margin);

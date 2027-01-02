@@ -2,7 +2,8 @@
  * tag, so following it is all it takes. The system's own curl does that: Windows, macOS and
  * nearly every Linux have it. Without it, or without a connection, there just is no answer.
  *
- * RS2_VERSION is only set in the downloads (tools/make_download.py). Other builds do not ask. */
+ * RS2_VERSION is only set in the downloads (tools/make_download.py). Other builds do not ask.
+ * RS2_SHOWN is for the player to see, and is there in both (CMakeLists.txt). */
 #include "update.h"
 #include <stdio.h>
 #include <string.h>
@@ -53,3 +54,4 @@ bool update_done(void) {
     return true;
 }
 const char *update_version(void) { return newer; }
+const char *update_mine(void) { return RS2_SHOWN; }

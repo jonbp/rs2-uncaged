@@ -18,15 +18,12 @@
 #include <string.h>
 
 typedef struct {
-    const char *image;
-    u32 reset, lights, paint, draw_all, draw;                    /* functions */
+    u32 lights, paint, draw;                                     /* functions */
     u32 data;                                                    /* how much further its variables are */
 } Build;
-static const Build builds[] = {
-    {"game_a", 0x80056160, 0x800487A8, 0x80048B50, 0x80056598, 0x800566F8, 0},
-    {"game_b", 0x800561AC, 0x800487D4, 0x80048B7C, 0x800565E4, 0x80056744, 0xCC},
-};
-enum {                                                           /* variables, as in game_a */
+static Build builds[2];                                          /* game_a and game_b of this disc */
+enum { RESET = 0x80056160, LIGHTS = 0x800487A8, PAINT = 0x80048B50, DRAW_ALL = 0x80056598, DRAW = 0x800566F8 };      /* functions, and */
+enum {                                                           /* variables, as in the European game_a */
     PIECES = 0x800D2ADC, PLACES = 0x800D2AE0, N_PIECES = 0x800D2AEC,
     TEX_NEAR = 0x800B29A4, TEX_FAR = 0x800B29B8, FOG = 0x800B2984, N_FOG = 0x800B2988, FOG_COLOURS = 0x800B298C,
     NEAR = 0x800BEC68, NEAR_LIST = 0x800BEC7C, NEAR_NEXT = 0x800BEC90, NEAR_PACKETS = 0x800BEC94, SCREEN = 0x800C1D20, SCREEN_0 = 0x800C0C40, LIMITS = 0x800C1D94, N_NEW = 0x800BE46C,
@@ -270,10 +267,10 @@ bool view_option(const char *name) {
 void view_init(void) {
     if (!g_view_distance) return;
     if (!(g_ext = calloc(1, EXT_SIZE))) rs_fatal("out of memory");
-    for (size_t i = 0; i < sizeof builds / sizeof *builds; i++) {
-        const RecompImage *im = image_find(builds[i].image);
-        if (!im) continue;
-        hooks_add(im, builds[i].reset, forget, NULL, NULL, (void *)&builds[i]);
-        hooks_add(im, builds[i].draw_all, NULL, NULL, draw_track, (void *)&builds[i]);
+    for (int i = 0; i < 2; i++) {
+        const RecompImage *im = image_find(i ? "game_b" : "game_a");
+        builds[i] = (Build){mods_address(im, LIGHTS), mods_address(im, PAINT), mods_address(im, DRAW), mods_address(im, PIECES) - PIECES};
+        hooks_add(im, mods_address(im, RESET), forget, NULL, NULL, &builds[i]);
+        hooks_add(im, mods_address(im, DRAW_ALL), NULL, NULL, draw_track, &builds[i]);
     }
 }

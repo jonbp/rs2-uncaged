@@ -1,11 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="100 100 824 824">
 <!-- The "II" on a stack of layers: the disc, the translated code, the runtime and mods. -->
+<defs><linearGradient id="sunset" gradientUnits="userSpaceOnUse" x1="185" y1="-412" x2="-185" y2="412"><stop offset="0" stop-color="#2A2A78"/><stop offset=".52" stop-color="#B03A7C"/><stop offset="1" stop-color="#FF9A2E"/></linearGradient></defs>
 <g transform="translate(512 512)">
-<rect x="-412" y="-412" width="824" height="824" rx="185" fill="#006094"/>
+<rect x="-412" y="-412" width="824" height="824" rx="185" fill="url(#sunset)"/>
 <g transform="translate(-33 75) scale(.93)">
 <rect width="520" height="364" rx="46" fill="#FFFFFF" transform="matrix(1 0 -0.45 1 -99.8 -356)"/>
-<rect width="520" height="364" rx="46" fill="#5FB4E0" transform="matrix(1 0 -0.45 1 -125.9 -298)"/>
-<rect width="520" height="364" rx="46" fill="#2E8DBF" transform="matrix(1 0 -0.45 1 -152 -240)"/>
+<rect width="520" height="364" rx="46" fill="#F6C3D2" transform="matrix(1 0 -0.45 1 -125.9 -298)"/>
+<rect width="520" height="364" rx="46" fill="#C877A8" transform="matrix(1 0 -0.45 1 -152 -240)"/>
 <rect width="520" height="364" rx="46" fill="#00121E" transform="matrix(1 0 -0.45 1 -178.1 -182)"/>
 <rect width="195" height="300" rx="24" fill="#F89B00" transform="matrix(1 0 -0.45 1 -142 -150)"/>
 <rect width="195" height="300" rx="24" fill="#F89B00" transform="matrix(1 0 -0.45 1 82 -150)"/>

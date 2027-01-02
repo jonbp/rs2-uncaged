@@ -4,10 +4,21 @@
 #include "images.h"
 #include "mods.h"
 
-static const RecompImage *const all[] = { RECOMP_IMAGES };
-#define N_IMAGES (int)(sizeof all / sizeof *all)
+static const RecompDisc *const discs[] = { RECOMP_DISCS }, *disc = NULL;
+#define N_DISCS (int)(sizeof discs / sizeof *discs)
+enum { N_IMAGES = sizeof disc->images / sizeof *disc->images };
+static const RecompImage *const *all;                    /* of this disc */
 static bool resident[N_IMAGES];
 static bool standalone(const RecompImage *im) { return !im->n_entries; }
+
+bool images_find_disc(char *why, size_t n) {
+    int lba; u32 size; size_t k = 0;
+    for (int i = 0; i < N_DISCS; i++) if (disc_find(discs[i]->exe, &lba, &size)) { disc = discs[i]; all = disc->images; return true; }
+    for (int i = 0; i < N_DISCS && k < n; i++) k += (size_t)snprintf(why + k, n - k, "%s %s (%s)", i ? " or" : "This disc is not Rollcage Stage II for PlayStation,", discs[i]->name, discs[i]->code);
+    if (k < n) snprintf(why + k, n - k, ".");
+    return false;
+}
+const RecompDisc *images_disc(void) { return disc; }
 
 static u32 fnv(u32 lo, u32 hi) {
     u32 h = 0x811C9DC5u, w;
