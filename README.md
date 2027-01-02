@@ -228,4 +228,4 @@ This project is not connected to the makers or publishers of the game.
 - The drawings in `mods/vector-ui` are new, but they copy the game's designs. Those belong to the game's owners and are not covered by the licence.
 - The screenshots in `docs/screenshots` show the game. What is in them belongs to the game's owners too, and is not covered by the licence.
 - Fonts: Orbitron, Inter, Anton and Michroma, under the SIL Open Font License. The licence texts are beside the fonts, and the mod's [CREDITS.md](mods/vector-ui/CREDITS.md) lists what its lettering uses.
-- [stb_truetype](https://github.com/nothings/stb) (public domain) and [nanosvg](https://github.com/memononen/nanosvg) (zlib licence), in `third_party/`.
+- [stb_truetype and stb_image](https://github.com/nothings/stb) (public domain) and [nanosvg](https://github.com/memononen/nanosvg) (zlib licence), in `third_party/`.

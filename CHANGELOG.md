@@ -4,6 +4,10 @@ All notable changes to this project are listed here. The format is based on [Kee
 
 ## [Unreleased]
 
+### Added
+
+- Mods can replace the textures of tracks and cars with PNG files of a much higher resolution. [How to make them](https://github.com/jonbp/rs2-uncaged/blob/main/docs/MODDING.md#finer-textures) says more.
+
 ## [1.3.0] - 2027-01-01
 
 Race against up to four others over a network, each on their own computer with the whole screen. The USA version of the game works too, and the menus move as smoothly as the races. Your settings, mods and saved games carry over.

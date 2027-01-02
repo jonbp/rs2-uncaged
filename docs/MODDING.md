@@ -2,13 +2,14 @@
 
 A mod is a folder with a `mod.json` in it. Put it in the game's `mods` folder (the
 launcher's Mods page opens it) and it is loaded the next time you start. The commands
-below use the tools in this project's repository. There are five things a mod can do, and one mod
+below use the tools in this project's repository. There are six things a mod can do, and one mod
 can mix them freely:
 
 | What | How | Needs a compiler |
 |---|---|---|
 | Replace files: pictures, cars, tracks | `files/` folder | no |
 | Replace music | `music/` folder | no |
+| Replace textures of tracks and cars with finer ones | `textures/` folder | no |
 | Redraw menu pictures, the race display and lettering as vector art | `vectors/` folder | no |
 | Change texts or bytes in memory | `text` and `patches` in `mod.json` | no |
 | Run your own code when the game calls a function | a small C library | yes |
@@ -138,6 +139,43 @@ long as the game has memory for it.
 
 TIM is the standard PlayStation picture format; several free editors open it. Keep the
 size, colour depth and position of the original.
+
+## Finer textures
+
+A PNG file can take the place of a texture on the tracks and cars, at a much higher resolution.
+The PNGs go in `textures/`, with a `textures/index.json` that says what each one stands for. It is
+a list of groups:
+
+```json
+[
+  { "page": [13, 1], "clut": [1008, 58], "textures": [
+      { "png": "rock.png", "at": [160, 0, 32, 32], "was": "5FA0EEA6" },
+      { "png": "sky.png", "page": [10, 1], "clut": [1008, 0], "at": [128, 0, 64, 64], "was": "49E70564" } ] }
+]
+```
+
+| Field | Meaning |
+|---|---|
+| `png` | The picture, up to 2048×2048. It is stretched over the texture, whatever its shape |
+| `page`, `at` | Where the original is in video memory: texture page (0–15, 0–1), then x, y, width and height in texels |
+| `clut` | The palette the game draws it with, `[x, y]` in video memory |
+| `bits` | Colour depth of the original: 4 (default), 8 or 16. With 16 there is no `clut` |
+| `was` | Checksum of the original in its colours. The picture is only used while exactly that texture is there, so tracks that use the same place for something else are left alone. To find it, write `"was": "?"` and start the game from a terminal: it prints the value once the texture is used |
+| `if` | On a group: only use it while this option of the mod is on |
+
+`page`, `clut` and `bits` can also be given on the group, for everything in it.
+
+- Give the whole texture in `at`, not a part of it. The game often splits one over several
+  polygons, and each then shows its part of the picture.
+- Widths and heights of 32, 64, 128 and so on up to 2048 are used as they are. Others are enlarged
+  to the next one. Each doubling takes four times the graphics memory: about 1.4 MB for 512×512.
+- Transparent parts of the PNG are see-through. Where the game's own texture has holes, such as in
+  a fence, the PNG needs them too.
+- The game's light and colours still apply, so keep the brightness of the original. Neighbouring
+  textures only join up if the colours along their edges stay the same.
+- Textures that the game repeats within one polygon cannot be replaced yet.
+
+A file is read when its texture arrives in video memory, usually during the loading screen.
 
 ## Vector drawings
 
