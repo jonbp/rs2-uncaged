@@ -31,6 +31,7 @@ static void usage(void) {
          "  --verbose          log runtime and game debug output\n"
          "  --fullscreen       start in fullscreen (F11 toggles)\n"
          "  --size WxH         window size (default 1280x720)\n"
+         "  --resolution N|screen   in fullscreen, draw N lines, such as 900, and scale the picture to the screen (default screen: as many as it has)\n"
          "  --aspect W:H|auto  picture shape (default auto: fill the window)\n"
          "  --chip fast|saving which graphics chip to use, on a computer with two (default fast)\n"
          "  --msaa 1|2|4|8     anti-aliasing (default 4)\n"

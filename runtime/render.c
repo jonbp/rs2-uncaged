@@ -89,8 +89,22 @@ static GpuDisplay disp; static u32 disp_mode;            /* what the game shows,
 u16 g_texels[512][1024];
 static const SDL_GPUTextureFormat FMT = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, DEPTH = SDL_GPU_TEXTUREFORMAT_D16_UNORM;
 
-static float out_aspect(void) { return g_render.aspect > 0 ? g_render.aspect : (float)g_render.width / (float)g_render.height; }
-static float view_w(void) { float a = out_aspect(); return a > 4.f / 3 ? (float)fb_w * a * 0.75f : (float)fb_w; }
+static float shape(int w, int h) { return SDL_max(g_render.aspect > 0 ? g_render.aspect : (float)w / (float)h, 4.f / 3); }      /* of the picture in a window of this size; never narrower than a PlayStation's */
+static float out_aspect(void) { return shape(g_render.width, g_render.height); }
+static float view_w(void) { return (float)fb_w * out_aspect() * 0.75f; }
+/* The largest picture of that shape in the window. What is left of the window stays black. */
+static void fit(int w, int h, int *pw, int *ph) {
+    const float a = (float)w / (float)h, want = shape(w, h);
+    *pw = a > want ? SDL_max((int)((float)h * want + .5f), 1) : w;
+    *ph = a < want ? SDL_max((int)((float)w / want + .5f), 1) : h;
+}
+/* The size to draw it in. show() makes it as large as it has to be. */
+static void drawn(int *w, int *h) {
+    fit(g_render.width, g_render.height, w, h);
+    if (!g_render.lines || !window || !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN)) return;
+    const float k = (float)g_render.lines / (float)g_render.height;
+    *w = SDL_max((int)((float)*w * k + .5f), 1); *h = SDL_max((int)((float)*h * k + .5f), 1);
+}
 static float render_wide_margin(void) { return dev ? (view_w() - (float)fb_w) / 2 : 0; }      /* extra framebuffer pixels on each side */
 
 /* ---- queue ----------------------------------------------------------- */
@@ -480,7 +494,7 @@ static SDL_GPUTexture *texture(SDL_GPUTextureFormat f, int w, int h, SDL_GPUText
 }
 static bool flat_only[2];                                /* only the finished picture of a target is left, not the samples it was made of */
 static void make_targets(void) {
-    out_w = g_render.width; out_h = g_render.height;
+    drawn(&out_w, &out_h);
     SDL_GPUSampleCount sc = samples();
     for (int i = 0; i < 2; i++) {
         SDL_ReleaseGPUTexture(dev, t_ms[i]); SDL_ReleaseGPUTexture(dev, t_surf[i]);
@@ -1298,10 +1312,14 @@ static float darker;
 void render_dark(float dark) { darker = dark; }
 /* The finished picture with what lies over it. It goes straight to the window, whose size may be another one; t_out is only for render_read. */
 static struct { GpuDisplay d; int surf; float dark; OverlayQuad q[OVERLAY_QUADS]; int nq; bool in_out; } last_shown;
-static void show(SDL_GPUTexture *to, int pipe) {
+static void show(SDL_GPUTexture *to, int pipe, int w, int h) {
     const GpuDisplay *d = &last_shown.d;
     SDL_GPUColorTargetInfo ct = {.texture = to, .load_op = SDL_GPU_LOADOP_CLEAR, .store_op = SDL_GPU_STOREOP_STORE, .clear_color = {0, 0, 0, 1}};
     rp = SDL_BeginGPURenderPass(cmd, &ct, 1, NULL);
+    if (to != t_out) {                                   /* in the middle of the window */
+        int pw, ph; fit(w, h, &pw, &ph);
+        SDL_SetGPUViewport(rp, &(SDL_GPUViewport){(float)((w - pw) / 2), (float)((h - ph) / 2), (float)pw, (float)ph, 0, 1});
+    }
     if (d->enabled) {
         if (d->rgb24) {
             float w = (float)out_h * 4 / 3, x = ((float)out_w - w) / 2, s[4] = {0, 0, (float)d->w, (float)d->h};
@@ -1316,7 +1334,7 @@ static void show(SDL_GPUTexture *to, int pipe) {
 }
 static void show_out(void) {
     if (!t_out) t_out = texture(FMT, out_w, out_h, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER, SDL_GPU_SAMPLECOUNT_1);
-    show(t_out, 0);
+    show(t_out, 0, out_w, out_h);
 }
 static u64 waited;
 u64 render_waited(void) { return waited; }
@@ -1365,14 +1383,15 @@ bool render_frame(double when, int how) {
     const Frame *seen = prv->cleared && (live || prv->surf == shown) ? prv : cur;
     last_shown.d = d; last_shown.surf = shown; last_shown.dark = darker;
     last_shown.nq = over ? overlay_quads(last_shown.q, OVERLAY_QUADS, is_scene(seen) ? seen->view : 0, live ? cur->view : seen->view, t, out_w, out_h, sx, sy, ox) : 0;
-    if (sw) show(sw, 1);
+    if (sw) show(sw, 1, (int)sw_w, (int)sw_h);
     else if (!window) show_out();
     last_shown.in_out = !window;
     SDL_SubmitGPUCommandBuffer(cmd);
     if (!window) SDL_WaitForGPUIdle(dev);                /* in tests no screen sets the pace, and undrawn frames would pile up */
     have_frame = true;
     fb_w = nominal_width();
-    if (out_w != g_render.width || out_h != g_render.height) { SDL_WaitForGPUIdle(dev); make_targets(); }
+    int w, h; drawn(&w, &h);
+    if (out_w != w || out_h != h) { SDL_WaitForGPUIdle(dev); make_targets(); }
     return true;
 }
 bool render_read(u32 *argb, int *w, int *h) {

@@ -17,6 +17,7 @@
 CHOICES(on_off, {"on", "On"}, {"off", "Off"});
 CHOICES(window_, {"window", "Window"}, {"full", "Fullscreen"});
 CHOICES(size_, {"960x720", "960 × 720"}, {"1280x720", "1280 × 720"}, {"1600x900", "1600 × 900"}, {"1920x1080", "1920 × 1080"}, {"2560x1440", "2560 × 1440"});
+CHOICES(resolution_, {"screen", "Same as the screen"}, {"720", "720p"}, {"900", "900p"}, {"1080", "1080p"}, {"1440", "1440p"}, {"2160", "4K"});
 CHOICES(aspect_, {"auto", "Fill the window"}, {"4:3", "4:3, as on a PlayStation"}, {"16:9", "16:9"}, {"21:9", "21:9"});
 CHOICES(rate_, {"display", "Match the display"}, {"60", "Up to 60"}, {"90", "Up to 90"}, {"120", "Up to 120"}, {"144", "Up to 144"}, {"165", "Up to 165"}, {"240", "Up to 240"}, {"free", "Unlimited"});
 CHOICES(chip_, {"fast", "Fastest"}, {"saving", "Power saving"});
@@ -29,6 +30,7 @@ CHOICES(lag_, {"short", "Short"}, {"original", "Original"});
 CHOICES(volume_, {"0", "Off"}, {"10", "10%"}, {"20", "20%"}, {"30", "30%"}, {"40", "40%"}, {"50", "50%"}, {"60", "60%"}, {"70", "70%"}, {"80", "80%"}, {"90", "90%"}, {"100", "100%"});
 const Setting settings_table[] = {
     {"window", "Picture", "Show the game in", "F11 switches while you play.", C(window_), 0},
+    {"resolution", "Picture", "Fullscreen resolution", "Lower needs less from the graphics chip. Higher than the screen has gives smoother edges.", C(resolution_), 0},
     {"size", "Picture", "Window size", "You can also drag the window to any size.", C(size_), 1},
     {"aspect", "Picture", "Picture shape", "Wider shapes show more of the track. Nothing is stretched.", C(aspect_), 0},
     {"smooth", "Picture", "Smooth motion", "The game moves 30 times a second, or 25 at PAL speed. This draws the frames in between.", C(on_off), 0},
@@ -171,7 +173,7 @@ const char *settings_chosen(const char *key) {
     return "";
 }
 int settings_args(char **out, int max) {
-    static const char *const same[] = {"size", "aspect", "smooth", "chip", "msaa", "filter", "precise", "distance", "speed", "cpu", "lag", "skip-intro", "volume", "names"};     /* --key value */
+    static const char *const same[] = {"size", "resolution", "aspect", "smooth", "chip", "msaa", "filter", "precise", "distance", "speed", "cpu", "lag", "skip-intro", "volume", "names"};     /* --key value */
     int n = 0; char b[1200];
     #define ADD(...) do { if (n < max) { snprintf(b, sizeof b, __VA_ARGS__); out[n++] = SDL_strdup(b); } } while (0)
     if (*settings_disc()) { ADD("--disc"); ADD("%s", settings_disc()); }

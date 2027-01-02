@@ -7,6 +7,7 @@ All notable changes to this project are listed here. The format is based on [Kee
 ### Added
 
 - Mods can replace the textures of tracks and cars with PNG files of a much higher resolution. [How to make them](https://github.com/jonbp/rs2-uncaged/blob/main/docs/MODDING.md#finer-textures) says more.
+- *Fullscreen resolution* on the launcher's Picture page, or `--resolution`. Until now the game always drew as many pixels as the screen has. A lower resolution is scaled up and needs less from the graphics chip, which helps a small one with a 4K screen. A higher one is scaled down, for smoother edges.
 
 ### Changed
 
@@ -18,6 +19,10 @@ All notable changes to this project are listed here. The format is based on [Kee
 - None of this changes the game. Whole races on different tracks, with one and two players, came out the same as before, down to the last pixel and sound sample.
 - Mods work as before, also those that hook one of the rewritten functions. If a mod patches the code of one, the game's own version of it runs instead.
 - For work on the program itself, `-DRS2_CHECK_NATIVE=ON` makes a build that compares every rewritten function with the original during a race. [Working on rs2-uncaged](https://github.com/jonbp/rs2-uncaged/blob/main/docs/DEVELOPING.md#checks) says how to use it.
+
+### Fixed
+
+- *Picture shape* no longer stretches the picture. If the shape you choose is not that of the screen or window, such as 4:3 on a wide screen, the rest stays black. Before, the picture was pulled over all of it. *Fill the window* no longer squeezes the picture on screens narrower than 4:3, such as 1280 × 1024.
 
 ## [1.3.1] - 2027-01-02
 

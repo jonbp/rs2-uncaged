@@ -95,6 +95,7 @@ Version 1.0.0 kept them in the folder you unpacked. To go on with those saved ga
 | Option | |
 |---|---|
 | `--fullscreen`, `--size 1920x1080` | Window |
+| `--resolution screen\|720\|900\|1080\|1440\|2160` | How many lines are drawn in fullscreen. The picture is then scaled to the screen: lower needs less from the graphics chip, higher gives smoother edges |
 | `--aspect auto\|16:9\|4:3` | Picture shape. `auto` fills the window |
 | `--smooth on\|off` | In-between frames |
 | `--vsync on\|off`, `--max-fps N` | Follow the display, or run free up to a limit |

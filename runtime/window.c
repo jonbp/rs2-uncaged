@@ -237,7 +237,9 @@ static void vblank(void) {
 void window_pictures(u64 *shown, u64 *late) { *shown = pace.n; *late = pace.late; }
 void window_report(void) {
     if (!pace.n) return;
-    double n = (double)pace.n;
+    double n = (double)pace.n; int w, h;
+    render_size(&w, &h);
+    printf("picture: %dx%d\n", w, h);
     printf("window: %dx%d, %llu pictures at %.2f per second (display %.2f Hz), worst gap %.1f ms at frame %llu, late %llu, audio empty %llu\n",
            g_render.width, g_render.height, (unsigned long long)pace.n, 1e9 * n / (double)pace.sum, 1e9 / (double)refresh_ns(),
            (double)pace.worst / 1e6, (unsigned long long)pace.worst_at, (unsigned long long)pace.late, (unsigned long long)pace.starved);
@@ -258,6 +260,7 @@ void render_parse_args(int argc, char **argv) {
         const char *v = argv[i + 1]; float a, b;
         if (!strcmp(argv[i], "--size")) sscanf(v, "%dx%d", &g_render.width, &g_render.height);
         else if (!strcmp(argv[i], "--aspect")) g_render.aspect = sscanf(v, "%f:%f", &a, &b) == 2 && b > 0 ? a / b : 0;
+        else if (!strcmp(argv[i], "--resolution")) { const char *x = strchr(v, 'x'); const int n = atoi(x ? x + 1 : v); g_render.lines = n > 0 ? SDL_clamp(n, 240, 4320) : 0; }      /* 900, 900p or 1600x900 */
         else if (!strcmp(argv[i], "--msaa")) g_render.msaa = atoi(v);
         else if (!strcmp(argv[i], "--filter")) g_render.filter = !strcmp(v, "nearest") ? 0 : !strcmp(v, "bilinear") ? 1 : 2;
         else if (!strcmp(argv[i], "--precise")) g_render.precise = strcmp(v, "off") != 0;

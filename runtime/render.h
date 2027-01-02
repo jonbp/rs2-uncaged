@@ -5,6 +5,7 @@
 typedef struct {
     int width, height;       /* output size in pixels */
     float aspect;            /* 0 = follow the output; else e.g. 4.0/3 */
+    int lines;               /* in fullscreen, draw as on a screen with so many lines, and scale that to the real one; 0 = as many as it has */
     int msaa;                /* 1, 2, 4, 8 */
     int filter;              /* 0 nearest, 1 bilinear, 2 sharp-bilinear */
     bool precise;            /* sub-pixel vertices and perspective-correct textures */
