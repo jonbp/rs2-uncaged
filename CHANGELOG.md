@@ -4,9 +4,13 @@ All notable changes to this project are listed here. The format is based on [Kee
 
 ## [Unreleased]
 
+## [1.3.1] - 2027-01-02
+
+Smoke and explosions slow races down far less on large screens, and the sky fills wide pictures. Your settings, mods and saved games carry over.
+
 ### Changed
 
-- Smoke, fire and explosions close to the camera take a third to almost half less time to draw with the *Soft* and *Sharp* texture settings, so they slow races down far less on large screens. With smooth edges on, the graphics chip also has less to do in ordinary driving.
+- Smoke, fire and explosions close to the camera take a third to almost half less time to draw with the *Soft* and *Sharp* texture settings, so they slow races down far less on large screens. With smooth edges on, the graphics chip also has less to do while a shield or a shock wave bends the picture.
 - *Vector interface* mod: the frame, volume knobs, signs and icons of the pause menu are redrawn too, and its outline stays smooth however long the game is paused.
 
 ### Fixed
@@ -144,7 +148,8 @@ The first release. It has only been played on an Apple silicon Mac so far.
 - The *Vector interface* mod, which redraws the menus, loading screens and race display. It is on from the start.
 - Downloads for macOS (Apple silicon), Windows (x86-64) and Linux (x86-64), with everything except the game's code already compiled. `tools/setup.py` adds that from your own disc.
 
-[Unreleased]: https://github.com/jonbp/rs2-uncaged/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/jonbp/rs2-uncaged/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/jonbp/rs2-uncaged/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/jonbp/rs2-uncaged/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/jonbp/rs2-uncaged/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/jonbp/rs2-uncaged/compare/v1.1.1...v1.2.0
