@@ -127,6 +127,36 @@ static void rtp(Cpu *c, int n, int sf, int lm, int last) {
     }
 }
 
+bool gte_lens(const Cpu *c, GteLens *l) {
+    for (int i = 0; i < 9; i++) l->m[i] = mat(c, 0, i / 3, i % 3);
+    for (int i = 0; i < 3; i++) {
+        s32 t = (s32)c->gc[5 + i];
+        if (t > 0x7FF00000 || t < -0x7FF00000) return false;     /* the sums below cannot leave the GTE's 44 bits */
+        l->t[i] = (s64)t << 12;
+    }
+    l->ox = (s32)c->gc[24]; l->oy = (s32)c->gc[25]; l->h = c->gc[26] & 0xFFFF;
+    return true;
+}
+static inline s32 within(s32 v, s32 lo, s32 hi) { return v < lo ? lo : v > hi ? hi : v; }
+u32 gte_corner(Cpu *c, const GteLens *l, const u8 *at, u32 src, u32 *z) {
+    s16 in[3]; memcpy(in, at, sizeof in);
+    const s32 v[3] = {in[0], in[1], in[2]}; s32 k[3];
+    for (int i = 0; i < 3; i++) k[i] = (s32)((l->t[i] + (s64)l->m[i * 3] * v[0] + (s64)l->m[i * 3 + 1] * v[1] + (s64)l->m[i * 3 + 2] * v[2]) >> 12);
+    u32 sz = (u32)within(k[2], 0, 0xFFFF), q = 0x1FFFF;
+    if (l->h < sz * 2) {                                         /* as in divide() */
+        int s = __builtin_clz(sz) - 16;
+        u32 d = sz << s, u = unr[(d - 0x7FC0) >> 7] + 0x101;
+        d = (0x2000080 - d * u) >> 8; d = (0x0000080 + d * u) >> 8;
+        u64 n = (((u64)l->h << s) * d + 0x8000) >> 16;
+        if (n < q) q = (u32)n;
+    }
+    s32 x = (s32)(u32)((s64)within(k[0], -0x8000, 0x7FFF) * q + l->ox) >> 16, y = (s32)(u32)((s64)within(k[1], -0x8000, 0x7FFF) * q + l->oy) >> 16;
+    c->gd[19] = *z = sz;
+    c->gd[14] = ((u32)within(x, -0x400, 0x3FF) & 0xFFFF) | (u32)within(y, -0x400, 0x3FF) << 16;
+    prov_vertex(c, v, src, true);
+    return c->gd[14];
+}
+
 static void interp(Cpu *c, s32 r, s32 g, s32 b, int sf, int lm) {
     /* [MAC] = [r,g,b] + ([FC] - [r,g,b]) * IR0 */
     s32 in[3] = {r, g, b};

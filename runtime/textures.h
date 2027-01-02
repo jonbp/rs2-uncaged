@@ -7,7 +7,7 @@
 void textures_add(const char *dir, const char *who, bool (*on)(const void *mod, const char *option), const void *mod);
 
 /* Where a picture is: a layer of one of the arrays, all of it. Its coordinates are (texel - (x, y)) * (sx, sy), from 0 to 1. */
-typedef struct { u8 array; u16 layer; bool glass; float x, y, sx, sy; } TexPart;      /* glass: see-through when the game says so */
+typedef struct { u8 array; u16 layer; bool glass, whole; float x, y, sx, sy; } TexPart;      /* glass: see-through when the game says so; whole: no part of it is, apart from that */
 /* The picture for a box of texels (inclusive, within the current texture page). last: the
  * shape's corners name the last texel, as polygons do, not the one after. */
 bool textures_use(const GpuState *s, int u0, int v0, int u1, int v1, bool last, TexPart *out);

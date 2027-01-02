@@ -21,14 +21,14 @@ if(NOT GENERATED)
 endif()
 add_library(rs2_game OBJECT ${GENERATED})
 target_include_directories(rs2_game PRIVATE runtime ${GAME_DIR})
-target_compile_options(rs2_game PRIVATE -O1 -w)
+target_compile_options(rs2_game PRIVATE -O2 -w)
 
 set(RS2_VERSION "" CACHE STRING "Set for the downloads, such as 1.2.0: the launcher then looks for newer versions")
 
 find_package(SDL3 3.2 REQUIRED CONFIG)
 find_program(GLSLC glslc REQUIRED)
 set(SPV)
-foreach(s prim.vert prim.frag again.frag blit.vert blit.frag)
+foreach(s prim.vert prim.frag solid.frag again.frag blit.vert blit.frag)
   set(o ${CMAKE_BINARY_DIR}/shaders/${s}.h)
   add_custom_command(OUTPUT ${o} COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/shaders
     COMMAND ${GLSLC} -O -mfmt=c -o ${o} ${CMAKE_SOURCE_DIR}/runtime/shaders/${s}
@@ -86,6 +86,10 @@ if(NOT shown AND GIT_FOUND)
 endif()
 set_source_files_properties(runtime/update.c PROPERTIES COMPILE_DEFINITIONS "RS2_VERSION=\"${RS2_VERSION}\";RS2_SHOWN=\"${shown}\"")
 target_compile_options(rs2 PRIVATE -O2 -Wall -Wextra -Wno-parentheses)
+option(RS2_CHECK_NATIVE "For testing: run the game's own version of every function in native.c too, and compare what they did" OFF)
+if(RS2_CHECK_NATIVE)
+  target_compile_definitions(rs2 PRIVATE RS2_CHECK_NATIVE)
+endif()
 # Each operation of the interpreter should end in a jump of its own, which a processor predicts best. Newer versions of Clang join them all to compile faster, unless told otherwise.
 include(CheckCSourceCompiles)
 set(CMAKE_REQUIRED_FLAGS "-mllvm -tail-dup-pred-size=1000 -mllvm -tail-dup-succ-size=1000")

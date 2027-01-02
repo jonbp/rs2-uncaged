@@ -106,6 +106,12 @@ u32 prov_key(s32 x, s32 y, s32 z);                                            /*
 u32 prov_latest(void);
 extern bool g_exact_cull;                                                     /* the picture is drawn from the true corners */
 s32 prov_facing(const Cpu *c, s32 area);
+bool prov_check(int step);                                                    /* only with RS2_CHECK_NATIVE */
+
+/* gte.c: projecting many vertices with the same matrix (track.c). It gives the same result as RTPS, but leaves the other registers alone. */
+typedef struct { s64 t[3], ox, oy; s32 m[9]; u32 h; } GteLens;
+bool gte_lens(const Cpu *c, GteLens *l);                                      /* false: numbers so large that only gte_op gets them right */
+u32  gte_corner(Cpu *c, const GteLens *l, const u8 *v, u32 src, u32 *z);      /* x and y as in SXY2; the vertex is at src for the guest and at v for us */
 
 /* spu */
 void spu_reset(void);

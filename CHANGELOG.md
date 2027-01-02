@@ -8,6 +8,17 @@ All notable changes to this project are listed here. The format is based on [Kee
 
 - Mods can replace the textures of tracks and cars with PNG files of a much higher resolution. [How to make them](https://github.com/jonbp/rs2-uncaged/blob/main/docs/MODDING.md#finer-textures) says more.
 
+### Changed
+
+- Races need much less of the processor. The parts of the game that took the most time, which draw the track and work out what the cars touch, are written again by hand. In the downloads the game's own work takes about half the time with *View distance* at *Full detail*, 40% less at *Far* and 15 to 20% less at *As on a PlayStation*. A program you built yourself, with translated code, saves about a third at the longer distances and a sixth at *As on a PlayStation*.
+- The graphics chip leaves out what is hidden behind something else. Until now it drew everything from back to front, and much of it was covered again. A picture takes about 40% less time on three of the four tracks measured, and a tenth less on Skyway in the rain.
+- Finished pictures go straight to the window, without a copy in between. On a 5K screen that saves the graphics chip another half a millisecond for each.
+- Races start more smoothly. The longest stop in the first moments of a race is about half as long, measured on a Mac mini M4 with a 5K screen.
+- With a longer view, the console's own low-resolution picture holds up a race less. More shapes were waiting for it than there was room for, so the game had to stop while they were drawn. There is now room for four times as many, and the longest stop is half as long.
+- None of this changes the game. Whole races on different tracks, with one and two players, came out the same as before, down to the last pixel and sound sample.
+- Mods work as before, also those that hook one of the rewritten functions. If a mod patches the code of one, the game's own version of it runs instead.
+- For work on the program itself, `-DRS2_CHECK_NATIVE=ON` makes a build that compares every rewritten function with the original during a race. [Working on rs2-uncaged](https://github.com/jonbp/rs2-uncaged/blob/main/docs/DEVELOPING.md#checks) says how to use it.
+
 ## [1.3.1] - 2027-01-02
 
 Smoke and explosions slow races down far less on large screens, and the sky fills wide pictures. Your settings, mods and saved games carry over.

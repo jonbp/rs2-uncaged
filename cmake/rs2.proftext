@@ -10,7 +10,7 @@ bios.c:bios_call
 
 bios.c:bios_deliver_event
 # Func Hash:
-79207780406997539
+5843815303441232419
 # Num Counters:
 8
 # Counter Values:
@@ -25,19 +25,20 @@ bios.c:bios_deliver_event
 
 bios.c:bios_firstfile
 # Func Hash:
-2882604116284248
+12091408780158600870
 # Num Counters:
-5
+6
 # Counter Values:
 2
 0
 2
 2
+0
 2
 
 bios.c:bios_nextfile
 # Func Hash:
-1147080592045198529
+11523374133506821313
 # Num Counters:
 5
 # Counter Values:
@@ -49,9 +50,9 @@ bios.c:bios_nextfile
 
 bios.c:bios_printf
 # Func Hash:
-72859523480653014
+14477184774572041287
 # Num Counters:
-26
+29
 # Counter Values:
 192
 3644
@@ -64,16 +65,19 @@ bios.c:bios_printf
 164
 34
 0
+0
 6
 28
 28
 130
 16
+0
 16
 0
 114
 114
 114
+0
 0
 0
 0
@@ -82,9 +86,9 @@ bios.c:bios_printf
 
 bios.c:call_a
 # Func Hash:
-469057114228791239
+3673500152575226850
 # Num Counters:
-50
+54
 # Counter Values:
 31240
 31240
@@ -104,10 +108,14 @@ bios.c:call_a
 0
 2
 0
+0
+0
 70
 918
 0
+0
 2
+0
 15758
 15758
 7790
@@ -139,7 +147,7 @@ bios.c:call_a
 
 bios.c:call_b
 # Func Hash:
-1084563413460107078
+13766699964135423814
 # Num Counters:
 64
 # Counter Values:
@@ -210,7 +218,7 @@ bios.c:call_b
 
 bios.c:call_c
 # Func Hash:
-631082761180041954
+14466140816462205666
 # Num Counters:
 9
 # Counter Values:
@@ -244,11 +252,12 @@ bios.c:card_ok
 
 bios.c:card_save
 # Func Hash:
-1063200965410669334
+17776511845506418386
 # Num Counters:
-6
+7
 # Counter Values:
 2
+0
 0
 0
 2
@@ -291,7 +300,7 @@ bios.c:gstr
 
 bios.c:parse_dev
 # Func Hash:
-804404784673023044
+10027776821527798852
 # Num Counters:
 4
 # Counter Values:
@@ -302,7 +311,7 @@ bios.c:parse_dev
 
 bios.c:rd32
 # Func Hash:
-315372687521828738
+4927058705949216642
 # Num Counters:
 3
 # Counter Values:
@@ -312,7 +321,7 @@ bios.c:rd32
 
 bios.c:rd8
 # Func Hash:
-315372687521828738
+4927058705949216642
 # Num Counters:
 3
 # Counter Values:
@@ -322,7 +331,7 @@ bios.c:rd8
 
 bios.c:run_chain
 # Func Hash:
-299774081384778957
+9523146118239554765
 # Num Counters:
 10
 # Counter Values:
@@ -368,7 +377,7 @@ bios.c:wr8
 
 bios_exception
 # Func Hash:
-1109668706497665852
+16097648266386676540
 # Num Counters:
 19
 # Counter Values:
@@ -404,20 +413,21 @@ bios_init
 
 card_open_images
 # Func Hash:
-155237575118287593
+17211525356198963003
 # Num Counters:
-6
+7
 # Counter Values:
 2
 4
 2
 0
 0
+0
 2
 
 cars.c:choose
 # Func Hash:
-508233959603130410
+3966998473423671338
 # Num Counters:
 24
 # Counter Values:
@@ -448,7 +458,7 @@ cars.c:choose
 
 cars.c:rd16
 # Func Hash:
-315372687521828738
+4927058705949216642
 # Num Counters:
 3
 # Counter Values:
@@ -458,7 +468,7 @@ cars.c:rd16
 
 cars.c:rd32
 # Func Hash:
-315372687521828738
+4927058705949216642
 # Num Counters:
 3
 # Counter Values:
@@ -468,7 +478,7 @@ cars.c:rd32
 
 cars.c:rd8
 # Func Hash:
-315372687521828738
+4927058705949216642
 # Num Counters:
 3
 # Counter Values:
@@ -488,13 +498,13 @@ cars.c:wr8
 
 cars_init
 # Func Hash:
-4750648401
+1160017
 # Num Counters:
 3
 # Counter Values:
 2
 4
-4
+2
 
 cd_dma
 # Func Hash:
@@ -508,7 +518,7 @@ cd_dma
 
 cd_event
 # Func Hash:
-247227289449078948
+7164756317090160804
 # Num Counters:
 6
 # Counter Values:
@@ -521,7 +531,7 @@ cd_event
 
 cd_rd8
 # Func Hash:
-557193496474805094
+1710115001081652070
 # Num Counters:
 9
 # Counter Values:
@@ -545,7 +555,7 @@ cd_reset
 
 cd_sector_event
 # Func Hash:
-914563712598387471
+12443778758666857231
 # Num Counters:
 31
 # Counter Values:
@@ -583,7 +593,7 @@ cd_sector_event
 
 cd_wr8
 # Func Hash:
-294313165173344382
+1447234669780191358
 # Num Counters:
 29
 # Counter Values:
@@ -619,7 +629,7 @@ cd_wr8
 
 cdrom.c:command
 # Func Hash:
-812309813883771355
+5423995832311159259
 # Num Counters:
 35
 # Counter Values:
@@ -680,7 +690,7 @@ cdrom.c:drop_int1
 
 cdrom.c:push_audio
 # Func Hash:
-711182166310471590
+3017025175524165542
 # Num Counters:
 6
 # Counter Values:
@@ -693,7 +703,7 @@ cdrom.c:push_audio
 
 cdrom.c:queue
 # Func Hash:
-580008912040718241
+2885851921254412193
 # Num Counters:
 9
 # Counter Values:
@@ -770,6 +780,139 @@ cdrom.c:xa_out
 572544
 667974
 
+cells.c:bucket_of
+# Func Hash:
+24
+# Num Counters:
+1
+# Counter Values:
+1224562
+
+cells.c:drop
+# Func Hash:
+10257
+# Num Counters:
+2
+# Counter Values:
+1316
+189
+
+cells.c:look_up
+# Func Hash:
+15898094638854905387
+# Num Counters:
+9
+# Counter Values:
+2280
+45496
+853088
+853088
+70301
+2348361
+601315
+1856
+10
+
+cells.c:overlap
+# Func Hash:
+6350555
+# Num Counters:
+3
+# Counter Values:
+2641157
+1214671
+10729
+
+cells_frame
+# Func Hash:
+0
+# Num Counters:
+1
+# Counter Values:
+2578
+
+cells_texture
+# Func Hash:
+24
+# Num Counters:
+1
+# Counter Values:
+34523
+
+cells_touched
+# Func Hash:
+12751561138530944913
+# Num Counters:
+11
+# Counter Values:
+4764
+4878336
+346
+1315560
+1315214
+5687
+346
+4696
+0
+1315214
+4696
+
+cells_upload
+# Func Hash:
+12575307462723950616
+# Num Counters:
+8
+# Counter Values:
+2864
+1
+0
+2374
+2
+490
+0
+2280
+
+cells_use
+# Func Hash:
+10694592256916085591
+# Num Counters:
+34
+# Counter Values:
+1247967
+958016
+289951
+24721
+1223246
+1223246
+1245180
+1223246
+1245631
+1245180
+1247967
+1245631
+1247967
+1247967
+1223246
+160570
+1381536
+160570
+2280
+0
+2280
+2280
+2280
+2280
+2648
+4928
+2648
+2280
+0
+970
+0
+4
+0
+3
+
 console_init
 # Func Hash:
 0
@@ -778,14 +921,444 @@ console_init
 # Counter Values:
 2
 
+contacts.c:across_by
+# Func Hash:
+24
+# Num Counters:
+1
+# Counter Values:
+683494
+
+contacts.c:along_by
+# Func Hash:
+24
+# Num Counters:
+1
+# Counter Values:
+290315
+
+contacts.c:axis
+# Func Hash:
+406188895
+# Num Counters:
+3
+# Counter Values:
+2576631
+858877
+858877
+
+contacts.c:dot
+# Func Hash:
+24
+# Num Counters:
+1
+# Counter Values:
+2250265
+
+contacts.c:find
+# Func Hash:
+18055530447262653042
+# Num Counters:
+98
+# Counter Values:
+23510
+0
+0
+0
+17
+0
+163308
+0
+520
+0
+807822
+0
+1451
+0
+0
+23510
+139798
+0
+808
+0
+557262
+0
+2601
+0
+271097
+227690
+138409
+126232
+398236
+14423
+173449
+0
+709
+0
+144603
+72657
+28846
+14423
+0
+109821
+0
+109821
+0
+276
+0
+0
+27475
+28684
+143977
+144299
+143977
+0
+191
+0
+322
+322
+0
+0
+0
+0
+0
+322
+89678
+44559
+44559
+45616
+73612
+36663
+57780
+22049
+44098
+0
+173
+0
+22049
+20418
+18948
+3101
+3101
+4732
+24285
+0
+144
+0
+100
+8969
+718
+0
+23467
+0
+57
+0
+0
+10053
+0
+0
+15469
+0
+
+contacts.c:hit
+# Func Hash:
+6212885401216117914
+# Num Counters:
+192
+# Counter Values:
+93052
+0
+0
+0
+35
+0
+92782
+1041876
+0
+828
+0
+438704
+26612
+864
+0
+633401
+0
+5741
+0
+65264
+3588
+0
+3
+0
+669607
+620773
+2176767
+9598
+2147973
+606147
+15995
+13912
+9598
+9598
+9598
+9598
+2471
+1843
+36207
+0
+0
+0
+0
+115151
+115151
+4696
+345453
+596526
+2471
+481
+9598
+1370
+544
+378585
+15706
+47118
+126195
+126195
+104728
+9402
+7154
+0
+0
+1111
+3800
+1111
+1111
+504780
+489514
+0
+3791
+0
+15810
+114079
+15810
+106227
+19133
+0
+77
+0
+4911
+1111
+0
+0
+87094
+83539
+83539
+67961
+15899
+42778
+746
+252
+13253
+961
+0
+0
+961
+0
+67346
+3501
+11745
+47141
+1525
+8200
+6170
+0
+0
+0
+406916
+0
+906
+0
+72886
+65264
+6406
+628
+377
+0
+0
+5348
+0
+0
+2
+15
+72863
+7599
+0
+168
+0
+117354
+1356
+964
+0
+964
+0
+36665
+0
+0
+36665
+0
+1356
+0
+0
+297
+0
+48562
+0
+0
+36
+0
+44861
+0
+75
+0
+3688
+27920
+2517
+1057
+3301
+2460
+4495
+3918
+2231
+1861
+7708
+42
+47
+2799
+3006
+2799
+571
+2228
+7848
+112273
+112273
+112273
+0
+80
+0
+100843
+4147
+78
+0
+10
+7838
+0
+94
+0
+0
+0
+3754
+0
+
+contacts.c:point_at
+# Func Hash:
+24
+# Num Counters:
+1
+# Counter Values:
+478402
+
+contacts.c:rd16
+# Func Hash:
+4927058705949216642
+# Num Counters:
+3
+# Counter Values:
+7726639
+7648319
+78320
+
+contacts.c:rd32
+# Func Hash:
+4927058705949216642
+# Num Counters:
+3
+# Counter Values:
+7501334
+7406582
+94752
+
+contacts.c:rd8
+# Func Hash:
+4927058705949216642
+# Num Counters:
+3
+# Counter Values:
+293770
+293770
+0
+
+contacts.c:reaches
+# Func Hash:
+11189128262290551749
+# Num Counters:
+6
+# Counter Values:
+133288
+399864
+94885
+0
+115209
+14001
+
+contacts.c:s16at
+# Func Hash:
+24
+# Num Counters:
+1
+# Counter Values:
+7288922
+
+contacts.c:wr16
+# Func Hash:
+187824642000234001
+# Num Counters:
+3
+# Counter Values:
+23510
+23510
+0
+
+contacts.c:wr32
+# Func Hash:
+187824642000234001
+# Num Counters:
+3
+# Counter Values:
+2735686
+2595115
+140571
+
+contacts.c:wr8
+# Func Hash:
+187824642000234001
+# Num Counters:
+3
+# Counter Values:
+87094
+87094
+0
+
 data_init
 # Func Hash:
-342339143358515721
+8832317471400718933
 # Num Counters:
-17
+20
 # Counter Values:
 2
 2
+0
+0
+0
 0
 0
 0
@@ -804,11 +1377,12 @@ data_init
 
 data_path
 # Func Hash:
-856
+3523416
 # Num Counters:
-2
+3
 # Counter Values:
 4
+0
 4
 
 disc.c:at
@@ -817,9 +1391,9 @@ disc.c:at
 # Num Counters:
 3
 # Counter Values:
-15506
-201578
-67326
+15510
+201630
+67330
 
 disc.c:disc_close
 # Func Hash:
@@ -844,24 +1418,24 @@ disc.c:msf
 
 disc_find
 # Func Hash:
-720977090202252674
+11097270631663875458
 # Num Counters:
 15
 # Counter Values:
-6
+8
 0
-6
-6
-6
+8
+8
+8
 0
-102
-102
-102
-6
-6
-12
-6
-6
+134
+134
+134
+8
+8
+14
+8
+8
 0
 
 disc_is_audio
@@ -876,11 +1450,13 @@ disc_is_audio
 
 disc_open
 # Func Hash:
-774465484272895031
+10011195210799871136
 # Num Counters:
-25
+31
 # Counter Values:
 2
+0
+0
 0
 2
 102
@@ -892,6 +1468,9 @@ disc_open
 26
 0
 0
+0
+0
+0
 26
 26
 26
@@ -904,6 +1483,7 @@ disc_open
 26
 26
 2
+0
 0
 
 disc_read_data
@@ -923,12 +1503,12 @@ disc_read_raw
 # Num Counters:
 6
 # Counter Values:
-10440
+10444
 0
-10440
-10440
-10440
-10440
+10444
+10444
+10444
+10444
 
 disc_track_count
 # Func Hash:
@@ -972,15 +1552,15 @@ disc_track_start
 
 ev_at
 # Func Hash:
-482276773254716198
+9705648810109492006
 # Num Counters:
 5
 # Counter Values:
-471658
+471659
 125584
-62905
+62945
 0
-62905
+62945
 
 ev_in
 # Func Hash:
@@ -988,77 +1568,86 @@ ev_in
 # Num Counters:
 1
 # Counter Values:
-340758
+340759
 
 find_vulkan
 # Func Hash:
-24
+5911909207993826680
 # Num Counters:
-1
+9
 # Counter Values:
-1
+2
+2
+2
+2
+0
+4
+2
+4
+2
 
 gpu.c:add
 # Func Hash:
-943810242117673485
+9014260774365602317
 # Num Counters:
 11
 # Counter Values:
-2449564
+2501047
 0
 0
 6
 0
-1267125
-2446182
-1182439
-67984
-2418200
-2381580
+1274136
+2497665
+1226911
+68778
+2469683
+2432269
 
 gpu.c:attach_record
 # Func Hash:
-767277100143667582
+8837727632391596414
 # Num Counters:
 11
 # Counter Values:
-8871647
-372935
-8498712
-8498712
+9071871
+373799
+8698072
+8698072
 16
-8498696
-8498696
-8498696
-8498696
-8498704
-8498696
+8698056
+8698056
+8698056
+8698056
+8698064
+8698056
 
 gpu.c:blend
 # Func Hash:
-279955716186575795
+2585798725400269747
 # Num Counters:
 9
 # Counter Values:
-2808001
-8424003
-8424003
-4656744
+1919561
+5758683
+5758683
+3145728
 2084175
-1529856
+375552
 153228
-414932
-5134
+120288
+5128
 
 gpu.c:carry_out
 # Func Hash:
-88186142496537449
+15243679412882586597
 # Num Counters:
-15
+16
 # Counter Values:
 12254
 9612
 398
+0
 2642
 674790
 254074752
@@ -1078,9 +1667,9 @@ gpu.c:clamp8
 # Num Counters:
 3
 # Counter Values:
-100039845
-416287
-377600
+61075407
+416262
+680
 
 gpu.c:cmd_at
 # Func Hash:
@@ -1088,7 +1677,7 @@ gpu.c:cmd_at
 # Num Counters:
 1
 # Counter Values:
-3833632
+3936166
 
 gpu.c:columns
 # Func Hash:
@@ -1096,8 +1685,8 @@ gpu.c:columns
 # Num Counters:
 2
 # Counter Values:
-7203182
-19256694
+7204908
+19262492
 
 gpu.c:copy
 # Func Hash:
@@ -1116,23 +1705,23 @@ gpu.c:draw
 # Num Counters:
 3
 # Counter Values:
-103947
-81396
-22322
+87559
+75696
+11634
 
 gpu.c:draw_late
 # Func Hash:
-16461473023438728
+4628147491450826632
 # Num Counters:
 7
 # Counter Values:
-1488
+1486
 1082
-103632
+87244
 83
-103632
+87244
 83
-103549
+87161
 
 gpu.c:draw_line
 # Func Hash:
@@ -1144,17 +1733,18 @@ gpu.c:draw_line
 
 gpu.c:draw_list
 # Func Hash:
-825971393806239044
+11834881444125042303
 # Num Counters:
-11
+12
 # Counter Values:
 5032
-3361267
+3362115
 1383787
-3361267
+3362115
 1383787
 16605444
-8405148
+8410140
+779
 5032
 1388819
 1388819
@@ -1162,52 +1752,54 @@ gpu.c:draw_list
 
 gpu.c:draw_poly
 # Func Hash:
-983655448671246753
+8482427522007921477
 # Num Counters:
-22
+24
 # Counter Values:
-2176329
-2037582
-8566569
-4261179
-6390240
-4305390
-6481719
-6390240
-2084850
-8437921
-2143383
-2143383
-2088230
-653100
-620154
-620154
+2226169
+2087422
+8765929
+4460587
+6539760
+4305342
+6531511
+6539760
+2234418
+8637281
+2193223
+2193223
+2138070
+702956
+670010
+670010
+783534
+19468
 560
-783550
+783534
 560
-750604
+750588
 0
 0
 
 gpu.c:draw_rect
 # Func Hash:
-703937415363362593
+6468544938397597473
 # Num Counters:
 25
 # Counter Values:
-217680
-216578
-217680
-870720
-435360
-435360
-435360
+218544
+217442
+218544
+874176
+437088
+437088
+437088
 0
-435360
+437088
 0
-653040
-435360
-435360
+655632
+437088
+437088
 12
 276
 12
@@ -1228,33 +1820,33 @@ gpu.c:drop
 6
 # Counter Values:
 2230
-2314825
-2317055
-2314007
+2315405
+2317635
+2314587
 2230
 0
 
 gpu.c:execute
 # Func Hash:
-1085609402113106023
+8003138429754187879
 # Num Counters:
 20
 # Counter Values:
-3063421
-612589
-2176329
+3115853
+614317
+2226169
 43699
 30619
 0
-217680
+218544
 7000
 6102
 22
 6102
-612589
+614317
 2642
 0
-151638
+152502
 92734
 6862
 6862
@@ -1275,7 +1867,7 @@ gpu.c:forget_first
 # Num Counters:
 2
 # Counter Values:
-2418457
+2402649
 3131
 
 gpu.c:gpu_gp0_tagged
@@ -1284,7 +1876,7 @@ gpu.c:gpu_gp0_tagged
 # Num Counters:
 1
 # Counter Values:
-25010592
+25464288
 
 gpu.c:gpu_rgb15
 # Func Hash:
@@ -1319,17 +1911,17 @@ gpu.c:in_textures
 
 gpu.c:inside
 # Func Hash:
-461518949266337540
+6226126472300572420
 # Num Counters:
 7
 # Counter Values:
-3163086
-1303281
-689587
-677504
-110312
-1250804
-941135
+2071860
+920472
+495035
+482951
+99559
+873815
+588131
 
 gpu.c:keep_texels
 # Func Hash:
@@ -1342,25 +1934,25 @@ gpu.c:keep_texels
 
 gpu.c:length_of
 # Func Hash:
-911511963038681405
+3217354972252375357
 # Num Counters:
 16
 # Counter Values:
-3063421
+3115853
 0
-2176329
-2037582
-2143383
-1435130
+2226169
+2087422
+2193223
+1435114
 43699
 30619
-217680
-216578
+218544
+217442
 0
 7000
 6102
 22
-612589
+614317
 2642
 
 gpu.c:meets
@@ -1383,22 +1975,22 @@ gpu.c:nothing_waits
 # Num Counters:
 1
 # Counter Values:
-406
+404
 
 gpu.c:post
 # Func Hash:
-27089535870975341
+11556304581939445101
 # Num Counters:
 8
 # Counter Values:
-81281
-8411
+82075
+8425
 2
 2
 2
 2
 0
-40395
+38503
 
 gpu.c:put
 # Func Hash:
@@ -1406,11 +1998,11 @@ gpu.c:put
 # Num Counters:
 6
 # Counter Values:
-20838262
+14490789
 0
 0
 0
-2808001
+1919561
 0
 
 gpu.c:put_aside
@@ -1419,43 +2011,43 @@ gpu.c:put_aside
 # Num Counters:
 37
 # Counter Values:
-2437696
-13106
-2424590
-2424590
-1938780
+2438544
+13378
+2425166
+2425166
+1939356
 462567
 0
-2346855
-2346855
-2346855
-2346855
-2425009
-2421874
+2347431
+2347431
+2347431
+2347431
+2425583
+2422450
 0
 0
 0
 0
-3135
-2421874
-2421874
-800195
-4850018
-96164
-2425009
-96164
-2425009
-2425009
-4753066
-2392055
+3133
+2422450
+2422450
+799685
+4851166
+96174
+2425583
+96174
+2425583
+2425583
+4754204
+2392629
 788
 898674
 0
 898674
 898674
-2424204
-2424206
-2424204
+2424780
+2424780
+2424780
 
 gpu.c:room
 # Func Hash:
@@ -1471,7 +2063,7 @@ gpu.c:set_clut
 # Num Counters:
 1
 # Counter Values:
-2359961
+2410665
 
 gpu.c:set_texpage
 # Func Hash:
@@ -1479,26 +2071,26 @@ gpu.c:set_texpage
 # Num Counters:
 2
 # Counter Values:
-2295021
+2345725
 0
 
 gpu.c:shade
 # Func Hash:
-795577213968918819
+18089399783071623459
 # Num Counters:
 7
 # Counter Values:
-22140692
-14350929
-1302430
-2794320
-2794320
+15115251
+7325488
+624462
+1905880
+1905880
 0
-3114944
+3114903
 
 gpu.c:soft_line
 # Func Hash:
-965711541764624278
+6730319064798859158
 # Num Counters:
 14
 # Counter Values:
@@ -1523,27 +2115,27 @@ gpu.c:soft_poly
 # Num Counters:
 2
 # Counter Values:
-81396
-78650
+75696
+72950
 
 gpu.c:soft_rect
 # Func Hash:
-635863258676977597
+17929685827779682237
 # Num Counters:
 12
 # Counter Values:
-22322
-183524
+11634
+119396
 6708
-180428
-176816
-9771556
+116300
+112688
+9386788
 144176
-9701924
-9627380
+9317156
+9242612
 0
 0
-3354344
+2969576
 
 gpu.c:span
 # Func Hash:
@@ -1551,10 +2143,10 @@ gpu.c:span
 # Num Counters:
 7
 # Counter Values:
-788483
-788483
-777660
-678391
+446559
+446559
+435736
+336467
 99269
 10823
 0
@@ -1565,8 +2157,8 @@ gpu.c:span_of
 # Num Counters:
 2
 # Counter Values:
-788483
-12508353
+446559
+5867680
 
 gpu.c:store
 # Func Hash:
@@ -1595,17 +2187,17 @@ gpu.c:sx11
 # Num Counters:
 1
 # Counter Values:
-17748706
+18149154
 
 gpu.c:take
 # Func Hash:
-791105147074853593
+12320320193143323353
 # Num Counters:
 8
 # Counter Values:
-1276911
+1283922
 4
-1276909
+1283920
 4
 0
 4
@@ -1614,14 +2206,17 @@ gpu.c:take
 
 gpu.c:take_on
 # Func Hash:
-943612921267395212
+13441632994592299648
 # Num Counters:
-37
+40
 # Counter Values:
-2449564
-2437696
-2437708
-2437696
+2501047
+50635
+2451191
+2450412
+2438544
+2438556
+2438544
 386
 2642
 5284
@@ -1662,59 +2257,59 @@ gpu.c:texel
 # Num Counters:
 5
 # Counter Values:
-14350929
+7325488
 0
-13976710
+6951269
 374219
 0
 
 gpu.c:tri
 # Func Hash:
-1152155023240128014
+16140134583129138702
 # Num Counters:
 41
 # Counter Values:
-160046
-54085
-72638
-60287
-52222
-42519
-53156
+148646
+48718
+71632
+54925
+51212
+36488
+53151
 48695
-36272
+30240
 170
-160018
-159876
+148618
+148476
 26493
-41732
-1328
+40394
+1320
 2227
-15743
-1691
-13961
-120386
-119422
-60665
-110475
-58757
-21477
-8947
-61454
-110120
-57968
+15742
+1685
+13955
+108990
+108028
+59328
+99083
+48700
+16447
+8945
+51064
+98726
+56964
 15789
 9302
-56688
-107915
-62734
-23133
-11507
-597110
-1054362
-788483
-3942415
-5271810
+51322
+101549
+56706
+18105
+6479
+540140
+690620
+446559
+2232795
+3453100
 
 gpu.c:up_end
 # Func Hash:
@@ -1728,7 +2323,7 @@ gpu.c:up_end
 
 gpu.c:up_word
 # Func Hash:
-1120858432432507567
+5732544450859895471
 # Num Counters:
 6
 # Counter Values:
@@ -1745,7 +2340,7 @@ gpu.c:vert_col
 # Num Counters:
 1
 # Counter Values:
-8871647
+9071871
 
 gpu.c:vert_xy
 # Func Hash:
@@ -1753,7 +2348,7 @@ gpu.c:vert_xy
 # Num Counters:
 1
 # Counter Values:
-8871647
+9071871
 
 gpu.c:vram_at
 # Func Hash:
@@ -1770,12 +2365,12 @@ gpu.c:wait_for_it
 3
 # Counter Values:
 8265
-69
-69
+73
+73
 
 gpu.c:whole_screen
 # Func Hash:
-1108697955226063359
+13790834505901380095
 # Num Counters:
 11
 # Counter Values:
@@ -1793,31 +2388,33 @@ gpu.c:whole_screen
 
 gpu.c:work_off
 # Func Hash:
-718339511086047806
+13400476061761364542
 # Num Counters:
 7
 # Counter Values:
 2
-2490097
-2449564
-69
-8410
-69
-40397
+2539763
+2501047
+73
+44962
+73
+38505
 
 gpu_commit
 # Func Hash:
-172203271599509397
+11355399259641116998
 # Num Counters:
-11
+13
 # Counter Values:
 8000
 4000
-1384068
-1384068
-1378140
+1435119
+1435119
+1428412
+1408944
 560
 6
+779
 1321
 1556
 3051
@@ -1825,11 +2422,11 @@ gpu_commit
 
 gpu_display
 # Func Hash:
-468567730694219552
+10844861272155842336
 # Num Counters:
 8
 # Counter Values:
-5321
+8017
 0
 0
 0
@@ -1840,7 +2437,7 @@ gpu_display
 
 gpu_dma
 # Func Hash:
-622036867976782581
+6386644391011017461
 # Num Counters:
 8
 # Counter Values:
@@ -1855,11 +2452,11 @@ gpu_dma
 
 gpu_gp0
 # Func Hash:
-520725518425245945
+1673647023032092921
 # Num Counters:
 11
 # Counter Values:
-43342976
+43796672
 18161188
 0
 0
@@ -1868,12 +2465,12 @@ gpu_gp0
 0
 0
 0
-3063421
-3063421
+3115853
+3115853
 
 gpu_gp1
 # Func Hash:
-812860340120967036
+6577467863155201916
 # Num Counters:
 19
 # Counter Values:
@@ -1903,11 +2500,11 @@ gpu_is_pal
 # Num Counters:
 1
 # Counter Values:
-6951178
+6951162
 
 gpu_read
 # Func Hash:
-844839174976959821
+4303603688797500749
 # Num Counters:
 7
 # Counter Values:
@@ -1937,14 +2534,14 @@ gpu_set_backend
 
 gpu_stat
 # Func Hash:
-340723155654462032
+10717016697116084816
 # Num Counters:
 8
 # Counter Values:
-3510350
+3510342
 806460
 928726
-1755132
+1755242
 0
 0
 0
@@ -1972,7 +2569,7 @@ gte.c:chk44
 # Num Counters:
 3
 # Counter Values:
-110455497
+52571472
 0
 0
 
@@ -1982,8 +2579,8 @@ gte.c:colour_mul
 # Num Counters:
 2
 # Counter Values:
-1368845
-4106535
+466148
+1398444
 
 gte.c:divide
 # Func Hash:
@@ -1991,8 +2588,8 @@ gte.c:divide
 # Num Counters:
 3
 # Counter Values:
-7408882
-1909487
+3532969
+482609
 0
 
 gte.c:get_v
@@ -2001,8 +2598,8 @@ gte.c:get_v
 # Num Counters:
 2
 # Counter Values:
-10308915
-1790165
+5530305
+887468
 
 gte.c:interp
 # Func Hash:
@@ -2028,7 +2625,7 @@ gte.c:mac_ir
 # Num Counters:
 1
 # Counter Values:
-26375361
+8790735
 
 gte.c:mat
 # Func Hash:
@@ -2036,8 +2633,8 @@ gte.c:mat
 # Num Counters:
 2
 # Counter Values:
-94202424
-41235660
+49881795
+22169208
 
 gte.c:mul_mv
 # Func Hash:
@@ -2045,20 +2642,20 @@ gte.c:mul_mv
 # Num Counters:
 3
 # Counter Values:
-2900033
-8700099
-4917408
+1997336
+5992008
+2209317
 
 gte.c:nccx
 # Func Hash:
-487430790713283035
+15475410350602293723
 # Num Counters:
 4
 # Counter Values:
-1368845
+466148
 466148
 0
-4106535
+1398444
 
 gte.c:push_rgb
 # Func Hash:
@@ -2066,7 +2663,7 @@ gte.c:push_rgb
 # Num Counters:
 1
 # Counter Values:
-1671819
+769122
 
 gte.c:push_sz
 # Func Hash:
@@ -2074,7 +2671,7 @@ gte.c:push_sz
 # Num Counters:
 1
 # Counter Values:
-7408882
+3532969
 
 gte.c:rtp
 # Func Hash:
@@ -2082,28 +2679,28 @@ gte.c:rtp
 # Num Counters:
 12
 # Counter Values:
-7408882
-22226646
+3532969
+10598907
 18172
-7402501
-7390710
+3526588
+3514797
 0
 6381
 11791
-7408882
-7408882
-7408882
-7408882
+3532969
+3532969
+3532969
+3532969
 
 gte.c:sat
 # Func Hash:
-199693030930753860
+1352614535537600836
 # Num Counters:
 3
 # Counter Values:
-34650985
-7144121
-1857455
+16439242
+3008473
+635000
 
 gte.c:set_ir
 # Func Hash:
@@ -2111,10 +2708,10 @@ gte.c:set_ir
 # Num Counters:
 4
 # Counter Values:
-41193125
-20478090
-157215
-8577761
+15856673
+4314576
+148153
+129522
 
 gte.c:set_mac
 # Func Hash:
@@ -2122,7 +2719,7 @@ gte.c:set_mac
 # Num Counters:
 1
 # Counter Values:
-26375361
+8790735
 
 gte.c:set_mac0
 # Func Hash:
@@ -2130,27 +2727,48 @@ gte.c:set_mac0
 # Num Counters:
 3
 # Counter Values:
-27340040
-18461
+12402156
+18457
 10530
+
+gte.c:within
+# Func Hash:
+406172508
+# Num Counters:
+3
+# Counter Values:
+19379390
+1917798
+1089821
+
+gte_corner
+# Func Hash:
+3720935874384974162
+# Num Counters:
+4
+# Counter Values:
+3875878
+11627634
+2449026
+2449026
 
 gte_ctc2
 # Func Hash:
-944973967973631931
+2097895472580478907
 # Num Counters:
 17
 # Counter Values:
-7361412
-3066569
-3382784
-3066569
-3984453
+3257510
+1897748
+2089985
+1897748
+1173350
 5841
 5825
-7361412
-764385
+3257510
+333452
 24708
-35967
+13495
 4
 4
 4
@@ -2158,13 +2776,26 @@ gte_ctc2
 0
 0
 
+gte_lens
+# Func Hash:
+14076383589654183973
+# Num Counters:
+6
+# Counter Values:
+11997
+107973
+35991
+0
+35991
+35991
+
 gte_mfc2
 # Func Hash:
-480129986238307144
+3938894500058848072
 # Num Counters:
 21
 # Counter Values:
-36277059
+12143983
 0
 0
 0
@@ -2177,14 +2808,14 @@ gte_mfc2
 0
 0
 0
-4629021
+753143
 0
 0
 0
 0
 0
 0
-29774319
+9517121
 
 gte_mtc2
 # Func Hash:
@@ -2192,8 +2823,8 @@ gte_mtc2
 # Num Counters:
 20
 # Counter Values:
-50845222
-50845222
+18283310
+18283310
 0
 0
 0
@@ -2203,29 +2834,29 @@ gte_mtc2
 0
 0
 281156
-5723246
-5723246
-5723246
+764401
+764401
+764401
 0
 0
 0
 0
 0
-32712379
+15027002
 
 gte_op
 # Func Hash:
-648178613054940710
+11024472154516563494
 # Num Counters:
 39
 # Counter Values:
-19355390
-19355390
-7408882
+7210487
+7210487
+3532969
 0
-5113394
-2944899
-474063
+1803249
+1020188
+359
 0
 0
 0
@@ -2244,12 +2875,12 @@ gte_op
 0
 0
 0
-902697
 0
 0
 0
-3622192
-10866576
+0
+39748
+119244
 0
 0
 179294
@@ -2257,21 +2888,21 @@ gte_op
 0
 0
 0
-5675495
+700606
 
 guest_call
 # Func Hash:
-20657394830252051
+2326500404043946003
 # Num Counters:
 7
 # Counter Values:
-42583
-42579
-42583
-42579
-42583
-42583
-42579
+43646
+43642
+43646
+43642
+43646
+43646
+43642
 
 headless.c:audio
 # Func Hash:
@@ -2279,13 +2910,13 @@ headless.c:audio
 # Num Counters:
 3
 # Counter Values:
-221336
-14165504
+221337
+14165568
 0
 
 headless.c:load_script
 # Func Hash:
-1114337748224420940
+18408160317327125580
 # Num Counters:
 9
 # Counter Values:
@@ -2311,13 +2942,17 @@ headless.c:pad_button_by_name
 
 headless.c:vblank
 # Func Hash:
-404014798092690993
+10523722945037809172
 # Num Counters:
-19
+23
 # Counter Values:
 8000
 4000
 16000
+0
+0
+0
+0
 0
 0
 0
@@ -2337,7 +2972,7 @@ headless.c:vblank
 
 headless_init
 # Func Hash:
-582147468996164041
+13264284019671480777
 # Num Counters:
 8
 # Counter Values:
@@ -2346,7 +2981,7 @@ headless_init
 1
 17
 0
-0
+1
 0
 4
 
@@ -2363,70 +2998,70 @@ headless_report
 
 hooks.c:hooked
 # Func Hash:
-675641340046062330
+7593170367687144186
 # Num Counters:
 18
 # Counter Values:
-4676
-4676
-1560
+8560
+8560
+5444
+1558
+0
+1558
+7002
+7002
+1558
+1558
+1558
 1558
 0
 1558
 3118
-3118
-1558
-1558
-1558
-1558
-0
-1558
-2
-3116
-3116
-3116
+3884
+3884
+3884
 
 hooks.c:install
 # Func Hash:
-214356248208028284
+8284806780455957116
 # Num Counters:
 6
 # Counter Values:
-8
-8
+16
+16
 0
+16
 8
-4
 0
 
 hooks.c:returned
 # Func Hash:
-391707598464215226
+15379687158353225914
 # Num Counters:
 5
 # Counter Values:
-3116
+3884
 0
-3116
-3116
-3116
+3884
+3884
+3884
 
 hooks_add
 # Func Hash:
-1107820755336553072
+2260742259943400048
 # Num Counters:
 6
 # Counter Values:
-16
+28
 2
 0
 0
-16
-16
+28
+28
 
 hooks_image
 # Func Hash:
-679893132312840168
+2985736141526534120
 # Num Counters:
 11
 # Counter Values:
@@ -2437,10 +3072,10 @@ hooks_image
 0
 6
 1536
-48
-8
+84
+16
 131762
-0
+4
 
 host_audio
 # Func Hash:
@@ -2448,7 +3083,7 @@ host_audio
 # Num Counters:
 1
 # Counter Values:
-221336
+221337
 
 host_poll
 # Func Hash:
@@ -2456,7 +3091,7 @@ host_poll
 # Num Counters:
 2
 # Counter Values:
-365868
+365876
 0
 
 host_vblank
@@ -2478,7 +3113,7 @@ hw.c:dma_done
 
 hw.c:dma_event
 # Func Hash:
-679805686014273155
+1832727190621120131
 # Num Counters:
 11
 # Counter Values:
@@ -2496,7 +3131,7 @@ hw.c:dma_event
 
 hw.c:dma_rd
 # Func Hash:
-1034796145505373321
+5646482163932761225
 # Num Counters:
 8
 # Counter Values:
@@ -2511,7 +3146,7 @@ hw.c:dma_rd
 
 hw.c:dma_start
 # Func Hash:
-771905423872488662
+4230669937693029590
 # Num Counters:
 22
 # Counter Values:
@@ -2540,7 +3175,7 @@ hw.c:dma_start
 
 hw.c:dma_wr
 # Func Hash:
-325276854673929457
+17619099423776634097
 # Num Counters:
 14
 # Counter Values:
@@ -2586,8 +3221,8 @@ hw.c:irq_ready
 # Num Counters:
 3
 # Counter Values:
-365868
-103157
+365876
+103133
 20274
 
 hw.c:line_cycles_q16
@@ -2596,77 +3231,77 @@ hw.c:line_cycles_q16
 # Num Counters:
 2
 # Counter Values:
-6935170
-6935170
+6935154
+6935154
 
 hw.c:new_slice
 # Func Hash:
-744509995600861199
+8814960527848790031
 # Num Counters:
 8
 # Counter Values:
-368994
-2582958
-473553
+369002
+2583014
+473430
 0
 0
 0
-178386
-368974
+178388
+368983
 
 hw.c:run_due
 # Func Hash:
-111603389013868701
+7029132416654950557
 # Num Counters:
 17
 # Counter Values:
-365868
-705022
-4935154
-339260
-339389
-235
-129
-365868
-339154
+365876
+705031
+4935217
+339256
+339378
+223
+122
+365876
+339155
 8000
 5316
 10236
 77820
-221336
+221337
 16446
 0
 0
 
 hw.c:ticks_at
 # Func Hash:
-715062318787643907
+5326748337215031811
 # Num Counters:
 6
 # Counter Values:
-9892216
-2965042
+9892193
+2965035
 0
 8
-6927166
+6927150
 0
 
 hw.c:timer_rd
 # Func Hash:
-551892748232484573
+13234029298907801309
 # Num Counters:
 6
 # Counter Values:
-9892194
+9892171
 0
 0
-8454214
-1418046
-19934
+8454193
+1418041
+19937
 
 hw.c:timer_schedule
 # Func Hash:
-734465202906833010
+3040308212120526962
 # Num Counters:
 16
 # Counter Values:
@@ -2689,29 +3324,29 @@ hw.c:timer_schedule
 
 hw.c:timer_sync
 # Func Hash:
-939664962511260162
+18233487531613964802
 # Num Counters:
 15
 # Counter Values:
-9892206
-6724585
-10428
-10430
-3157193
-9495
+9892183
+6724566
+10431
+10433
+3157186
+9511
 9471
-9495
+9511
 0
-3167621
+3167617
 9471
 0
-9495
+9511
 0
 0
 
 hw.c:timer_wr
 # Func Hash:
-1015968629017452963
+13698105179692769699
 # Num Counters:
 6
 # Counter Values:
@@ -2737,9 +3372,9 @@ image_find
 # Num Counters:
 3
 # Counter Values:
-26
-70
-26
+47118
+141344
+47118
 
 image_resident
 # Func Hash:
@@ -2747,9 +3382,9 @@ image_resident
 # Num Counters:
 3
 # Counter Values:
-14
-28
-14
+23524
+70558
+23524
 
 images.c:fnv
 # Func Hash:
@@ -2762,7 +3397,7 @@ images.c:fnv
 
 images.c:map
 # Func Hash:
-232828637372300523
+3691593151192841451
 # Num Counters:
 16
 # Counter Values:
@@ -2811,6 +3446,31 @@ images.c:unmap
 131762
 4
 
+images_disc
+# Func Hash:
+24
+# Num Counters:
+1
+# Counter Values:
+4
+
+images_find_disc
+# Func Hash:
+11483359220517617577
+# Num Counters:
+10
+# Counter Values:
+2
+2
+2
+0
+0
+0
+0
+0
+0
+0
+
 images_init
 # Func Hash:
 18129
@@ -2822,7 +3482,7 @@ images_init
 
 images_is_entry
 # Func Hash:
-1124334305517590193
+10347706342372366001
 # Num Counters:
 4
 # Counter Values:
@@ -2833,7 +3493,7 @@ images_is_entry
 
 images_refresh
 # Func Hash:
-91643198575369622
+10467936740036992406
 # Num Counters:
 11
 # Counter Values:
@@ -2851,7 +3511,7 @@ images_refresh
 
 interp.c:rd32
 # Func Hash:
-315372687521828738
+4927058705949216642
 # Num Counters:
 3
 # Counter Values:
@@ -2861,7 +3521,7 @@ interp.c:rd32
 
 interp.c:rs_step_delay
 # Func Hash:
-951729249994069550
+4410493763814610478
 # Num Counters:
 68
 # Counter Values:
@@ -2936,51 +3596,51 @@ interp.c:rs_step_delay
 
 io_rd16
 # Func Hash:
-1066598144241400761
+11442891685703023545
 # Num Counters:
 10
 # Counter Values:
-8673176
+8697165
 150009
 150009
 150009
-5208951
-8318345
-5208951
+5208953
+8318340
+5208953
 0
 0
 0
 
 io_rd32
 # Func Hash:
-486359008631126848
+2792202017844820800
 # Num Counters:
 34
 # Counter Values:
-15802739
-1032390
-15802739
-1032390
-14770349
-14770349
-14770349
+15799589
+1029274
+15799589
+1029274
+14770315
+14770315
+14770315
 1038
 0
 0
 0
-1132237
+1132234
 103030
 130986
-13534044
+13534013
 130986
-9892194
-13403058
-9892194
+9892171
+13403027
+9892171
 0
-3510864
+3510856
 0
 206
-3510350
+3510342
 308
 308
 308
@@ -2994,7 +3654,7 @@ io_rd32
 
 io_rd8
 # Func Hash:
-1066598144241400761
+11442891685703023545
 # Num Counters:
 10
 # Counter Values:
@@ -3011,7 +3671,7 @@ io_rd8
 
 io_wr16
 # Func Hash:
-180339547340686884
+12862476098016003620
 # Num Counters:
 18
 # Counter Values:
@@ -3036,14 +3696,14 @@ io_wr16
 
 io_wr32
 # Func Hash:
-667467510516189126
+1820389015123036102
 # Num Counters:
 31
 # Counter Values:
-14479312
-14044434
-14479312
-14044434
+1292971
+858093
+1292971
+858093
 434878
 434878
 434878
@@ -3074,7 +3734,7 @@ io_wr32
 
 io_wr8
 # Func Hash:
-1143484924414507340
+18437307493517211980
 # Num Counters:
 16
 # Counter Values:
@@ -3106,20 +3766,20 @@ irq_raise
 
 json.c:members
 # Func Hash:
-371695772593210102
+10747989314054832886
 # Num Counters:
 11
 # Counter Values:
-2292
-0
-10440
-2442
-0
-0
+2364
+2
+10678
+2538
 0
 0
-8148
-2292
+0
+0
+8316
+2362
 0
 
 json.c:skip
@@ -3128,28 +3788,28 @@ json.c:skip
 # Num Counters:
 4
 # Counter Values:
-36062
-13778
-49836
-13778
+36948
+14208
+51150
+14208
 
 json.c:string
 # Func Hash:
-331049694284748563
+13013186244960065299
 # Num Counters:
 23
 # Counter Values:
-4290
-25332
-29622
-25332
+4438
+26270
+30708
+26270
 2
 2
 2
 0
 0
-25332
-25330
+26270
+26268
 0
 0
 0
@@ -3165,23 +3825,23 @@ json.c:string
 
 json.c:value
 # Func Hash:
-1109693061072667717
+6874300584106902597
 # Num Counters:
 15
 # Counter Values:
-10444
+10684
 0
 0
-538
-1754
-1848
+566
+1798
+1900
 6
 0
 0
-6298
-6298
-6298
-6298
+6414
+6414
+6414
+6414
 0
 0
 
@@ -3191,10 +3851,10 @@ json_find
 # Num Counters:
 4
 # Counter Values:
-9062
-3296
-3296
-3296
+9400
+3428
+3428
+3428
 
 json_free
 # Func Hash:
@@ -3202,31 +3862,59 @@ json_free
 # Num Counters:
 2
 # Counter Values:
-10396
-10392
+10632
+10628
 
 json_get
 # Func Hash:
-959519128684061675
+9029969660931990507
 # Num Counters:
 6
 # Counter Values:
-9734
-9652
-9652
-9652
-35698
-3584
+10114
+10046
+10046
+10046
+36860
+3748
+
+json_number_in
+# Func Hash:
+11178415629
+# Num Counters:
+3
+# Counter Values:
+1626
+1568
+510
+
+json_numbers
+# Func Hash:
+13793875182538269941
+# Num Counters:
+10
+# Counter Values:
+3416
+10220
+2560
+2560
+2560
+10220
+10220
+0
+2356
+2356
 
 json_parse
 # Func Hash:
-791334222900712144
+13606815573622147572
 # Num Counters:
-7
+8
 # Counter Values:
-4
+6
 0
-4
+6
+0
 0
 0
 0
@@ -3238,14 +3926,14 @@ json_str
 # Num Counters:
 2
 # Counter Values:
-3632
-1348
+3762
+1426
 
 main
 # Func Hash:
-423918622036270270
+15208589737625272248
 # Num Counters:
-61
+70
 # Counter Values:
 2
 31
@@ -3290,14 +3978,23 @@ main
 0
 0
 0
-2
+0
+0
+0
 0
 0
 0
 2
+0
+0
+0
+2
 2
 0
 0
+0
+0
+2
 0
 2
 0
@@ -3311,7 +4008,7 @@ main
 
 main.c:boot
 # Func Hash:
-459968138839835667
+13142104689515152403
 # Num Counters:
 11
 # Counter Values:
@@ -3329,7 +4026,7 @@ main.c:boot
 
 mdec.c:block
 # Func Hash:
-1131072466492677758
+10354444503347453566
 # Num Counters:
 22
 # Counter Values:
@@ -3358,7 +4055,7 @@ mdec.c:block
 
 mdec.c:decode_all
 # Func Hash:
-1042740408111303255
+3348583417324997207
 # Num Counters:
 27
 # Counter Values:
@@ -3403,7 +4100,7 @@ mdec.c:emit
 
 mdec.c:feed
 # Func Hash:
-1045999792990291117
+16033979352879301805
 # Num Counters:
 15
 # Counter Values:
@@ -3469,7 +4166,7 @@ mdec_dma_out
 
 mdec_rd
 # Func Hash:
-292458443525379867
+11821673489593849627
 # Num Counters:
 5
 # Counter Values:
@@ -3507,15 +4204,15 @@ modfiles.c:bcd
 
 modfiles.c:latin1
 # Func Hash:
-247635473306980736
+14082693528589144448
 # Num Counters:
 10
 # Counter Values:
-312
-7642
-7642
-7642
-7586
+332
+7902
+7902
+7902
+7846
 56
 56
 56
@@ -3524,12 +4221,12 @@ modfiles.c:latin1
 
 modfiles.c:open_index
 # Func Hash:
-196146038377530796
+11725361084446000556
 # Num Counters:
 9
 # Counter Values:
-312
-310
+332
+330
 0
 2
 2
@@ -3540,7 +4237,7 @@ modfiles.c:open_index
 
 modfiles.c:pack_some
 # Func Hash:
-871368781177745832
+6635976304211980712
 # Num Counters:
 10
 # Counter Values:
@@ -3565,11 +4262,11 @@ modfiles.c:sector_address
 
 modfiles.c:set_text
 # Func Hash:
-999637359245246466
+8157614539528628258
 # Num Counters:
-28
+35
 # Counter Values:
-312
+332
 10
 10
 10
@@ -3577,30 +4274,37 @@ modfiles.c:set_text
 0
 10
 10
-8485720
-312
 0
-5316
-5316
-5316
-25752
-26064
-25752
-614
-1550
-2164
-1550
-15850
-16464
-646
-614
 0
-302
+8741494
+332
+0
+5654
+5654
+5654
+28448
+28780
+28448
+794
+1952
+2726
+1952
+17824
+18598
+806
+774
+0
+20
+20
+20
+462
+20
+0
 0
 
 modfiles_finish
 # Func Hash:
-256300347601076142
+17550122916703780782
 # Num Counters:
 13
 # Counter Values:
@@ -3620,41 +4324,48 @@ modfiles_finish
 
 modfiles_text
 # Func Hash:
-191304267979670487
+13070329570205894703
 # Num Counters:
-16
+17
 # Counter Values:
-312
+332
 0
-312
 0
-312
-312
-312
-312
-312
-312
-1560
-1248
-1560
-1248
+332
+0
+332
+332
+332
+332
+332
+332
+1660
+1328
+1660
+1328
 0
 0
 
 mods.c:add_mod
 # Func Hash:
-102887279226713813
+14566530903985241675
 # Num Counters:
-17
+23
 # Counter Values:
 2
 0
 0
 0
+0
+0
+0
+0
 2
 2
 2
 2
+0
+0
 0
 0
 0
@@ -3667,12 +4378,15 @@ mods.c:add_mod
 
 mods.c:find_code
 # Func Hash:
-587666204783254988
+7140988420185608620
 # Num Counters:
-6
+9
 # Counter Values:
 2
 2
+0
+0
+0
 0
 0
 0
@@ -3680,16 +4394,27 @@ mods.c:find_code
 
 mods.c:has
 # Func Hash:
-246291478488385278
+11775506524556855038
 # Num Counters:
 6
 # Counter Values:
 2
 0
+2
 0
 0
 0
-0
+
+mods.c:is_image
+# Func Hash:
+26028336794
+# Num Counters:
+4
+# Counter Values:
+49796
+48472
+48472
+47148
 
 mods.c:list
 # Func Hash:
@@ -3701,7 +4426,7 @@ mods.c:list
 
 mods.c:load_code
 # Func Hash:
-414775776602901704
+2720618785816595656
 # Num Counters:
 6
 # Counter Values:
@@ -3714,7 +4439,7 @@ mods.c:load_code
 
 mods.c:missing
 # Func Hash:
-424089094855731399
+3882853608676272327
 # Num Counters:
 9
 # Counter Values:
@@ -3723,6 +4448,18 @@ mods.c:missing
 0
 0
 0
+0
+0
+0
+0
+
+mods.c:moved
+# Func Hash:
+18583740842847
+# Num Counters:
+5
+# Counter Values:
+24898
 0
 0
 0
@@ -3750,7 +4487,7 @@ mods.c:option_on
 
 mods.c:option_value
 # Func Hash:
-547832184463658531
+15535811744352669219
 # Num Counters:
 35
 # Counter Values:
@@ -3792,14 +4529,15 @@ mods.c:option_value
 
 mods.c:read_files
 # Func Hash:
-156741082584604467
+2339936554305541445
 # Num Counters:
-17
+18
 # Counter Values:
 2
 4
 0
 4
+0
 0
 0
 0
@@ -3816,20 +4554,22 @@ mods.c:read_files
 
 mods.c:read_json
 # Func Hash:
-856
+3523416
 # Num Counters:
-2
+3
 # Counter Values:
-2
-2
+4
+0
+4
 
 mods.c:read_patches
 # Func Hash:
-939002950504377548
+2599763893260179060
 # Num Counters:
-26
+27
 # Counter Values:
 2
+0
 0
 0
 0
@@ -3856,16 +4596,30 @@ mods.c:read_patches
 0
 0
 
+mods.c:resolve
+# Func Hash:
+5448981895184305466
+# Num Counters:
+6
+# Counter Values:
+24898
+0
+23574
+26
+24898
+26
+
 mods.c:scan
 # Func Hash:
-22065034974196118
+14994607997625222844
 # Num Counters:
-15
+16
 # Counter Values:
 2
 0
 0
 0
+2
 0
 2
 4
@@ -3878,9 +4632,37 @@ mods.c:scan
 0
 0
 
+mods.c:twin
+# Func Hash:
+3066250597104704506
+# Num Counters:
+12
+# Counter Values:
+26
+0
+8
+9546
+9546
+9546
+9528
+9546
+18
+18
+0
+0
+
+mods_address
+# Func Hash:
+1549
+# Num Counters:
+2
+# Counter Values:
+24898
+23574
+
 mods_disc_sector
 # Func Hash:
-1047945429551230444
+5659631447978618348
 # Num Counters:
 15
 # Counter Values:
@@ -3902,7 +4684,7 @@ mods_disc_sector
 
 mods_frame
 # Func Hash:
-176726280239308239
+4788412298666696143
 # Num Counters:
 9
 # Counter Values:
@@ -3918,7 +4700,7 @@ mods_frame
 
 mods_image_event
 # Func Hash:
-13558550843545542
+6931087578484627398
 # Num Counters:
 6
 # Counter Values:
@@ -3931,7 +4713,7 @@ mods_image_event
 
 mods_init
 # Func Hash:
-992699230725307918
+5604385249152695822
 # Num Counters:
 24
 # Counter Values:
@@ -3988,13 +4770,105 @@ mods_music_sector
 0
 0
 
+native.c:check
+# Func Hash:
+522822801
+# Num Counters:
+2
+# Counter Values:
+12
+0
+
+native.c:look
+# Func Hash:
+6102082175620201979
+# Num Counters:
+22
+# Counter Values:
+12
+7384
+130
+76
+146
+8
+3048
+6366
+4052
+78
+4
+82
+2970
+2966
+2748
+670
+1304
+670
+5718
+90
+0
+28
+
+native.c:place
+# Func Hash:
+1549
+# Num Counters:
+2
+# Counter Values:
+23546
+24
+
+native.c:rd32
+# Func Hash:
+4927058705949216642
+# Num Counters:
+3
+# Counter Values:
+7412
+7412
+0
+
+native_map
+# Func Hash:
+17776073661228964896
+# Num Counters:
+4
+# Counter Values:
+6
+36
+24
+0
+
+native_pause
+# Func Hash:
+153015096858
+# Num Counters:
+4
+# Counter Values:
+28162
+0
+0
+0
+
+native_plain
+# Func Hash:
+12367765248479870099
+# Num Counters:
+6
+# Counter Values:
+23510
+23510
+23510
+23510
+0
+23510
+
 nsvgCreateRasterizer
 # Func Hash:
 46130436341848
 # Num Counters:
 3
 # Counter Values:
-40
+38
 0
 0
 
@@ -4004,23 +4878,23 @@ nsvgDelete
 # Num Counters:
 3
 # Counter Values:
-898
-449
-6128
+924
+462
+6170
 
 nsvgDeleteRasterizer
 # Func Hash:
-187455520312432373
+17481278089415137013
 # Num Counters:
 7
 # Counter Values:
-40
+38
 0
-64
-40
-40
+67
+38
+38
 0
-40
+38
 
 nsvgParse
 # Func Hash:
@@ -4028,49 +4902,49 @@ nsvgParse
 # Num Counters:
 2
 # Counter Values:
-449
+462
 0
 
 nsvgRasterize
 # Func Hash:
-1072824050077180394
+16060803609966191082
 # Num Counters:
 19
 # Counter Values:
-293
-41
+306
+39
 0
-108648
-5976
+108047
+6018
 8
-17904
-5720
-5968
-5720
-568112
-5720
-1154
-1155
-1154
-5968
-1155
-176461
-1154
+18026
+5749
+6009
+5749
+570778
+5747
+1163
+1164
+1163
+6009
+1164
+176786
+1163
 
 nsvg__parseXML
 # Func Hash:
-305010689594698032
+2610853698808391984
 # Num Counters:
 8
 # Counter Values:
-449
-2242570
-24328
-24328
-24328
-24329
-24329
-24329
+462
+2234792
+24386
+24386
+24386
+24391
+24391
+24391
 
 online_failed
 # Func Hash:
@@ -4083,13 +4957,12 @@ online_failed
 
 online_init
 # Func Hash:
-914157925748058488
+2840144544996748747
 # Num Counters:
-13
+12
 # Counter Values:
 2
 2
-0
 0
 0
 0
@@ -4103,13 +4976,15 @@ online_init
 
 online_option
 # Func Hash:
-613661810003202958
+16502961560713743430
 # Num Counters:
-18
+20
 # Counter Values:
 23
 0
 2
+0
+0
 0
 0
 0
@@ -4132,13 +5007,13 @@ online_poll
 # Num Counters:
 3
 # Counter Values:
-365868
-365868
+365876
+365876
 0
 
 online_report
 # Func Hash:
-1027274519184629996
+18321097088287334636
 # Num Counters:
 4
 # Counter Values:
@@ -4149,7 +5024,7 @@ online_report
 
 online_vblank
 # Func Hash:
-1142971934786938753
+13825108485462255489
 # Num Counters:
 21
 # Counter Values:
@@ -4177,7 +5052,7 @@ online_vblank
 
 overlay_prepare
 # Func Hash:
-980841507820428448
+14815899563102592160
 # Num Counters:
 35
 # Counter Values:
@@ -4219,9 +5094,9 @@ overlay_prepare
 
 own_mods
 # Func Hash:
-912289089499905751
+5515124409165342339
 # Num Counters:
-7
+8
 # Counter Values:
 2
 0
@@ -4230,10 +5105,11 @@ own_mods
 2
 6
 0
+0
 
 play.c:change
 # Func Hash:
-120961521343880859
+15108941081232891547
 # Num Counters:
 26
 # Counter Values:
@@ -4266,7 +5142,7 @@ play.c:change
 
 play.c:cycles
 # Func Hash:
-1115902375933132211
+2268823880539979187
 # Num Counters:
 22
 # Counter Values:
@@ -4295,7 +5171,7 @@ play.c:cycles
 
 play.c:decode
 # Func Hash:
-524857165093909225
+3983621678914450153
 # Num Counters:
 102
 # Counter Values:
@@ -4404,13 +5280,13 @@ play.c:decode
 
 play.c:holds
 # Func Hash:
-655929369579561551
+12185144415648031311
 # Num Counters:
 8
 # Counter Values:
-15104
+15102
 0
-15104
+15102
 0
 0
 0
@@ -4433,7 +5309,7 @@ play.c:is_jump
 
 play.c:is_load
 # Func Hash:
-47669451428241748
+17341492020530946388
 # Num Counters:
 19
 # Counter Values:
@@ -4459,37 +5335,37 @@ play.c:is_load
 
 play.c:rd16
 # Func Hash:
-315372687521828738
+4927058705949216642
 # Num Counters:
 3
 # Counter Values:
-82894081
-40725177
-33495728
+45578120
+32479986
+4568927
 
 play.c:rd32
 # Func Hash:
-315372687521828738
+4927058705949216642
 # Num Counters:
 3
 # Counter Values:
-644828131
-232342331
-400011444
+473836659
+194907680
+267144272
 
 play.c:rd8
 # Func Hash:
-315372687521828738
+4927058705949216642
 # Num Counters:
 3
 # Counter Values:
-18600502
-17093885
-1364012
+16017056
+14699669
+1174782
 
 play.c:reads
 # Func Hash:
-313339963692092038
+4925025982119479942
 # Num Counters:
 50
 # Counter Values:
@@ -4550,7 +5426,7 @@ play.c:rs_div
 # Num Counters:
 6
 # Counter Values:
-795305
+675863
 0
 0
 0
@@ -4572,7 +5448,7 @@ play.c:rs_lwl
 # Num Counters:
 1
 # Counter Values:
-1052136
+568282
 
 play.c:rs_lwr
 # Func Hash:
@@ -4580,7 +5456,7 @@ play.c:rs_lwr
 # Num Counters:
 2
 # Counter Values:
-1052136
+568282
 148622
 
 play.c:rs_mult
@@ -4589,7 +5465,7 @@ play.c:rs_mult
 # Num Counters:
 1
 # Counter Values:
-18384590
+8667640
 
 play.c:rs_multu
 # Func Hash:
@@ -4605,8 +5481,8 @@ play.c:rs_swl
 # Num Counters:
 2
 # Counter Values:
-1643462
-1356644
+1159608
+872790
 
 play.c:rs_swr
 # Func Hash:
@@ -4614,17 +5490,8 @@ play.c:rs_swr
 # Num Counters:
 2
 # Counter Values:
-1643462
+1159608
 286818
-
-play.c:rs_track_place
-# Func Hash:
-1549
-# Num Counters:
-2
-# Counter Values:
-5833529
-5265795
 
 play.c:rs_wide_limit
 # Func Hash:
@@ -4632,8 +5499,8 @@ play.c:rs_wide_limit
 # Num Counters:
 2
 # Counter Values:
-437298
-437298
+425294
+425294
 
 play.c:rs_wide_x
 # Func Hash:
@@ -4641,11 +5508,11 @@ play.c:rs_wide_x
 # Num Counters:
 1
 # Counter Values:
-17509403
+3561923
 
 play.c:slots_first
 # Func Hash:
-369843220857137516
+3828607734677678444
 # Num Counters:
 25
 # Counter Values:
@@ -4677,29 +5544,29 @@ play.c:slots_first
 
 play.c:step
 # Func Hash:
-162410765169840128
+1315332269776687104
 # Num Counters:
 127
 # Counter Values:
-49249429
+25423890
 7892
-49242069
-49241537
-49242069
-49242069
-49249429
+25416530
+25415998
+25416530
+25416530
+25423890
 36
-2188096
+539990
 0
-14086446
+13613562
 0
-6472660
+841193
 0
-4450016
+414187
 0
-135949
+91768
 0
-919833
+756149
 0
 300
 0
@@ -4715,13 +5582,13 @@ play.c:step
 0
 0
 0
-1095649
+732679
 0
 0
-1049542
+1048586
 0
-9914
-174216
+9924
+10532
 0
 0
 8124
@@ -4729,23 +5596,23 @@ play.c:step
 0
 19962
 0
-302675
+302673
 0
-4281229
+112809
 0
 74436
 0
-975811
+965624
 0
-5806787
+763573
 0
 214
 0
 3575636
 0
-3301640
+1294565
 0
-214203
+141323
 0
 0
 0
@@ -4815,21 +5682,21 @@ play.c:tag_rd
 # Num Counters:
 4
 # Counter Values:
-714404644
-263670781
-429586331
-1022247
+512149923
+222616013
+269219996
+188661
 
 play.c:tag_wr
 # Func Hash:
-303665417523493896
+17597487986626198536
 # Num Counters:
 4
 # Counter Values:
-264731505
-43822037
-206181842
-13892396
+196013806
+38065971
+157065946
+46659
 
 play.c:target
 # Func Hash:
@@ -4844,7 +5711,7 @@ play.c:target
 
 play.c:waits
 # Func Hash:
-515251298994959380
+17809073868097664020
 # Num Counters:
 45
 # Counter Values:
@@ -4908,9 +5775,9 @@ play.c:wr16
 # Num Counters:
 3
 # Counter Values:
-27731900
-9709635
-17621907
+15099139
+9688283
+5010498
 
 play.c:wr32
 # Func Hash:
@@ -4918,9 +5785,9 @@ play.c:wr32
 # Num Counters:
 3
 # Counter Values:
-240286529
-35746850
-190212411
+183233883
+30012136
+152740216
 
 play.c:wr8
 # Func Hash:
@@ -4928,9 +5795,9 @@ play.c:wr8
 # Num Counters:
 3
 # Counter Values:
-8405344
-7870523
-402375
+7080757
+6545666
+402645
 
 play.c:writes
 # Func Hash:
@@ -4969,7 +5836,7 @@ play.c:writes
 
 play_load
 # Func Hash:
-732327150325167702
+18026149719427872342
 # Num Counters:
 56
 # Counter Values:
@@ -5040,11 +5907,13 @@ play_unload
 
 program_path
 # Func Hash:
-11195221080
+237117542612391704
 # Num Counters:
-2
+4
 # Counter Values:
-2
+4
+0
+0
 0
 
 prov.c:is_object
@@ -5053,13 +5922,13 @@ prov.c:is_object
 # Num Counters:
 7
 # Counter Values:
-959744
+959709
 80205
 72357
-672654
+672626
 80205
-841792
-672654
+841764
+672626
 
 prov.c:m16
 # Func Hash:
@@ -5072,7 +5941,7 @@ prov.c:m16
 
 prov.c:rd32
 # Func Hash:
-315372687521828738
+4927058705949216642
 # Num Counters:
 3
 # Counter Values:
@@ -5082,25 +5951,25 @@ prov.c:rd32
 
 prov_facing
 # Func Hash:
-165297891460683966
+9388669928315459774
 # Num Counters:
 15
 # Counter Values:
-2944899
-8744466
-59574
-8744466
-8684892
-2782447
-308634
+1063096
+3114904
+42674
+3114904
+3072230
+917559
+308589
 0
-925902
-49864
-63983
-68048
-38895
-33913
-10969
+925767
+49928
+63914
+68536
+38949
+34326
+10979
 
 prov_group
 # Func Hash:
@@ -5108,8 +5977,8 @@ prov_group
 # Num Counters:
 2
 # Counter Values:
-2049533
-2049533
+2094952
+2094952
 
 prov_key
 # Func Hash:
@@ -5117,7 +5986,7 @@ prov_key
 # Num Counters:
 1
 # Counter Values:
-9954743
+10084853
 
 prov_latest
 # Func Hash:
@@ -5125,7 +5994,7 @@ prov_latest
 # Num Counters:
 1
 # Counter Values:
-8498712
+8699630
 
 prov_rec
 # Func Hash:
@@ -5133,52 +6002,145 @@ prov_rec
 # Num Counters:
 3
 # Counter Values:
-19508491
-372935
-19135556
+14124657
+373799
+13750858
 
 prov_vertex
 # Func Hash:
-935790840813323030
+5547476859240710934
 # Num Counters:
 20
 # Counter Values:
-7408882
+7484410
 105700
 951300
 317100
 0
-22226646
-4400526
-5360270
-4400526
-959744
-7408882
-959744
+22453230
+4475310
+5435019
+4475310
+959709
+7408847
+959709
 72357
-959744
+959709
 72357
-7309818
-890049
-99064
-959744
-890049
+7385374
+890021
+99036
+959709
+890021
+
+quit.c:M
+# Func Hash:
+24
+# Num Counters:
+1
+# Counter Values:
+1324
+
+quit.c:after_list
+# Func Hash:
+187543167019099281
+# Num Counters:
+5
+# Counter Values:
+660
+660
+0
+0
+0
+
+quit.c:after_pictures
+# Func Hash:
+12789123479781605400
+# Num Counters:
+10
+# Counter Values:
+108
+108
+0
+0
+0
+0
+108
+0
+0
+0
+
+quit.c:before_list
+# Func Hash:
+3073903372372873373
+# Num Counters:
+5
+# Counter Values:
+660
+108
+0
+0
+660
+
+quit.c:before_pictures
+# Func Hash:
+0
+# Num Counters:
+1
+# Counter Values:
+108
+
+quit.c:wr16
+# Func Hash:
+187824642000234001
+# Num Counters:
+3
+# Counter Values:
+108
+108
+0
+
+quit_init
+# Func Hash:
+0
+# Num Counters:
+1
+# Counter Values:
+2
+
+render.c:add_call
+# Func Hash:
+13978634588008808684
+# Num Counters:
+11
+# Counter Values:
+55791
+53091
+21268
+21460
+21268
+21460
+21460
+48890
+21460
+53091
+48890
 
 render.c:add_triangles
 # Func Hash:
-842758704031668361
+13524895254706985097
 # Num Counters:
 9
 # Counter Values:
-1353882
-2626785
+1384686
+2689961
 12
-334533
-334521
-334521
-334526
-334521
-7880319
+333827
+333815
+333815
+333820
+333815
+8069847
 
 render.c:add_vertex
 # Func Hash:
@@ -5186,7 +6148,7 @@ render.c:add_vertex
 # Num Counters:
 1
 # Counter Values:
-8121831
+8249079
 
 render.c:begin_pass
 # Func Hash:
@@ -5214,7 +6176,7 @@ render.c:by_cost
 # Num Counters:
 1
 # Counter Values:
-9519906
+10911055
 
 render.c:by_stroke
 # Func Hash:
@@ -5222,8 +6184,8 @@ render.c:by_stroke
 # Num Counters:
 2
 # Counter Values:
-625348
-596448
+836166
+804141
 
 render.c:carry
 # Func Hash:
@@ -5231,8 +6193,8 @@ render.c:carry
 # Num Counters:
 2
 # Counter Values:
-2982770
-8948310
+2963610
+8890830
 
 render.c:clears_all
 # Func Hash:
@@ -5240,55 +6202,55 @@ render.c:clears_all
 # Num Counters:
 9
 # Counter Values:
-5447
-4990
-4990
-4990
-4990
-4990
-4990
-4990
-4990
+4923
+4824
+4824
+4824
+4824
+4824
+4824
+4824
+4824
 
 render.c:close_gaps
 # Func Hash:
-80960959987457017
+2386803969201150969
 # Num Counters:
 37
 # Counter Values:
 2000
 0
-2818927
-413274
-7216959
+2862223
+413448
+7346325
 270572
-6958407
-6946387
-6958407
-6958407
-6958458
-6958407
-6967294
-6958458
-2443528
-2417074
-28771
-26454
-47215
-28771
-47215
-47215
-47524
-47215
-51365
-47524
-72024
-51365
+7087773
+7075753
+7087773
+7087773
+7087824
+7087773
+7096660
+7087824
+2469743
+2434294
+37679
+35449
+56036
+37679
+56036
+56036
+56345
+56036
+60186
+56345
+80847
+60186
 6000
-79362
-238086
-1740899
-1737472
+106347
+319041
+1790258
+1786831
 3427
 0
 0
@@ -5309,45 +6271,71 @@ render.c:dist2
 # Num Counters:
 1
 # Counter Values:
-7819760
+7800598
+
+render.c:draw_call
+# Func Hash:
+13754506896482818591
+# Num Counters:
+19
+# Counter Values:
+34523
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+2678
+1718
+13739
+337
+337
+337
+2678
 
 render.c:draw_on
 # Func Hash:
-20555559510572146
+4632241577937960050
 # Num Counters:
 6
 # Counter Values:
-58014
-57627
-57627
-57627
+2881
+2494
+2494
+2494
 1
 386
 
 render.c:draw_op
 # Func Hash:
-892181048016180833
+2045102552623027809
 # Num Counters:
 18
 # Counter Values:
-1389683
+1409328
 0
-1389346
-1360434
-1361384
-1360434
-1361384
-1361384
-1361384
-1361384
-1361384
-1361384
-1387229
-1361384
-1387229
-1387229
-1389346
-1387229
+1408991
+1391979
+1392929
+1391979
+1392929
+1392929
+1392929
+1392929
+1392929
+1392929
+1406874
+1392929
+1406874
+1406874
+1408991
+1406874
 
 render.c:end_pass
 # Func Hash:
@@ -5360,12 +6348,12 @@ render.c:end_pass
 
 render.c:find_strokes
 # Func Hash:
-753565109418068895
+11129858650879691679
 # Num Counters:
 12
 # Counter Values:
 1704
-3474425
+3573026
 122800
 93900
 46947
@@ -5388,23 +6376,23 @@ render.c:finish
 
 render.c:frame_rec
 # Func Hash:
-794760549700886136
+16935661614196743800
 # Num Counters:
 13
 # Counter Values:
-4892947
-3152048
-3787724
-3152048
-4382991
-3787724
-1740899
+5019227
+3232864
+3886108
+3232864
+4507281
+3886108
+1786363
 0
 27906
-1716436
-1712993
-1720876
-1716436
+1761900
+1758457
+1766340
+1761900
 
 render.c:gpu_rgb15
 # Func Hash:
@@ -5416,19 +6404,19 @@ render.c:gpu_rgb15
 
 render.c:grow
 # Func Hash:
-687618496443678196
+16828519560939535860
 # Num Counters:
 5
 # Counter Values:
-19428948
-19428901
-15
-29
+19862715
+19862664
+17
+32
 0
 
 render.c:index_keys
 # Func Hash:
-199852773901416418
+16340753838397274082
 # Num Counters:
 16
 # Counter Values:
@@ -5441,13 +6429,13 @@ render.c:index_keys
 440672
 440672
 3967
-2053
-1740899
-1740899
-1651002
+2100
+1790258
+1790258
+1700361
 28378
-1740899
-1740899
+1790258
+1790258
 
 render.c:invert
 # Func Hash:
@@ -5462,15 +6450,15 @@ render.c:invert
 
 render.c:is_effect
 # Func Hash:
-1098821396607437719
+13780957947282754455
 # Num Counters:
 5
 # Counter Values:
-3481798
-3030908
-13319710
-271085
-11
+3580516
+3189824
+12273496
+210891
+7
 
 render.c:is_menu
 # Func Hash:
@@ -5500,17 +6488,30 @@ render.c:is_scene
 3547
 3136
 
+render.c:joins
+# Func Hash:
+106479998600095
+# Num Counters:
+6
+# Counter Values:
+34220
+30958
+30958
+30958
+3205
+3179
+
 render.c:key_hash
 # Func Hash:
 24
 # Num Counters:
 1
 # Counter Values:
-10177086
+10434285
 
 render.c:learn_motion
 # Func Hash:
-153955473722977164
+7071484501364059020
 # Num Counters:
 7
 # Counter Values:
@@ -5528,8 +6529,34 @@ render.c:likeness
 # Num Counters:
 2
 # Counter Values:
-1292151
-1177062
+1326159
+1209942
+
+render.c:look_of
+# Func Hash:
+1003787132671300308
+# Num Counters:
+19
+# Counter Values:
+16501080
+2348655
+16277334
+14152425
+16277334
+16277334
+622506
+0
+776178
+622506
+11456646
+13998753
+13376247
+11302974
+622506
+622506
+622506
+2695779
+622506
 
 render.c:make_targets
 # Func Hash:
@@ -5545,12 +6572,12 @@ render.c:make_targets
 
 render.c:match_frames
 # Func Hash:
-755651281719710396
+12284866327788180156
 # Num Counters:
 34
 # Counter Values:
 1160
-1737794
+1787093
 35
 34
 34
@@ -5567,36 +6594,36 @@ render.c:match_frames
 0
 852
 852
-1737486
+1786785
 5195
 118843
 118837
 356529
 356511
-1037362
-1040784
-1037362
-1209934
-1019707
-1062794
-1019707
+1112050
+1115472
+1112050
+1311695
+1094395
+1137482
+1094395
 47936
 47936
 32
 
 render.c:match_objects
 # Func Hash:
-960504122113609283
+3266347131327303235
 # Num Counters:
 62
 # Counter Values:
 852
 27821
 27859
-1737486
-1407809
-3521381
-108021
+1786785
+1453322
+3520617
+107257
 23967025
 27167363
 23967025
@@ -5620,10 +6647,10 @@ render.c:match_objects
 7385
 27859
 20474
-1626
+1608
 7384
 6532
-5758
+5776
 0
 27821
 16256
@@ -5655,7 +6682,7 @@ render.c:match_objects
 
 render.c:match_strokes
 # Func Hash:
-947628331011945258
+3253471340225639210
 # Num Counters:
 45
 # Counter Values:
@@ -5668,7 +6695,7 @@ render.c:match_strokes
 640634
 687226
 640634
-49831
+49655
 4402150
 1676230
 4396630
@@ -5677,24 +6704,24 @@ render.c:match_strokes
 3874365
 3847282
 3757036
-2948784
+2929622
 34566
-1006530
-2092503
-1006530
-1746018
-791717
-373824
-945336
-901179
-86554
+1000670
+2082143
+1000670
+1746124
+789334
+373144
+945230
+901073
+83984
 44157
-12381
+12383
 58223
 13917
 72032
 13917
-12416
+12418
 57919
 58115
 57919
@@ -5711,7 +6738,7 @@ render.c:mix
 # Num Counters:
 1
 # Counter Values:
-502866
+505234
 
 render.c:moved
 # Func Hash:
@@ -5719,8 +6746,8 @@ render.c:moved
 # Num Counters:
 2
 # Counter Values:
-182060
-1093116
+183476
+1101612
 
 render.c:next_frame
 # Func Hash:
@@ -5741,45 +6768,55 @@ render.c:nominal_width
 906
 2384
 
+render.c:on_show
+# Func Hash:
+6350495
+# Num Counters:
+3
+# Counter Values:
+54259
+2696
+2696
+
 render.c:out_aspect
 # Func Hash:
 99164
 # Num Counters:
 2
 # Counter Values:
-1391379
+1422183
 0
 
 render.c:pair_clips
 # Func Hash:
-803367985059079582
+1956289489665926558
 # Num Counters:
 24
 # Counter Values:
 1160
-31245
-67739
-794
+19020
+68035
+802
 2955
-69900
-69519
-66945
+70188
+69807
+67233
 2945
-69890
-69509
-66945
+70178
+69797
+67233
 0
-66945
-66945
-267780
-11543
-61340
-5605
-5605
-57187
-7055
-51429
-7055
+67233
+67233
+268932
+11783
+61516
+5717
+5717
+58323
+7167
+52453
+7167
 
 render.c:pair_flats
 # Func Hash:
@@ -5788,12 +6825,12 @@ render.c:pair_flats
 38
 # Counter Values:
 1160
-67739
-51448
-51679
-51448
-51681
-51679
+68035
+51624
+51855
+51624
+51857
+51855
 2438
 2669
 2438
@@ -5804,27 +6841,27 @@ render.c:pair_flats
 231
 233
 231
-14030
-13968
-13799
-1237803
-594012
-60785
-44407
-13851
-13862
-13851
-518
+14150
+14080
+13919
+1271635
+610972
+61737
+45247
+13971
+13982
+13971
+526
 248
-67677
-406458
-67739
-768
+67965
+408186
+68035
+776
 26
-65739
+66027
 13
-61748
-370866
+62036
+372594
 
 render.c:passed
 # Func Hash:
@@ -5838,21 +6875,24 @@ render.c:passed
 
 render.c:pipeline
 # Func Hash:
-462339398161557200
+3456705374136654243
 # Num Counters:
-7
+10
 # Counter Values:
+8
+3
+6
 5
-2
 1
 1
-2
-2
+5
+6
+5
 0
 
 render.c:place_all
 # Func Hash:
-324734447722518580
+15312714007611529268
 # Num Counters:
 62
 # Counter Values:
@@ -5861,11 +6901,11 @@ render.c:place_all
 55928
 55928
 55928
-3574
-3497481
-16245612
+3538
+3596496
+16501080
 71
-5415204
+5500360
 0
 0
 0
@@ -5878,18 +6918,18 @@ render.c:place_all
 0
 0
 0
-5242150
-4834802
-4661748
-4661748
-4661748
-4661748
-4661748
-4661748
-4661846
-4661748
-4668059
-4661846
+5327306
+4921350
+4748296
+4748296
+4748296
+4748296
+4748296
+4748296
+4748394
+4748296
+4754607
+4748394
 114
 342
 47598
@@ -5921,29 +6961,29 @@ render.c:place_all
 
 render.c:place_flats
 # Func Hash:
-763540365544958135
+8833990897792886967
 # Num Counters:
 9
 # Counter Values:
 2864
-66868
-267472
-136974
-822636
-806856
-816420
-806856
-2467908
+42693
+170772
+137574
+826236
+810312
+819972
+810312
+2478708
 
 render.c:place_vertex
 # Func Hash:
-945559067237111492
+4404323581057652420
 # Num Counters:
 5
 # Counter Values:
-16340698
-1782315
-14504406
+16596166
+1778142
+14764050
 2
 82
 
@@ -5965,7 +7005,7 @@ render.c:push_op
 # Num Counters:
 1
 # Counter Values:
-35405
+23505
 
 render.c:q_copy
 # Func Hash:
@@ -5980,7 +7020,7 @@ render.c:q_copy
 
 render.c:q_fill
 # Func Hash:
-1146787133849995383
+9217237666097924215
 # Num Counters:
 12
 # Counter Values:
@@ -5999,7 +7039,7 @@ render.c:q_fill
 
 render.c:q_late
 # Func Hash:
-950155015381856772
+17091056079877714436
 # Num Counters:
 16
 # Counter Values:
@@ -6022,78 +7062,76 @@ render.c:q_late
 
 render.c:q_prim
 # Func Hash:
-250394146006642287
+15238373705895652975
 # Num Counters:
 18
 # Counter Values:
-1378140
+1408944
 6
-1298731
-79409
-79409
-85962
-79409
-85962
-85962
-420665
+1329239
+79705
+79705
+86394
+79705
+86394
+86394
+422441
 11237
 6540
 0
 6540
 6540
-61087
-244348
-409428
+61383
+245532
+411204
 
 render.c:q_shape
 # Func Hash:
-373814461500551430
+5473594532409320349
 # Num Counters:
-164
+198
 # Counter Values:
-1378140
+1408944
 0
 560
-1377580
-1353816
-1245284
-4900157
-7228767
-5381813
-1826279
-2053682
-1781090
-2093782
-2473972
-2614059
-2602469
-2293418
-4872280
-5381813
-4872280
-39592
-4660642
-4660642
-4660642
-4621132
-4621050
+1408384
+1384620
+1275656
+5023213
+7415703
+5506597
+1857076
+2114767
+1811878
+2154433
+2548669
+2667721
+2622744
+2291852
+4997781
+5506597
+4997781
+39602
+4788406
+4788406
+4788406
+4748886
+4748804
 6889
-39592
+39602
 0
-32703
-0
-0
-0
-509533
-509533
-174621
-4703837
-4697659
+32713
 0
 0
-1336779
+0
+508816
+508816
+172359
+4831600
+4825422
 0
 0
+1369151
 0
 0
 0
@@ -6110,43 +7148,35 @@ render.c:q_shape
 0
 0
 0
-1230596
-4842973
-1187468
-1230596
-1187468
-58159
-1931
-1931
-1931
-2015
-1931
-95201
-2015
-1377580
-95201
+0
+0
+1262537
+4970737
+1219409
+1262537
+1219409
+56650
+363
+363
+363
+1226
+363
+91285
+1226
+1408384
+91285
 357
 357
-1508
-1574
-1508
-4524
-5381813
-4728
-2359
-2359
 0
-434128
+6
 0
 0
+5506597
+24
+12
+12
 0
-0
-0
-0
-0
-0
-1336779
-107981
+435856
 0
 0
 0
@@ -6155,70 +7185,129 @@ render.c:q_shape
 0
 0
 0
+1369151
+108413
 0
 0
-5267705
-1336779
-1336779
-1336779
-50902
-1220179
-50902
-1220179
-1220179
-1220179
-1220179
-1260980
-1220179
-50558
-1111
-50558
-1106
-1167
-49791
-49735
-116600
-116666
-116534
-112964
-116534
-116534
-69227
-69161
+0
+0
+0
+0
+0
+0
+0
+0
+5397193
+1369151
+1369151
+1369151
+46749
+1247967
+46749
+1247967
+1247967
+1247967
+1247967
+1287200
+1247967
+46405
+61
+46405
+55
+116
+46688
+46633
+121184
+121250
+121118
+117548
+121118
+121118
+70627
+70561
 3636
-466664
-34476
-17238
-17238
-34476
-17238
-17238
-17238
-34476
-17238
+485000
+51084
+25542
+25542
+51084
+25542
+25542
+25542
+51084
+25542
 0
 0
-116666
-65591
+121250
+66991
 8915
+2696
+0
+1247967
+0
+1247967
+1247967
+1247967
+1247967
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+134648
+12416
+1223246
+1223246
+1247967
+1223246
+1247967
+1247967
+1247967
+1247967
+77372
+0
+257885
+4813573
+3783814
+688661
 23764
 1
 142578
-53021
-53021
-1230596
-1184195
+47300
+47300
+1262537
+1216136
 6
-136041
+0
+11938
+0
 12416
 11938
-12416
-11938
-71628
+0
+
+render.c:q_sky
+# Func Hash:
+16013511318917438505
+# Num Counters:
+8
+# Counter Values:
+779
+0
+0
+3895
+11685
+3116
+9348
+3116
 
 render.c:q_upload
 # Func Hash:
-150542661798978068
+4762228680226365972
 # Num Counters:
 26
 # Counter Values:
@@ -6251,7 +7340,7 @@ render.c:q_upload
 
 render.c:q_vram
 # Func Hash:
-1060320082380251229
+2213241586987098205
 # Num Counters:
 4
 # Counter Values:
@@ -6262,7 +7351,7 @@ render.c:q_vram
 
 render.c:q_wipe
 # Func Hash:
-546077496384593060
+1698999000991440036
 # Num Counters:
 7
 # Counter Values:
@@ -6280,8 +7369,8 @@ render.c:render_wide_margin
 # Num Counters:
 2
 # Counter Values:
-1384515
-1384515
+1415319
+1415319
 
 render.c:reset_frame
 # Func Hash:
@@ -6293,14 +7382,25 @@ render.c:reset_frame
 
 render.c:run_ops
 # Func Hash:
-953735688628773894
+12947096384582833486
 # Num Counters:
-60
+67
 # Counter Values:
 2864
 0
 2864
 2864
+2700
+1
+0
+0
+1
+1
+8555
+5773
+34137
+34220
+34137
 2700
 1
 0
@@ -6313,30 +7413,26 @@ render.c:run_ops
 808
 2329
 808
-66867
-6358
-60130
-60151
-60130
-2853
-358
-57557
+2329
+38166
+38701
+38166
+3179
 0
-63896
-63896
-3387
+34987
+34987
+2329
+0
+0
+32601
+0
+5584
+5584
 208
-57915
+208
+2782
 0
-0
-0
-0
-0
-0
-0
-0
-0
-25954
+34523
 99
 2495
 2495
@@ -6365,24 +7461,25 @@ render.c:same_place
 5
 # Counter Values:
 122761
-39902
+39259
 723
 755
 723
 
 render.c:samples
 # Func Hash:
-1036920959655380699
+12950423635665614470
 # Num Counters:
-7
+8
 # Counter Values:
-4
+34530
 0
-4
+34530
 0
 0
-4
-0
+34530
+34530
+34530
 
 render.c:see_state
 # Func Hash:
@@ -6394,13 +7491,13 @@ render.c:see_state
 
 render.c:send_texels
 # Func Hash:
-64226804263019310
+6981755831904101166
 # Num Counters:
 6
 # Counter Values:
 1016
-31119
-31169
+18894
+18944
 3229
 50
 4764
@@ -6411,22 +7508,22 @@ render.c:set_scissor
 # Num Counters:
 16
 # Counter Values:
-58014
-56423
-56423
-56423
-56419
-4640
-51783
-51783
+34622
+32721
+32721
+32721
+32717
+4878
+27843
+27843
 0
 0
 0
 0
 0
 0
-224
-1552
+302
+1626
 
 render.c:settle
 # Func Hash:
@@ -6442,27 +7539,65 @@ render.c:shader
 # Num Counters:
 2
 # Counter Values:
-4
+6
 0
+
+render.c:show
+# Func Hash:
+185255772782085841
+# Num Counters:
+4
+# Counter Values:
+4000
+3812
+425
+0
+
+render.c:show_out
+# Func Hash:
+2729105
+# Num Counters:
+2
+# Counter Values:
+4000
+1
+
+render.c:sort_batch
+# Func Hash:
+8494398117103609987
+# Num Counters:
+11
+# Counter Values:
+2782
+8346
+110757
+36919
+9537
+16501080
+5500360
+5500360
+16501080
+16501080
+55791
 
 render.c:stitched
 # Func Hash:
-1020489917461937470
+10243861954316713278
 # Num Counters:
 24
 # Counter Values:
-39592
-32703
-38058
+39602
+32713
+38068
 6889
-38966
-38058
-39592
-38966
-39592
-39592
-39592
-39592
+38977
+38068
+39602
+38977
+39602
+39602
+39602
+39602
 0
 6889
 6889
@@ -6482,8 +7617,8 @@ render.c:surface_at
 # Num Counters:
 2
 # Counter Values:
-2767823
-2767823
+2821747
+2821747
 
 render.c:texture
 # Func Hash:
@@ -6491,7 +7626,7 @@ render.c:texture
 # Num Counters:
 2
 # Counter Values:
-7
+8
 0
 
 render.c:to_view
@@ -6500,8 +7635,8 @@ render.c:to_view
 # Num Counters:
 2
 # Counter Values:
-3402283
-10206849
+3500941
+10502823
 
 render.c:too_big
 # Func Hash:
@@ -6509,9 +7644,9 @@ render.c:too_big
 # Num Counters:
 3
 # Counter Values:
-1027344
-1027343
-1027331
+1025226
+1025225
+1025213
 
 render.c:turn_cos
 # Func Hash:
@@ -6521,9 +7656,9 @@ render.c:turn_cos
 # Counter Values:
 23170
 69510
-40335
+40357
 69510
-40335
+40357
 
 render.c:use_drawing
 # Func Hash:
@@ -6531,7 +7666,7 @@ render.c:use_drawing
 # Num Counters:
 1
 # Counter Values:
-466664
+485000
 
 render.c:view_w
 # Func Hash:
@@ -6539,8 +7674,8 @@ render.c:view_w
 # Num Counters:
 2
 # Counter Values:
-1387379
-1387379
+1418183
+1418183
 
 render.c:whole_width
 # Func Hash:
@@ -6548,16 +7683,16 @@ render.c:whole_width
 # Num Counters:
 4
 # Counter Values:
-154028
-93196
+124053
+90059
 0
 0
 
 render_frame
 # Func Hash:
-1113793690284606247
+16978434296180210399
 # Num Counters:
-59
+56
 # Counter Values:
 4000
 0
@@ -6602,9 +7737,6 @@ render_frame
 1257
 2749
 2743
-3812
-425
-0
 3443
 3903
 1574
@@ -6613,7 +7745,7 @@ render_frame
 0
 0
 0
-0
+4000
 4000
 0
 4000
@@ -6621,9 +7753,9 @@ render_frame
 
 render_init
 # Func Hash:
-31892396013840147
+15055118899157158740
 # Num Counters:
-7
+10
 # Counter Values:
 1
 0
@@ -6632,10 +7764,13 @@ render_init
 0
 0
 0
+1
+0
+0
 
 render_parse_args
 # Func Hash:
-124183914066993589
+10500477455528616373
 # Num Counters:
 18
 # Counter Values:
@@ -6680,11 +7815,11 @@ rs_cpu_extra
 
 rs_event
 # Func Hash:
-1088452583730591103
+14923510639012754815
 # Num Counters:
 10
 # Counter Values:
-365868
+365876
 0
 0
 0
@@ -6826,7 +7961,7 @@ rs_mtc0
 
 rs_note_interp
 # Func Hash:
-65879871470456266
+2371722880684150218
 # Num Counters:
 4
 # Counter Values:
@@ -6841,7 +7976,7 @@ rs_now
 # Num Counters:
 1
 # Counter Values:
-15174226
+15174214
 
 rs_play
 # Func Hash:
@@ -6849,135 +7984,135 @@ rs_play
 # Num Counters:
 320
 # Counter Values:
-22520077
-22499805
+22253105
+22232833
 0
-497322598
+377160743
 0
-65039859
-0
-0
-229502518
+49377415
 0
 0
-96423538
+195703200
 0
 0
-41682198
+49558896
 0
 0
-27173673
+27548534
 0
 0
-13520608
+12248006
 0
 0
-108689
+13233657
 0
 0
-4142006
+106783
+0
+0
+523845
 0
 0
 6599667
 0
 0
-19079793
+9258617
 0
 0
 0
 0
 0
 0
-18384590
+8667640
 0
 107840
 0
-795305
+675863
 0
 96526
 0
-117898368
+60341596
 0
-327774
+299203
 0
-58979622
+18806083
 0
-14811907
+3972982
 0
-17307275
+6870771
 0
-4604264
+1106534
 0
-35084653
+17323367
 0
-10608477
+2463969
 0
-960416
+480870
 0
 0
 392065
 0
 0
-114521836
+109921789
 0
 0
-9965332
+7117884
 0
 0
-293246635
+234545701
 0
 0
-78265979
+56952448
 0
 0
-13854403
+4895407
 0
 0
-4580567
+4580565
 0
 0
-18506212
+7262381
 0
 0
-7392719
+3980870
 0
 0
-538326
+497259
 0
 0
-18062176
+15519797
 0
 0
-18625678
+7229726
 0
 0
-64268403
+38348394
 0
 0
-631056591
+466129835
 0
 0
-1052136
+568282
 0
 0
-1052136
-0
-0
-0
+568282
 0
 0
 0
 0
 0
-8405344
 0
-27731900
 0
-228181618
 0
-1643462
+7080757
 0
-1643462
+15099139
+0
+176889006
+0
+1159608
+0
+1159608
 0
 3814
 0
@@ -6986,9 +8121,9 @@ rs_play
 0
 0
 0
-19355390
+7210487
 0
-26764435
+7423685
 0
 0
 764699
@@ -6996,43 +8131,43 @@ rs_play
 0
 137394
 0
-24987148
+6472967
 0
 2591520
 0
-15340182
+5409747
 0
-7361412
+3104269
 0
-1999142
+1757759
 0
-5927230
-0
-0
-0
-2432841
-0
-6315084
+2051317
 0
 0
+0
+1516428
+0
+2439171
 0
 0
 0
 0
-437298
 0
 0
-158371
+425294
+0
 0
 158371
 0
-8777630
+158371
 0
-8719260
+1803834
 0
-4278364
+1745492
 0
-4278363
+791522
+0
+791521
 0
 16674
 0
@@ -7041,87 +8176,87 @@ rs_play
 0
 0
 0
-5833529
 0
 0
 0
-184197977
-364808
+0
+169483563
+336654
 2
-458643962
-64568270
+358848333
+31386655
 0
 0
-23769439
+10758144
 0
-36635075
-258160135
+19258592
+233165680
 0
 0
-24910111
+14138054
 0
-234202842
-1772177
+219707210
+220592
 0
 0
 47324
 0
-84812
-2036636
+67633
+1297135
 0
 0
 87262
 0
-1737870
-1590544
+1017565
+1516930
 0
 0
 49614
 0
-440669
-2266131
+382889
+1748955
 0
 0
-103735
+61548
 0
-1461662
-4373153
+1075242
+4366562
 0
 0
 444
 0
-4373153
-63148918
+4366562
+33302890
 0
-25202920
-58074367
+10079664
+39879570
 0
-46248318
-1318451
+33098729
+838710
 0
-274380
-10413396
+258868
+4380473
 0
-6342337
-4704939
+3075135
+340403
 0
-275602
-11367365
+126982
+11061651
 0
-6047401
-13932586
+5911427
+4392044
 0
-19224632
+19091288
 20278
 0
-9497426
-15104
+9244539
+15102
 0
 0
 1562
 0
 0
-13542
+13538
 0
 0
 0
@@ -7141,11 +8276,11 @@ rs_play
 0
 0
 0
-2975898
+2975998
 0
 0
 0
-2975898
+2975998
 0
 20290
 0
@@ -7156,10 +8291,10 @@ rs_play
 0
 4
 0
-12927339
+12913254
 0
 88
-829406
+692475
 0
 54738
 54738
@@ -7177,7 +8312,7 @@ rs_poke
 2
 # Counter Values:
 75688
-23982
+23981
 
 rs_run
 # Func Hash:
@@ -7193,7 +8328,7 @@ rs_run
 
 rs_syscall
 # Func Hash:
-904772463873509834
+8975222996121438666
 # Num Counters:
 8
 # Counter Values:
@@ -7208,7 +8343,7 @@ rs_syscall
 
 script_buttons
 # Func Hash:
-725282791690964545
+14560340846973128257
 # Num Counters:
 7
 # Counter Values:
@@ -7232,7 +8367,7 @@ script_has_pad
 
 script_parse_args
 # Func Hash:
-262986011012732628
+17556808580115437268
 # Num Counters:
 16
 # Counter Values:
@@ -7274,7 +8409,7 @@ sio.c:cur_port
 
 sio.c:pad_byte
 # Func Hash:
-267949807520427111
+11797164853588896871
 # Num Counters:
 53
 # Counter Values:
@@ -7334,7 +8469,7 @@ sio.c:pad_byte
 
 sio_event
 # Func Hash:
-738901814603451337
+5350587833030839241
 # Num Counters:
 6
 # Counter Values:
@@ -7347,15 +8482,15 @@ sio_event
 
 sio_rd
 # Func Hash:
-629269204657514709
+2935112213871208661
 # Num Counters:
 11
 # Counter Values:
-5271243
+5271245
 0
 62292
 46704
-5162247
+5162249
 31116
 0
 46704
@@ -7374,7 +8509,7 @@ sio_reset
 
 sio_wr
 # Func Hash:
-335333112711538466
+10711626654173161250
 # Num Counters:
 15
 # Counter Values:
@@ -7394,57 +8529,199 @@ sio_wr
 54498
 62312
 
+sky.c:above
+# Func Hash:
+9562260373993164523
+# Num Counters:
+7
+# Counter Values:
+1558
+0
+779
+779
+779
+2337
+390
+
+sky.c:cap_of
+# Func Hash:
+17285282789372554158
+# Num Counters:
+6
+# Counter Values:
+3116
+1570
+4682
+1570
+3112
+4
+
+sky.c:rd16
+# Func Hash:
+4927058705949216642
+# Num Counters:
+3
+# Counter Values:
+525825
+525825
+0
+
+sky.c:rd32
+# Func Hash:
+4927058705949216642
+# Num Counters:
+3
+# Counter Values:
+261744
+261744
+0
+
+sky.c:ring
+# Func Hash:
+471244202999648286
+# Num Counters:
+13
+# Counter Values:
+1558
+779
+779
+779
+779
+779
+779
+0
+0
+24928
+74784
+779
+779
+
+sky.c:screen_of
+# Func Hash:
+24
+# Num Counters:
+1
+# Counter Values:
+4674
+
+sky.c:second
+# Func Hash:
+1568
+# Num Counters:
+1
+# Counter Values:
+1558
+
+sky_at
+# Func Hash:
+2664893702667238685
+# Num Counters:
+7
+# Counter Values:
+3362115
+13446512
+779
+779
+779
+3469609
+779
+
+sky_init
+# Func Hash:
+1160017
+# Num Counters:
+3
+# Counter Values:
+2
+4
+2
+
+sky_list
+# Func Hash:
+0
+# Num Counters:
+1
+# Counter Values:
+5032
+
+sky_replaces
+# Func Hash:
+26008728475
+# Num Counters:
+5
+# Counter Values:
+783534
+429224
+427656
+427656
+17900
+
+sky_ring
+# Func Hash:
+10445646427804629395
+# Num Counters:
+8
+# Counter Values:
+779
+0
+779
+779
+49856
+448704
+199424
+199424
+
 spu.c:clip
 # Func Hash:
 406172508
 # Num Counters:
 3
 # Counter Values:
-148287548
-15415
-20124
+148288296
+15387
+20071
 
 spu.c:decode_block
 # Func Hash:
-684351154290411954
+14519409209572575666
 # Num Counters:
 10
 # Counter Values:
-673705
+673710
 0
 0
 1037
 1037
 1037
-18863740
-9431870
+18863880
+9431940
 1182
 286
 
 spu.c:env_run
 # Func Hash:
-310494640096872924
+11839709686165342684
 # Num Counters:
 9
 # Counter Values:
-49902240
-49902240
+49902560
+49902560
 251980
 430
 430
 430
-49649538
+49649858
 292
 171
 
 spu.c:env_step
 # Func Hash:
-615688495200952007
+2921531504414645959
 # Num Counters:
 17
 # Counter Values:
-49902240
-49287866
+49902560
+49288186
 252702
 430
 430
@@ -7455,20 +8732,20 @@ spu.c:env_step
 0
 0
 0
-49649538
+49649858
 0
-49649538
+49649858
 171
 430
 
 spu.c:irq_check
 # Func Hash:
-1136516833191861668
+17277417897687719332
 # Num Counters:
 7
 # Counter Values:
-29002951
-29002951
+29003084
+29003084
 0
 0
 0
@@ -7477,7 +8754,7 @@ spu.c:irq_check
 
 spu.c:make_gauss
 # Func Hash:
-7890873966643212
+10384184415428265996
 # Num Counters:
 5
 # Counter Values:
@@ -7489,13 +8766,13 @@ spu.c:make_gauss
 
 spu.c:rev_addr
 # Func Hash:
-834552062348081270
+14669610117630244982
 # Num Counters:
 4
 # Counter Values:
-94013568
+94014016
 0
-33538844
+33538908
 352
 
 spu.c:reverb_run
@@ -7504,7 +8781,7 @@ spu.c:reverb_run
 # Num Counters:
 2
 # Counter Values:
-3541024
+3541040
 926
 
 spu.c:rrd
@@ -7513,8 +8790,8 @@ spu.c:rrd
 # Num Counters:
 2
 # Counter Values:
-70820480
-7237376
+70820800
+7237408
 
 spu.c:rwr
 # Func Hash:
@@ -7522,16 +8799,16 @@ spu.c:rwr
 # Num Counters:
 2
 # Counter Values:
-28328192
+28328320
 5135104
 
 spu.c:sample
 # Func Hash:
-17360769633138651
+12699497320308455387
 # Num Counters:
 23
 # Counter Values:
-7082048
+7082080
 300
 7200
 480
@@ -7543,44 +8820,44 @@ spu.c:sample
 171
 218
 0
-169969152
-120066912
+169969920
+120067360
 0
 3646782
-28328192
+28328320
 0
-7078336
+7078368
 0
-3541024
+3541040
 0
 0
 
 spu.c:voice_run
 # Func Hash:
-26196997001853333
+12708333547677170069
 # Num Counters:
 10
 # Counter Values:
-49902240
+49902560
 0
 480
 0
 0
-47315713
+47316129
 0
 0
-673225
-673225
+673230
+673230
 
 spu.c:vol_update
 # Func Hash:
-757503111321696574
+16898404175817554238
 # Num Counters:
 8
 # Counter Values:
-49902240
-99804480
-99804480
+49902560
+99805120
+99805120
 0
 0
 0
@@ -7608,7 +8885,7 @@ spu_dma
 
 spu_rd16
 # Func Hash:
-667386265340100387
+9890758302194876195
 # Num Counters:
 16
 # Counter Values:
@@ -7639,13 +8916,13 @@ spu_reset
 
 spu_run_event
 # Func Hash:
-125992770776348014
+15113972330665358702
 # Num Counters:
 4
 # Counter Values:
-221336
-7082752
-7082048
+221337
+7082784
+7082080
 0
 
 spu_wr16
@@ -7675,20 +8952,122 @@ spu_wr16
 
 texts_init
 # Func Hash:
-306864700172587108
+18411867454698942633
 # Num Counters:
-6
+8
 # Counter Values:
 2
-50
-250
-334
-312
+54
+270
+354
+0
+0
+332
 92
+
+textures_add
+# Func Hash:
+14094105627277177545
+# Num Counters:
+16
+# Counter Values:
+2
+0
+2
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+
+textures_prepare
+# Func Hash:
+1407356106517321275
+# Num Counters:
+12
+# Counter Values:
+4000
+4000
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+
+textures_touched
+# Func Hash:
+14233688629662470603
+# Num Counters:
+18
+# Counter Values:
+4764
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+
+textures_use
+# Func Hash:
+12587354877975475748
+# Num Counters:
+26
+# Counter Values:
+1247967
+1247967
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
 
 trace_flip
 # Func Hash:
-1048784084720649890
+3354627093934343842
 # Num Counters:
 10
 # Counter Values:
@@ -7705,7 +9084,7 @@ trace_flip
 
 trace_frame
 # Func Hash:
-327445697025893198
+6092053220060128078
 # Num Counters:
 14
 # Counter Values:
@@ -7724,6 +9103,466 @@ trace_frame
 0
 0
 
+track.c:between
+# Func Hash:
+9568436472874260338
+# Num Counters:
+6
+# Counter Values:
+13644
+13644
+12361
+264
+76
+76
+
+track.c:clamp8
+# Func Hash:
+406172508
+# Num Counters:
+3
+# Counter Values:
+2708091
+0
+3304
+
+track.c:corner
+# Func Hash:
+30
+# Num Counters:
+1
+# Counter Values:
+3875878
+
+track.c:corner_step
+# Func Hash:
+24
+# Num Counters:
+1
+# Counter Values:
+2537408
+
+track.c:draw
+# Func Hash:
+3886081192443447282
+# Num Counters:
+98
+# Counter Values:
+11997
+0
+0
+0
+11997
+11997
+8540
+0
+11997
+11997
+6005
+3457
+94328
+134044
+11997
+11997
+0
+11997
+11997
+11997
+11997
+0
+5
+0
+6005
+3457
+94328
+0
+7
+0
+70445
+0
+8
+0
+228372
+0
+46
+0
+1032
+28450
+0
+6
+0
+24666
+48
+3457
+150804
+0
+108
+0
+11997
+2946
+2946
+3637646
+0
+2115
+0
+228372
+66329
+63383
+56469
+9860
+150804
+945166
+119672
+0
+0
+777464
+486536
+574628
+0
+303044
+260002
+47196
+225632
+247623
+32679
+17151
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+132985
+5233
+0
+0
+10585
+10110
+33
+22836
+76802
+0
+
+track.c:facing
+# Func Hash:
+44958900388952
+# Num Counters:
+7
+# Counter Values:
+3310072
+42908
+1924638
+1881966
+1881730
+1882508
+1881966
+
+track.c:get32
+# Func Hash:
+24
+# Num Counters:
+1
+# Counter Values:
+8311998
+
+track.c:host
+# Func Hash:
+6932989945043374690
+# Num Counters:
+12
+# Counter Values:
+2234990
+579731
+0
+567734
+3116
+0
+0
+1652143
+1652143
+1652143
+0
+1640146
+
+track.c:lamps_set
+# Func Hash:
+6604677017142035795
+# Num Counters:
+6
+# Counter Values:
+25588
+76764
+27749
+30446
+10096
+116757
+
+track.c:lamps_shine
+# Func Hash:
+5072883519961937892
+# Num Counters:
+12
+# Counter Values:
+2415337
+2308771
+498702
+6926313
+3343869
+3083742
+0
+2375593
+1512640
+2708091
+0
+0
+
+track.c:lights
+# Func Hash:
+4995033630880906530
+# Num Counters:
+62
+# Counter Values:
+3116
+0
+0
+0
+2
+0
+3116
+23991
+0
+22
+0
+0
+0
+23991
+0
+25
+0
+23991
+231753
+0
+70
+0
+1751061
+0
+337
+0
+272032
+210967
+163684
+115951
+23391
+133161
+66963
+143060
+0
+27
+0
+143060
+28776
+12459
+1211
+23991
+0
+14
+0
+3320
+7553
+0
+3
+0
+5551
+837
+81
+131
+390
+258
+0
+2952
+0
+1
+0
+0
+
+track.c:link_packet
+# Func Hash:
+0
+# Num Counters:
+1
+# Counter Values:
+1383787
+
+track.c:minus
+# Func Hash:
+24
+# Num Counters:
+1
+# Counter Values:
+10838795
+
+track.c:paint
+# Func Hash:
+2462723572429710314
+# Num Counters:
+70
+# Counter Values:
+3116
+0
+0
+0
+3116
+0
+0
+23991
+5354
+18637
+0
+0
+6
+0
+1560
+3116
+23991
+0
+83
+0
+5354
+146396
+0
+19
+0
+323458
+168261
+0
+98
+0
+5354
+10666
+10961
+5882
+244253
+0
+662
+0
+207762
+0
+346
+0
+91767
+110490
+117121
+110490
+90641
+19706
+2293155
+0
+5501
+0
+2171084
+97272
+0
+0
+0
+0
+0
+2195883
+2075556
+2080443
+0
+0
+3116
+9348
+3116
+15580
+12464
+0
+
+track.c:put32
+# Func Hash:
+0
+# Num Counters:
+1
+# Counter Values:
+17686842
+
+track.c:put_corners
+# Func Hash:
+18129
+# Num Counters:
+2
+# Counter Values:
+1393930
+5575720
+
+track.c:rd16
+# Func Hash:
+4927058705949216642
+# Num Counters:
+3
+# Counter Values:
+1246927
+1078969
+0
+
+track.c:rd32
+# Func Hash:
+4927058705949216642
+# Num Counters:
+3
+# Counter Values:
+17827869
+17141363
+23994
+
+track.c:rs_track_place
+# Func Hash:
+1549
+# Num Counters:
+2
+# Counter Values:
+3566944
+2999210
+
+track.c:rs_wide_limit
+# Func Hash:
+99166
+# Num Counters:
+2
+# Counter Values:
+11997
+11997
+
+track.c:rs_wide_x
+# Func Hash:
+24
+# Num Counters:
+1
+# Counter Values:
+13947368
+
+track.c:s16of
+# Func Hash:
+24
+# Num Counters:
+1
+# Counter Values:
+38825532
+
+track.c:wr32
+# Func Hash:
+187824642000234001
+# Num Counters:
+3
+# Counter Values:
+1688025
+1028629
+0
+
 vblank_ns
 # Func Hash:
 24
@@ -7734,79 +9573,92 @@ vblank_ns
 
 vectors.c:add_picture
 # Func Hash:
-1005833924144666395
+13414592547423251360
 # Num Counters:
-75
+88
 # Counter Values:
-486
-432
+512
+458
 54
 60
 60
 60
 4
-28
-372
-28
 0
-28
-28
+54
+398
+54
+0
+54
+54
+0
+0
 0
 0
 398
 398
 398
+0
 0
 60
 0
 76
 60
 0
-486
-486
-486
-486
-486
-486
-486
-486
-486
-486
-486
-486
-486
-486
-486
+0
+512
+512
+512
+512
+512
+512
+512
+512
+512
+512
+512
+512
+512
+512
+512
 0
 0
-138
 0
-486
+154
 0
-486
-486
 0
-486
-486
-486
-486
-486
-432
-432
+512
+0
+512
+512
+0
+512
+512
+512
+512
+0
+0
+512
+458
+458
 54
 0
 0
 0
 0
-486
+0
+512
+0
+0
+0
 0
 0
 0
 2
 0
-28
-88
-426
+54
+114
+452
 398
 382
 16
@@ -7820,18 +9672,18 @@ vectors.c:add_source
 # Num Counters:
 12
 # Counter Values:
-486
-29314
-29622
-29314
-124
-28814
-124
+512
+33166
+33486
+33166
+138
+32666
+138
 0
-308
+320
 0
 0
-308
+320
 
 vectors.c:by_height
 # Func Hash:
@@ -7839,8 +9691,8 @@ vectors.c:by_height
 # Num Counters:
 2
 # Counter Values:
-1170
-755
+1893
+1112
 
 vectors.c:by_value
 # Func Hash:
@@ -7848,20 +9700,20 @@ vectors.c:by_value
 # Num Counters:
 1
 # Counter Values:
-2112
+2374
 
 vectors.c:clip_of
 # Func Hash:
-310383718154693578
+17604206287257398218
 # Num Counters:
 13
 # Counter Values:
-243
-243
-197
+256
+256
+210
 46
 46
-243
+256
 46
 0
 46
@@ -7876,10 +9728,10 @@ vectors.c:copy
 # Num Counters:
 4
 # Counter Values:
-217
-37141
-1736
-1736
+230
+37907
+1840
+1840
 
 vectors.c:copy_line
 # Func Hash:
@@ -7887,60 +9739,60 @@ vectors.c:copy_line
 # Num Counters:
 2
 # Counter Values:
-39093
-312744
+39859
+318872
 
 vectors.c:draw
 # Func Hash:
-869156234786222562
+6633763757820457442
 # Num Counters:
 27
 # Counter Values:
-243
-243
+255
+256
 0
-69
-486
-486
-486
-486
-486
-11844
+77
+512
+512
+512
+512
+512
+11928
 2
-496
+522
 2
 8
 8
-5921
+5963
 10
-5921
-239
+5963
+252
 0
 0
-247
-247
+260
+260
 46
 0
-10368000
+10257408
 46
 
 vectors.c:draw_ahead
 # Func Hash:
-23686262757204711
+5788293785791439591
 # Num Counters:
 7
 # Counter Values:
 1
-243
-243
-243
+256
+256
+256
 30
 30
 30
 
 vectors.c:draw_packed
 # Func Hash:
-726795731412220075
+7644324759053301931
 # Num Counters:
 4
 # Counter Values:
@@ -7951,18 +9803,18 @@ vectors.c:draw_packed
 
 vectors.c:draw_some
 # Func Hash:
-580191753875885153
+10956485295337507937
 # Num Counters:
 11
 # Counter Values:
-10
-243
-253
-243
-253
-253
-213
-9
+8
+256
+263
+256
+264
+263
+225
+7
 1
 1
 0
@@ -7980,14 +9832,15 @@ vectors.c:finish
 
 vectors.c:font_drawing
 # Func Hash:
-684584035332693824
+16146250442256897952
 # Num Counters:
-78
+82
 # Counter Values:
 54
 0
 54
 54
+0
 36
 28
 28
@@ -8007,7 +9860,9 @@ vectors.c:font_drawing
 204
 0
 0
+0
 160
+0
 0
 0
 1104
@@ -8062,21 +9917,22 @@ vectors.c:font_drawing
 530
 80
 0
+0
 
 vectors.c:hand_over
 # Func Hash:
-1033806823784623189
+6798414346818858069
 # Num Counters:
 18
 # Counter Values:
 1
 0
-486
-217
-217
+512
+230
+230
 15
 1
-109
+123
 1
 1
 1
@@ -8084,40 +9940,40 @@ vectors.c:hand_over
 0
 2
 0
-217
-218
-217
+230
+231
+230
 
 vectors.c:hash
 # Func Hash:
-281546277937985925
+8351996810185914757
 # Num Counters:
 6
 # Counter Values:
-709
-417
+1111
+819
 3
-35378
-5801867
-1861111
+41802
+5898635
+1957879
 
 vectors.c:hash_at
 # Func Hash:
-467260091423641912
+2773103100637335864
 # Num Counters:
 11
 # Counter Values:
-5474
-9799
-5472
-5472
-5472
-5472
-5472
-5472
-5472
-9672
-5472
+208923
+3156180
+208518
+208518
+208518
+208518
+208518
+255050
+208518
+1179435
+255050
 
 vectors.c:is_glass
 # Func Hash:
@@ -8125,7 +9981,7 @@ vectors.c:is_glass
 # Num Counters:
 1
 # Counter Values:
-11842
+11926
 
 vectors.c:leave
 # Func Hash:
@@ -8151,7 +10007,7 @@ vectors.c:nsvg__RGBA
 # Num Counters:
 1
 # Counter Values:
-859146
+852242
 
 vectors.c:nsvg__absf
 # Func Hash:
@@ -8159,8 +10015,8 @@ vectors.c:nsvg__absf
 # Num Counters:
 2
 # Counter Values:
-33271457
-151721
+29075123
+160745
 
 vectors.c:nsvg__actualHeight
 # Func Hash:
@@ -8168,7 +10024,7 @@ vectors.c:nsvg__actualHeight
 # Num Counters:
 1
 # Counter Values:
-12232
+12293
 
 vectors.c:nsvg__actualLength
 # Func Hash:
@@ -8176,7 +10032,7 @@ vectors.c:nsvg__actualLength
 # Num Counters:
 1
 # Counter Values:
-4357
+4368
 
 vectors.c:nsvg__actualOrigX
 # Func Hash:
@@ -8184,7 +10040,7 @@ vectors.c:nsvg__actualOrigX
 # Num Counters:
 1
 # Counter Values:
-7012
+7041
 
 vectors.c:nsvg__actualOrigY
 # Func Hash:
@@ -8192,7 +10048,7 @@ vectors.c:nsvg__actualOrigY
 # Num Counters:
 1
 # Counter Values:
-7012
+7041
 
 vectors.c:nsvg__actualWidth
 # Func Hash:
@@ -8200,62 +10056,62 @@ vectors.c:nsvg__actualWidth
 # Num Counters:
 1
 # Counter Values:
-12291
+12379
 
 vectors.c:nsvg__addActive
 # Func Hash:
-140966596250126885
+4752652614677514789
 # Num Counters:
 4
 # Counter Values:
-316442
-290585
+303724
+279851
 0
-158445
+153582
 
 vectors.c:nsvg__addEdge
 # Func Hash:
-252263803527977838
+14087321858810141550
 # Num Counters:
 6
 # Counter Values:
-772618
-28288
-223
-183
+771608
+28374
+220
+182
 0
-372385
+373133
 
 vectors.c:nsvg__addPath
 # Func Hash:
-374042418969506353
+17667864988072210993
 # Num Counters:
 12
 # Counter Values:
-12733
-4217
-8283
+12761
+4237
+8315
 0
 0
 0
-238095
-76466
-8512
+238563
+76374
+8569
 0
 0
 0
 
 vectors.c:nsvg__addPathPoint
 # Func Hash:
-898492984471677238
+6663100507505912118
 # Num Counters:
 6
 # Counter Values:
-655782
-645632
-8113
-131
-91
+653177
+643302
+8139
+150
+112
 0
 
 vectors.c:nsvg__addPoint
@@ -8264,44 +10120,44 @@ vectors.c:nsvg__addPoint
 # Num Counters:
 4
 # Counter Values:
-242299
-1502
-1053
+234693
+1543
+1081
 0
 
 vectors.c:nsvg__addShape
 # Func Hash:
-124880212985782274
+15112859772874792962
 # Num Counters:
 15
 # Counter Values:
-6122
+6164
 0
 0
 0
-2389
-248
-2661
+2416
+261
+2673
 3219
-4973
-1155
+4995
+1159
 0
-6128
-449
+6153
+460
 0
 0
 
 vectors.c:nsvg__alloc
 # Func Hash:
-654006372022213201
+1806927876629060177
 # Num Counters:
 5
 # Counter Values:
-25886
+25932
 0
-92
-25846
-25794
+90
+25894
+25844
 
 vectors.c:nsvg__applyOpacity
 # Func Hash:
@@ -8309,28 +10165,28 @@ vectors.c:nsvg__applyOpacity
 # Num Counters:
 1
 # Counter Values:
-38976
+38867
 
 vectors.c:nsvg__atof
 # Func Hash:
-817368646936252967
+12346583693004722727
 # Num Counters:
 15
 # Counter Values:
-193584
+172967
 0
-2631
-193291
-193311
-154456
-154444
-154381
+2652
+172858
+174245
+135657
+135661
+136766
 0
-301
+351
 0
 0
-193703
-193725
+176421
+176422
 0
 
 vectors.c:nsvg__bevelJoin
@@ -8347,40 +10203,42 @@ vectors.c:nsvg__buttCap
 # Num Counters:
 2
 # Counter Values:
-296
-148
+322
+161
 
 vectors.c:nsvg__clampf
 # Func Hash:
-2895582531531612
+10953290517104529802
 # Num Counters:
-4
+6
 # Counter Values:
-18405781
+13309077
+0
+13277114
 0
 2485
-227894
+203735
 
 vectors.c:nsvg__cmpEdge
 # Func Hash:
-199693030930753860
+1352614535537600836
 # Num Counters:
 3
 # Counter Values:
-3342821
-1242753
-1796084
+4974482
+2173738
+2488438
 
 vectors.c:nsvg__convertToPixels
 # Func Hash:
-871316641915613819
+12400531687984083579
 # Num Counters:
 13
 # Counter Values:
-42933
+43059
 0
-42486
-449
+42590
+462
 0
 0
 0
@@ -8397,11 +10255,11 @@ vectors.c:nsvg__coord
 # Num Counters:
 1
 # Counter Values:
-6667
+6680
 
 vectors.c:nsvg__createGradient
 # Func Hash:
-841700683838939235
+12370915729907408995
 # Num Counters:
 12
 # Counter Values:
@@ -8420,12 +10278,12 @@ vectors.c:nsvg__createGradient
 
 vectors.c:nsvg__createGradients
 # Func Hash:
-602916857193856511
+5214602875621244415
 # Num Counters:
 8
 # Counter Values:
-449
-6128
+462
+6170
 3219
 3219
 0
@@ -8435,11 +10293,11 @@ vectors.c:nsvg__createGradients
 
 vectors.c:nsvg__createParser
 # Func Hash:
-464681266659845411
+9688053303514621219
 # Num Counters:
 6
 # Counter Values:
-449
+462
 0
 0
 0
@@ -8452,33 +10310,33 @@ vectors.c:nsvg__cubicBezTo
 # Num Counters:
 2
 # Counter Values:
-33160
-33161
+32536
+32516
 
 vectors.c:nsvg__curveBounds
 # Func Hash:
-181731641409668960
+3640496155230209888
 # Num Counters:
 18
 # Counter Values:
-92975
-89736
-90555
-89735
-6486
-988
-978
-641
-811
-641
-5438
-1422
-3507
-1422
-1210
-3495
-1211
-3267
+92906
+89740
+90556
+89740
+6519
+878
+867
+529
+700
+529
+5568
+1491
+3612
+1491
+1278
+3590
+1278
+3277
 
 vectors.c:nsvg__curveDivs
 # Func Hash:
@@ -8486,7 +10344,7 @@ vectors.c:nsvg__curveDivs
 # Num Counters:
 2
 # Counter Values:
-2312
+2330
 0
 
 vectors.c:nsvg__deleteGradientData
@@ -8495,7 +10353,7 @@ vectors.c:nsvg__deleteGradientData
 # Num Counters:
 2
 # Counter Values:
-449
+462
 2067
 
 vectors.c:nsvg__deletePaint
@@ -8504,10 +10362,10 @@ vectors.c:nsvg__deletePaint
 # Num Counters:
 4
 # Counter Values:
-12256
+12340
 3219
-12239
-9037
+12323
+9121
 
 vectors.c:nsvg__deleteParser
 # Func Hash:
@@ -8515,8 +10373,8 @@ vectors.c:nsvg__deleteParser
 # Num Counters:
 2
 # Counter Values:
-449
-449
+462
+462
 
 vectors.c:nsvg__deletePaths
 # Func Hash:
@@ -8524,9 +10382,9 @@ vectors.c:nsvg__deletePaths
 # Num Counters:
 3
 # Counter Values:
-6577
-8517
-8517
+6632
+8587
+8587
 
 vectors.c:nsvg__deleteStyles
 # Func Hash:
@@ -8534,7 +10392,7 @@ vectors.c:nsvg__deleteStyles
 # Num Counters:
 2
 # Counter Values:
-449
+462
 0
 
 vectors.c:nsvg__div255
@@ -8543,7 +10401,7 @@ vectors.c:nsvg__div255
 # Num Counters:
 1
 # Counter Values:
-1214857360
+1144269605
 
 vectors.c:nsvg__encodePaintOrder
 # Func Hash:
@@ -8551,7 +10409,7 @@ vectors.c:nsvg__encodePaintOrder
 # Num Counters:
 1
 # Counter Values:
-449
+462
 
 vectors.c:nsvg__endElement
 # Func Hash:
@@ -8559,9 +10417,9 @@ vectors.c:nsvg__endElement
 # Num Counters:
 5
 # Counter Values:
-21432
-245
-2109
+21471
+246
+2117
 91
 0
 
@@ -8571,66 +10429,66 @@ vectors.c:nsvg__evalBezier
 # Num Counters:
 1
 # Counter Values:
-3268
+3270
 
 vectors.c:nsvg__expandStroke
 # Func Hash:
-316995113620955792
+3775759627441496720
 # Num Counters:
 16
 # Counter Values:
-2312
-2079
-2079
-148
+2330
+2084
+2084
+161
 0
 85
-60235
-20955
-18822
+60821
+20940
+18741
 8
-2137
-2129
-2079
-148
+2199
+2191
+2084
+161
 0
 85
 
 vectors.c:nsvg__fillActiveEdges
 # Func Hash:
-840448686892143421
+7757977714533225277
 # Num Counters:
 8
 # Counter Values:
-4294217
-4182638
-11696748
-5556549
-5561546
-115521
-473534
-236947
+3204021
+3125512
+8702876
+4176093
+4184562
+108344
+455279
+227389
 
 vectors.c:nsvg__fillScanline
 # Func Hash:
-488566991516014761
+7406096019157096617
 # Num Counters:
 10
 # Counter Values:
-5790031
-944874
-1189911
-4142811
-5006908
-4141936
-2073
-3518665
-3269948
-263377504
+4150005
+818543
+1045961
+2894861
+3456504
+2893410
+2218
+2607429
+2462402
+357743419
 
 vectors.c:nsvg__findGradientData
 # Func Hash:
-1024241180154497617
+12553456226222967377
 # Num Counters:
 6
 # Counter Values:
@@ -8647,9 +10505,9 @@ vectors.c:nsvg__flattenCubicBez
 # Num Counters:
 3
 # Counter Values:
-32053612
-15535891
-637707
+28173629
+14048850
+635596
 
 vectors.c:nsvg__flattenShape
 # Func Hash:
@@ -8657,22 +10515,22 @@ vectors.c:nsvg__flattenShape
 # Num Counters:
 4
 # Counter Values:
-5720
-7885
-73492
-585080
+5749
+7933
+73731
+585172
 
 vectors.c:nsvg__flattenShapeStroke
 # Func Hash:
-236473268317377211
+2542316277531071163
 # Num Counters:
 19
 # Counter Values:
-1154
-2312
-22807
+1163
+2329
+22867
 0
-2079
+2083
 0
 0
 0
@@ -8694,36 +10552,36 @@ vectors.c:nsvg__freeActive
 # Num Counters:
 1
 # Counter Values:
-313705
+303923
 
 vectors.c:nsvg__getArgsPerElement
 # Func Hash:
-363546295757467252
+16504447360253324916
 # Num Counters:
 22
 # Counter Values:
-64154
+60431
 0
 0
-2435
+2477
 0
-5557
+5616
 0
-4452
+4464
 0
-30370
+29416
 0
+4
 0
+14143
+8
+1
+4
+1363
 0
-15063
-0
-0
-0
-1330
-0
-753
-0
-4217
+751
+45
+4197
 
 vectors.c:nsvg__getAttr
 # Func Hash:
@@ -8731,7 +10589,7 @@ vectors.c:nsvg__getAttr
 # Num Counters:
 1
 # Counter Values:
-144442
+144446
 
 vectors.c:nsvg__getAverageScale
 # Func Hash:
@@ -8739,7 +10597,7 @@ vectors.c:nsvg__getAverageScale
 # Num Counters:
 1
 # Counter Values:
-6128
+6156
 
 vectors.c:nsvg__getLocalBounds
 # Func Hash:
@@ -8754,38 +10612,38 @@ vectors.c:nsvg__getLocalBounds
 
 vectors.c:nsvg__getNextPathItem
 # Func Hash:
-816557675634586039
+14651615730916749751
 # Num Counters:
 13
 # Counter Values:
-200676
-85044
-285664
-200469
-200592
+173319
+74161
+243712
+173315
+173358
 0
-140961
-198862
-59713
-198978
-198862
-198957
-198986
+120432
+170683
+56059
+170802
+170684
+170760
+170794
 
 vectors.c:nsvg__getNextPathItemWhenArcFlag
 # Func Hash:
-849549211298684476
+12378764257367154236
 # Num Counters:
 9
 # Counter Values:
-1506
-1506
-3012
-1506
-1506
+1502
+1502
+3004
+1502
+1502
 0
-1506
-559
+1502
+554
 0
 
 vectors.c:nsvg__imageBounds
@@ -8794,9 +10652,9 @@ vectors.c:nsvg__imageBounds
 # Num Counters:
 3
 # Counter Values:
-449
+462
 0
-5679
+5708
 
 vectors.c:nsvg__initClosed
 # Func Hash:
@@ -8804,25 +10662,25 @@ vectors.c:nsvg__initClosed
 # Num Counters:
 1
 # Counter Values:
-2079
+2084
 
 vectors.c:nsvg__initPaint
 # Func Hash:
-811280440305872916
+14646338495588036628
 # Num Counters:
 11
 # Counter Values:
-6874
-3655
+6908
+3690
 0
 0
 0
 0
 0
-16052
+16004
 0
-820183
-3219
+813644
+3217
 
 vectors.c:nsvg__isCoordinate
 # Func Hash:
@@ -8830,12 +10688,12 @@ vectors.c:nsvg__isCoordinate
 # Num Counters:
 6
 # Counter Values:
-199938
-1629
-198331
-198336
-57812
-57654
+171617
+1668
+170021
+170033
+54512
+54315
 
 vectors.c:nsvg__isdigit
 # Func Hash:
@@ -8843,9 +10701,9 @@ vectors.c:nsvg__isdigit
 # Num Counters:
 3
 # Counter Values:
-1682949
-1448357
-1277673
+1432346
+1232413
+1084954
 
 vectors.c:nsvg__isspace
 # Func Hash:
@@ -8853,7 +10711,7 @@ vectors.c:nsvg__isspace
 # Num Counters:
 1
 # Counter Values:
-1228175
+1168049
 
 vectors.c:nsvg__lerpRGBA
 # Func Hash:
@@ -8861,7 +10719,7 @@ vectors.c:nsvg__lerpRGBA
 # Num Counters:
 1
 # Counter Values:
-820157
+813705
 
 vectors.c:nsvg__lineTo
 # Func Hash:
@@ -8869,8 +10727,8 @@ vectors.c:nsvg__lineTo
 # Num Counters:
 2
 # Counter Values:
-43382
-43382
+42883
+42882
 
 vectors.c:nsvg__maxf
 # Func Hash:
@@ -8878,8 +10736,8 @@ vectors.c:nsvg__maxf
 # Num Counters:
 2
 # Counter Values:
-367607
-194589
+367408
+194638
 
 vectors.c:nsvg__minf
 # Func Hash:
@@ -8887,8 +10745,8 @@ vectors.c:nsvg__minf
 # Num Counters:
 2
 # Counter Values:
-367631
-182019
+367173
+181879
 
 vectors.c:nsvg__miterJoin
 # Func Hash:
@@ -8896,7 +10754,7 @@ vectors.c:nsvg__miterJoin
 # Num Counters:
 2
 # Counter Values:
-2129
+2191
 280
 
 vectors.c:nsvg__moveTo
@@ -8905,21 +10763,21 @@ vectors.c:nsvg__moveTo
 # Num Counters:
 2
 # Counter Values:
-12734
+12777
 0
 
 vectors.c:nsvg__nextPage
 # Func Hash:
-976686471626509440
+9047137003874438272
 # Num Counters:
 6
 # Counter Values:
-92
-28
+90
+23
 52
-28
+23
 0
-24
+29
 
 vectors.c:nsvg__normalize
 # Func Hash:
@@ -8927,43 +10785,44 @@ vectors.c:nsvg__normalize
 # Num Counters:
 2
 # Counter Values:
-63281
-63281
+64007
+64007
 
 vectors.c:nsvg__parseAttr
 # Func Hash:
-476742593766251649
+5109722604600005353
 # Num Counters:
-29
+30
 # Counter Values:
-70318
+70429
 0
 0
 0
 0
-5921
-248
+5959
+261
 3219
 0
 0
-1155
+1163
 0
 0
-1155
+1161
 0
 0
 0
 27
-1139
+1138
 0
-175
+173
 0
-1767
+1768
 12360
 12314
 12360
 0
 14
+0
 0
 
 vectors.c:nsvg__parseAttribs
@@ -8972,35 +10831,35 @@ vectors.c:nsvg__parseAttribs
 # Num Counters:
 3
 # Counter Values:
-5422
-5422
+5412
+5413
 0
 
 vectors.c:nsvg__parseCircle
 # Func Hash:
-485190957757925381
+6249798480792160261
 # Num Counters:
 7
 # Counter Values:
-3202
-13960
-9606
-3202
-3202
-3202
-3202
+3208
+13988
+9624
+3208
+3208
+3208
+3208
 
 vectors.c:nsvg__parseColor
 # Func Hash:
-249340578551641411
+2555183587765335363
 # Num Counters:
 14
 # Counter Values:
-15968
+15991
 0
-15968
-15968
-15968
+15993
+15992
+15992
 0
 0
 0
@@ -9013,25 +10872,25 @@ vectors.c:nsvg__parseColor
 
 vectors.c:nsvg__parseColorHex
 # Func Hash:
-997555686208320989
+13679692236883637725
 # Num Counters:
 3
 # Counter Values:
-15968
-7804
-8166
+15991
+7823
+8181
 
 vectors.c:nsvg__parseContent
 # Func Hash:
-73584120776923703
+8144034653024852535
 # Num Counters:
 6
 # Counter Values:
-24328
-28023
-28029
-28024
-24327
+24385
+28157
+28158
+28157
+24382
 0
 
 vectors.c:nsvg__parseCoordinate
@@ -9040,7 +10899,7 @@ vectors.c:nsvg__parseCoordinate
 # Num Counters:
 1
 # Counter Values:
-26406
+26537
 
 vectors.c:nsvg__parseCoordinateRaw
 # Func Hash:
@@ -9048,96 +10907,96 @@ vectors.c:nsvg__parseCoordinateRaw
 # Num Counters:
 1
 # Counter Values:
-32624
+32744
 
 vectors.c:nsvg__parseElement
 # Func Hash:
-937691044441454032
+18231513613544158672
 # Num Counters:
 49
 # Counter Values:
-24329
+24392
 0
-24328
+24386
 0
-2898
+2912
 0
-24329
-24329
-24329
-24329
-144750
-166089
-144750
-21338
-93035
-93040
-93038
-95930
-93039
-53183
-146226
-53184
+24389
+24389
+24389
+24389
+144938
+166340
+144956
+21384
+93200
+93202
+93201
+96108
+93204
+53306
+146498
+53306
 0
-18532
-498529
-572990
-498529
-573017
-572988
-74493
-0
-0
-0
-74492
+18565
+498925
+573572
+498926
+573596
+573598
+74649
 0
 0
-1205048
-1279510
-1205049
-74507
-74508
-74508
-74509
-21430
-21430
-21430
-21432
-21432
-21432
+0
+74650
+0
+0
+1197884
+1272405
+1197888
+74678
+74680
+74680
+74679
+21477
+21477
+21477
+21470
+21470
+21470
 
 vectors.c:nsvg__parseEllipse
 # Func Hash:
-508133957581747491
+1661055462188594467
 # Num Counters:
 10
 # Counter Values:
 567
-3014
-1812
-339
-339
-567
-567
+2956
+1815
+341
+341
+569
+568
 567
 567
 567
 
 vectors.c:nsvg__parseFillRule
 # Func Hash:
-1102046491842096861
+11478340033303719645
 # Num Counters:
 3
 # Counter Values:
-175
+173
 0
-175
+173
 
 vectors.c:nsvg__parseGradient
 # Func Hash:
-233326931134982184
+9992654340063798366
 # Num Counters:
-24
+26
 # Counter Values:
 2067
 0
@@ -9145,6 +11004,7 @@ vectors.c:nsvg__parseGradient
 2050
 10352
 2067
+0
 8285
 2067
 0
@@ -9163,10 +11023,11 @@ vectors.c:nsvg__parseGradient
 0
 0
 0
+0
 
 vectors.c:nsvg__parseGradientStop
 # Func Hash:
-120008787377434890
+17413831356480139530
 # Num Counters:
 8
 # Counter Values:
@@ -9181,7 +11042,7 @@ vectors.c:nsvg__parseGradientStop
 
 vectors.c:nsvg__parseLineCap
 # Func Hash:
-850075755651134020
+11226369297112756804
 # Num Counters:
 4
 # Counter Values:
@@ -9192,7 +11053,7 @@ vectors.c:nsvg__parseLineCap
 
 vectors.c:nsvg__parseLineJoin
 # Func Hash:
-850075755651134020
+11226369297112756804
 # Num Counters:
 4
 # Counter Values:
@@ -9207,34 +11068,34 @@ vectors.c:nsvg__parseMatrix
 # Num Counters:
 2
 # Counter Values:
-144
+145
 0
 
 vectors.c:nsvg__parseNumber
 # Func Hash:
-141781139732667241
+11670996185801137001
 # Num Counters:
 30
 # Counter Values:
-179789
-2631
-177183
-177199
-2631
-348874
-505890
-348880
-348888
-142028
-142006
-305339
-435648
-305277
-305407
+159028
+2655
+156484
+156486
+2655
+310992
+445744
+310999
+310999
+122526
+122536
+241775
+346997
+243229
+243068
 0
 0
-179716
-179721
+160612
+160641
 0
 0
 0
@@ -9263,142 +11124,142 @@ vectors.c:nsvg__parsePath
 # Num Counters:
 60
 # Counter Values:
-2063
-7240
-2063
-2063
-202195
-1506
-6017
-196183
-196191
-5264
-4511
-200706
+2075
+7227
+2074
+2066
+176331
+1502
+6001
+169732
+169736
+5250
+4499
+174139
 0
-142468
-199917
-142464
-142483
-55743
-55748
+122249
+171821
+122246
+122271
+53468
+53270
 0
-4452
-0
-0
-0
-26148
-0
-5557
-0
-0
-2435
-0
-0
-1330
+4480
 0
 0
 0
+25629
+0
+5615
 0
 0
-15077
+2478
+0
+0
+1368
+4
+4
+1
+8
+8
+14476
+0
+0
+4
+0
+0
+751
 0
 0
 0
 0
+4463
+51945
+51947
+2412
 0
-753
+4224
+52198
+52151
+4224
 0
-0
-0
-0
-4452
-55266
-55264
-2389
-0
-4219
-55494
-55495
-4219
-0
-2061
+2074
 
 vectors.c:nsvg__parseRect
 # Func Hash:
-231293037714758380
+4842979056142146284
 # Num Counters:
 25
 # Counter Values:
-296
-1573
-1155
-252
-252
-296
-296
-59
+317
+1719
+1266
+273
+273
+317
+317
+86
 0
 0
-237
+231
 0
-59
-296
-59
-237
-237
+86
+317
+86
+231
+231
 0
 0
-296
-296
-296
-237
-59
-59
+317
+317
+317
+231
+86
+86
 
 vectors.c:nsvg__parseRotate
 # Func Hash:
-428478938716151356
+13110615489391468092
 # Num Counters:
 4
 # Counter Values:
-297
-232
+294
+219
 65
 65
 
 vectors.c:nsvg__parseSVG
 # Func Hash:
-254371701646226513
+11783586747714696273
 # Num Counters:
 36
 # Counter Values:
-449
-1031
-1031
+462
+1057
+1057
 160
 160
-449
-449
-898
-449
-449
-449
-449
+462
+462
+924
+462
+462
+462
+462
 0
-449
-898
-449
-449
-449
-449
+462
+924
+462
+462
+462
+462
 0
-449
-898
-449
-449
-449
-449
+461
+922
+461
+461
+461
+461
 0
 0
 0
@@ -9421,43 +11282,43 @@ vectors.c:nsvg__parseScale
 
 vectors.c:nsvg__parseTransform
 # Func Hash:
-246372787075524224
+7163901814716606080
 # Num Counters:
 9
 # Counter Values:
 1767
-4225
-144
-1541
+4146
+145
+1539
 23
-297
+296
 0
 0
-2002
+1967
 
 vectors.c:nsvg__parseTransformArgs
 # Func Hash:
-267426814087206668
+14102484869369370380
 # Num Counters:
 18
 # Counter Values:
-2005
-16617
-18621
-16617
+1989
+16491
+18479
+16491
 0
-18328
-20330
-18328
+18204
+20192
+18216
 0
-8778
-4410
-7710
-4410
-7824
-7709
-7817
-7822
+8726
+4365
+7650
+4366
+7766
+7648
+7764
+7763
 0
 
 vectors.c:nsvg__parseTranslate
@@ -9466,19 +11327,19 @@ vectors.c:nsvg__parseTranslate
 # Num Counters:
 2
 # Counter Values:
-1541
+1536
 0
 
 vectors.c:nsvg__parseUnits
 # Func Hash:
-232721092812482357
+15220700652701493045
 # Num Counters:
 26
 # Counter Values:
-33075
-449
-449
-449
+33198
+462
+462
+462
 0
 0
 0
@@ -9504,7 +11365,7 @@ vectors.c:nsvg__parseUnits
 
 vectors.c:nsvg__parseUrl
 # Func Hash:
-1073915776917210586
+14908973832199374298
 # Num Counters:
 9
 # Counter Values:
@@ -9524,31 +11385,40 @@ vectors.c:nsvg__pathArcTo
 # Num Counters:
 25
 # Counter Values:
-753
+751
 1
-558
+553
 0
 12
-741
-741
-741
-741
+739
+739
+739
+739
 33
-14
-741
-184
-146
-183
-146
+117
+739
+187
+80
+186
+80
 1
-558
+553
 1
 0
-183
+186
 0
-183
-2191
-1450
+186
+2100
+1361
+
+vectors.c:nsvg__pathCubicBezShortTo
+# Func Hash:
+2696401
+# Num Counters:
+2
+# Counter Values:
+9
+8
 
 vectors.c:nsvg__pathCubicBezTo
 # Func Hash:
@@ -9556,8 +11426,8 @@ vectors.c:nsvg__pathCubicBezTo
 # Num Counters:
 2
 # Counter Values:
-1330
-0
+1373
+4
 
 vectors.c:nsvg__pathHLineTo
 # Func Hash:
@@ -9565,7 +11435,7 @@ vectors.c:nsvg__pathHLineTo
 # Num Counters:
 2
 # Counter Values:
-5557
+5615
 0
 
 vectors.c:nsvg__pathLineTo
@@ -9574,7 +11444,7 @@ vectors.c:nsvg__pathLineTo
 # Num Counters:
 2
 # Counter Values:
-26148
+25620
 0
 
 vectors.c:nsvg__pathMoveTo
@@ -9583,7 +11453,16 @@ vectors.c:nsvg__pathMoveTo
 # Num Counters:
 2
 # Counter Values:
-4452
+4474
+0
+
+vectors.c:nsvg__pathQuadBezShortTo
+# Func Hash:
+2696401
+# Num Counters:
+2
+# Counter Values:
+4
 0
 
 vectors.c:nsvg__pathQuadBezTo
@@ -9592,7 +11471,7 @@ vectors.c:nsvg__pathQuadBezTo
 # Num Counters:
 2
 # Counter Values:
-15077
+14472
 0
 
 vectors.c:nsvg__pathVLineTo
@@ -9601,7 +11480,7 @@ vectors.c:nsvg__pathVLineTo
 # Num Counters:
 2
 # Counter Values:
-2435
+2478
 0
 
 vectors.c:nsvg__popAttr
@@ -9610,28 +11489,28 @@ vectors.c:nsvg__popAttr
 # Num Counters:
 2
 # Counter Values:
-6373
-6373
+6397
+6398
 
 vectors.c:nsvg__prepareStroke
 # Func Hash:
-511355162493626453
+15499334722382637141
 # Num Counters:
 13
 # Counter Values:
-2312
-60736
-60711
-60396
-5
-21417
-12789
-21421
-19250
-20826
-2175
-20826
-20826
+2329
+61435
+61454
+61130
+13
+21497
+12857
+21498
+19253
+20890
+2247
+20890
+20890
 
 vectors.c:nsvg__ptEquals
 # Func Hash:
@@ -9639,7 +11518,7 @@ vectors.c:nsvg__ptEquals
 # Num Counters:
 1
 # Counter Values:
-647944
+645551
 
 vectors.c:nsvg__ptInBounds
 # Func Hash:
@@ -9647,13 +11526,13 @@ vectors.c:nsvg__ptInBounds
 # Num Counters:
 7
 # Counter Values:
-183509
-180808
-180265
-181381
-180807
-182232
-181383
+183501
+180826
+180334
+181377
+180826
+182255
+181369
 
 vectors.c:nsvg__pushAttr
 # Func Hash:
@@ -9661,40 +11540,40 @@ vectors.c:nsvg__pushAttr
 # Num Counters:
 2
 # Counter Values:
-6371
-6372
+6411
+6411
 
 vectors.c:nsvg__rasterizeSortedEdges
 # Func Hash:
-372605970056918766
+8443056502304847598
 # Num Counters:
 25
 # Counter Values:
-6874
-3232997
-16048339
-12235946
-313715
-16110781
-7853637
-12080927
-7851089
-10885
-16060653
-550758
-10139359
-550755
-316450
+6903
+2703683
+12205637
+9455058
+303819
+12355846
+6171640
+9389149
+6170925
+10943
+12412892
+535440
+8107375
+536018
+304157
 0
-56475
-62001
-984894
-1114955
-984880
-4296911
-291092
-332197
-730196
+55100
+62909
+978040
+1100860
+978487
+3246944
+262824
+312576
+671538
 
 vectors.c:nsvg__resetPath
 # Func Hash:
@@ -9702,7 +11581,7 @@ vectors.c:nsvg__resetPath
 # Num Counters:
 1
 # Counter Values:
-14797
+14838
 
 vectors.c:nsvg__resetPool
 # Func Hash:
@@ -9710,12 +11589,12 @@ vectors.c:nsvg__resetPool
 # Num Counters:
 2
 # Counter Values:
-6874
-10005
+6910
+11175
 
 vectors.c:nsvg__roundCap
 # Func Hash:
-528678163904656136
+1681599668511503112
 # Num Counters:
 6
 # Counter Values:
@@ -9728,16 +11607,16 @@ vectors.c:nsvg__roundCap
 
 vectors.c:nsvg__roundJoin
 # Func Hash:
-1063328344480129113
+4522092858300670041
 # Num Counters:
 6
 # Counter Values:
-18822
-17909
-17085
-11314
+18738
+17830
+17007
+11291
 0
-48373
+47565
 
 vectors.c:nsvg__roundf
 # Func Hash:
@@ -9745,8 +11624,8 @@ vectors.c:nsvg__roundf
 # Num Counters:
 2
 # Counter Values:
-632632
-584235
+606910
+560233
 
 vectors.c:nsvg__scaleGradient
 # Func Hash:
@@ -9758,45 +11637,45 @@ vectors.c:nsvg__scaleGradient
 
 vectors.c:nsvg__scaleToViewbox
 # Func Hash:
-283486817706826088
+3742251331527367016
 # Num Counters:
 21
 # Counter Values:
-449
+462
 0
 0
 0
 0
-289
-289
-449
-449
+302
+302
+462
+462
 0
 0
-6128
-8517
-238176
+6132
+8550
+238932
 3219
-6111
-2909
+6115
+2913
 0
-6128
-6128
+6132
+6133
 0
 
 vectors.c:nsvg__scanlineSolid
 # Func Hash:
-2381699705077189
+3461146213525618117
 # Num Counters:
 7
 # Counter Values:
-730108
-490340
-145046030
-2171
-151380
-238002
-17394820
+660544
+464224
+142523685
+2144
+149727
+209723
+12912442
 
 vectors.c:nsvg__sqr
 # Func Hash:
@@ -9804,26 +11683,26 @@ vectors.c:nsvg__sqr
 # Num Counters:
 1
 # Counter Values:
-10374
+10346
 
 vectors.c:nsvg__startElement
 # Func Hash:
-404680915900204127
+10780974457361826911
 # Num Counters:
 21
 # Counter Values:
-21430
+21477
 14519
 17
 2050
 12360
 0
-245
-2063
+246
+2075
 0
-296
-3202
-565
+317
+3208
+567
 0
 0
 0
@@ -9831,7 +11710,7 @@ vectors.c:nsvg__startElement
 0
 0
 91
-449
+462
 0
 
 vectors.c:nsvg__straightJoin
@@ -9840,45 +11719,45 @@ vectors.c:nsvg__straightJoin
 # Num Counters:
 1
 # Counter Values:
-39299
+39951
 
 vectors.c:nsvg__unpremultiplyAlpha
 # Func Hash:
-359788953393033081
+13041925504068349817
 # Num Counters:
 20
 # Counter Values:
-293
-108744
-91076633
-61352404
-108725
-91189508
-29868791
-143081
-29803657
-143080
-135559
-29829953
-135558
-182394
-29756471
-182394
-196813
-29827570
-196813
-512354
+306
+108884
+80561183
+52391097
+108355
+86822953
+28783294
+141671
+28725612
+141780
+135089
+28737324
+135096
+182377
+28677784
+182378
+196665
+28743062
+196668
+504715
 
 vectors.c:nsvg__vecang
 # Func Hash:
-139553226002774071
+5904160749037008951
 # Num Counters:
 4
 # Counter Values:
-1482
+1478
 0
 0
-279
+400
 
 vectors.c:nsvg__vecrat
 # Func Hash:
@@ -9886,7 +11765,7 @@ vectors.c:nsvg__vecrat
 # Num Counters:
 1
 # Counter Values:
-1482
+1478
 
 vectors.c:nsvg__vmag
 # Func Hash:
@@ -9894,7 +11773,7 @@ vectors.c:nsvg__vmag
 # Num Counters:
 1
 # Counter Values:
-2964
+2956
 
 vectors.c:nsvg__xformIdentity
 # Func Hash:
@@ -9902,7 +11781,7 @@ vectors.c:nsvg__xformIdentity
 # Num Counters:
 1
 # Counter Values:
-4580
+4565
 
 vectors.c:nsvg__xformInverse
 # Func Hash:
@@ -9921,7 +11800,7 @@ vectors.c:nsvg__xformMultiply
 # Num Counters:
 1
 # Counter Values:
-17057
+16998
 
 vectors.c:nsvg__xformPoint
 # Func Hash:
@@ -9929,7 +11808,7 @@ vectors.c:nsvg__xformPoint
 # Num Counters:
 1
 # Counter Values:
-293020
+293566
 
 vectors.c:nsvg__xformPremultiply
 # Func Hash:
@@ -9937,7 +11816,7 @@ vectors.c:nsvg__xformPremultiply
 # Num Counters:
 1
 # Counter Values:
-3767
+3712
 
 vectors.c:nsvg__xformSetRotation
 # Func Hash:
@@ -9945,7 +11824,7 @@ vectors.c:nsvg__xformSetRotation
 # Num Counters:
 1
 # Counter Values:
-297
+285
 
 vectors.c:nsvg__xformSetScale
 # Func Hash:
@@ -9961,7 +11840,7 @@ vectors.c:nsvg__xformSetTranslation
 # Num Counters:
 1
 # Counter Values:
-4889
+4883
 
 vectors.c:nsvg__xformVec
 # Func Hash:
@@ -9969,38 +11848,11 @@ vectors.c:nsvg__xformVec
 # Num Counters:
 1
 # Counter Values:
-2191
-
-vectors.c:number
-# Func Hash:
-11178415629
-# Num Counters:
-3
-# Counter Values:
-1548
-1490
-484
-
-vectors.c:numbers
-# Func Hash:
-1111738631862953205
-# Num Counters:
-10
-# Counter Values:
-3348
-10104
-2518
-2518
-2518
-10104
-10104
-0
-2314
-2314
+2100
 
 vectors.c:pack
 # Func Hash:
-729286957919591898
+12258502003988061658
 # Num Counters:
 20
 # Counter Values:
@@ -10009,20 +11861,20 @@ vectors.c:pack
 0
 120
 0
-336589
-8285434
-8614154
-8285434
-8621724
-8614154
-9484107
-9809526
-9484107
-62285
-85851
-62285
-61457
-110991
+336620
+8285278
+8614030
+8285278
+8621599
+8614030
+9484117
+9809567
+9484117
+62269
+85850
+62269
+61459
+110977
 30
 
 vectors.c:parts
@@ -10031,42 +11883,43 @@ vectors.c:parts
 # Num Counters:
 4
 # Counter Values:
-116671
-233342
-116737
-116671
+121255
+242510
+121321
+121255
 
 vectors.c:put
 # Func Hash:
-45924112475217
+242114404083639377
 # Num Counters:
-3
+4
 # Counter Values:
 53560
+0
 316
 0
 
 vectors.c:same
 # Func Hash:
-730838138471339900
+4189602652291880828
 # Num Counters:
 11
 # Counter Values:
-574637
-573930
-707
+591975
+591269
+706
 211
-707
-496
+706
+495
 0
 0
 0
-496
+495
 0
 
 vectors.c:shape_of
 # Func Hash:
-408477437984376108
+7326006465625457964
 # Num Counters:
 20
 # Counter Values:
@@ -10093,7 +11946,7 @@ vectors.c:shape_of
 
 vectors.c:show
 # Func Hash:
-19564998220488781
+1172486502827335757
 # Num Counters:
 9
 # Counter Values:
@@ -10113,23 +11966,23 @@ vectors.c:shrink
 # Num Counters:
 17
 # Counter Values:
-247
+260
 0
-247
-247
-44934
-231
-90426
-135402
-90426
-33219150
-90424
-90948724
-124077835
-90948724
-32192543
-176401389
-66437340
+260
+260
+37230
+211
+81835
+123093
+81835
+31810624
+81855
+85441097
+117197097
+85441097
+31195007
+163073253
+63644884
 
 vectors.c:sorting
 # Func Hash:
@@ -10137,11 +11990,11 @@ vectors.c:sorting
 # Num Counters:
 1
 # Counter Values:
-3478
+4989
 
 vectors.c:start
 # Func Hash:
-915361085270536110
+8985811617518464942
 # Num Counters:
 14
 # Counter Values:
@@ -10149,20 +12002,20 @@ vectors.c:start
 1
 0
 0
-243
-486
+256
+512
 0
 0
 0
 0
 0
 0
-10
+8
 0
 
 vectors.c:start_ahead
 # Func Hash:
-519300353274179545
+1672221857881026521
 # Num Counters:
 8
 # Counter Values:
@@ -10177,7 +12030,7 @@ vectors.c:start_ahead
 
 vectors.c:stbtt_FindGlyphIndex
 # Func Hash:
-338401481873588189
+7255930509514670045
 # Num Counters:
 25
 # Counter Values:
@@ -10225,7 +12078,7 @@ vectors.c:stbtt_GetFontOffsetForIndex
 
 vectors.c:stbtt_GetFontOffsetForIndex_internal
 # Func Hash:
-457144188251053023
+16598045252746910687
 # Num Counters:
 14
 # Counter Values:
@@ -10246,7 +12099,7 @@ vectors.c:stbtt_GetFontOffsetForIndex_internal
 
 vectors.c:stbtt_GetGlyphBox
 # Func Hash:
-870728798285625579
+13552865348960942315
 # Num Counters:
 7
 # Counter Values:
@@ -10277,7 +12130,7 @@ vectors.c:stbtt_InitFont
 
 vectors.c:stbtt_InitFont_internal
 # Func Hash:
-604989728843316606
+17898812297946021246
 # Num Counters:
 26
 # Counter Values:
@@ -10310,7 +12163,7 @@ vectors.c:stbtt_InitFont_internal
 
 vectors.c:stbtt__GetGlyfOffset
 # Func Hash:
-884198473090580447
+6648805996124815327
 # Num Counters:
 5
 # Counter Values:
@@ -10322,7 +12175,7 @@ vectors.c:stbtt__GetGlyfOffset
 
 vectors.c:stbtt__GetGlyphShapeTT
 # Func Hash:
-179859965347966202
+14014918020630129914
 # Num Counters:
 44
 # Counter Values:
@@ -10373,7 +12226,7 @@ vectors.c:stbtt__GetGlyphShapeTT
 
 vectors.c:stbtt__close_shape
 # Func Hash:
-63122801328604595
+1216044305935451571
 # Num Counters:
 4
 # Counter Values:
@@ -10384,7 +12237,7 @@ vectors.c:stbtt__close_shape
 
 vectors.c:stbtt__find_table
 # Func Hash:
-188290232255979616
+15176269792144990304
 # Num Counters:
 9
 # Counter Values:
@@ -10400,7 +12253,7 @@ vectors.c:stbtt__find_table
 
 vectors.c:stbtt__isfont
 # Func Hash:
-529919133532331031
+1682840638139178007
 # Num Counters:
 36
 # Counter Values:
@@ -10483,24 +12336,24 @@ vectors.c:ttUSHORT
 
 vectors.c:unpack
 # Func Hash:
-180156335120364412
+16321057399616222076
 # Num Counters:
 10
 # Counter Values:
 5
 0
 1872
-31955
-7729
-548121
-15056
+31953
+7731
+548339
+15055
 1952
 1867
 3774
 
 vectors.c:utf8
 # Func Hash:
-960647166058364088
+12489862212126833848
 # Num Counters:
 4
 # Counter Values:
@@ -10516,16 +12369,17 @@ vectors.c:wait_for_threads
 3
 # Counter Values:
 1
-10
-10
+8
+8
 
 vectors_add
 # Func Hash:
-76369660318398335
+2758941813017801816
 # Num Counters:
-16
+17
 # Counter Values:
 2
+0
 0
 2
 0
@@ -10538,7 +12392,7 @@ vectors_add
 12
 0
 36
-486
+512
 14
 2
 
@@ -10548,12 +12402,12 @@ vectors_atlas
 # Num Counters:
 2
 # Counter Values:
-57915
-57915
+34523
+34523
 
 vectors_prepare
 # Func Hash:
-1017788553482749333
+10241160590337525141
 # Num Counters:
 25
 # Counter Values:
@@ -10585,7 +12439,7 @@ vectors_prepare
 
 vectors_screen
 # Func Hash:
-930862505304317027
+13612999055979633763
 # Num Counters:
 9
 # Counter Values:
@@ -10601,12 +12455,12 @@ vectors_screen
 
 vectors_touched
 # Func Hash:
-201734500286176419
+10578028041747799203
 # Num Counters:
 24
 # Counter Values:
 4764
-1157409
+1219328
 3176
 4868
 3176
@@ -10616,69 +12470,69 @@ vectors_touched
 11975
 947837
 750651
-1014519
+1076438
 947837
 304896
-1280
-0
-0
-0
-0
-0
-636
-0
-1280
-636
+35110
+248
+248
+248
+1026
+248
+19539
+1026
+35110
+19539
 
 vectors_use
 # Func Hash:
-795373515071808299
+10018745551926584107
 # Num Counters:
 45
 # Counter Values:
-1337946
+1369267
 24721
-1313225
-1313225
-1337946
-1313225
-1624
-3555
-1624
-1313225
-3555
-1313225
-1313225
-1313225
-1313225
-1313225
-1313225
-193340
-187866
-5474
-5474
-5474
-22736
-5474
-22736
-22736
+1344546
+1344546
+1369267
+1344546
+64775
+342641
+64775
+1344546
+342641
+1344546
+1344546
+1344546
+1344546
+1344546
+1344546
+15627249
+15418326
+208923
+339213
+208923
+1667690
+339213
+1667690
+1667690
 0
 0
-1274
+5426
 0
 0
 0
-1318236
-1202910
-574348
-115326
-574348
-905730
-574348
-955571
-905730
-1196158
-955571
+1350851
+1235093
+591686
+115758
+591686
+935287
+591686
+985128
+935287
+1228773
+985128
 0
 0
 
@@ -10693,7 +12547,7 @@ view.c:add_run
 
 view.c:draw_track
 # Func Hash:
-776032349022929879
+4234796862843470807
 # Num Counters:
 11
 # Counter Values:
@@ -10711,7 +12565,7 @@ view.c:draw_track
 
 view.c:extend
 # Func Hash:
-990239046905159933
+7907768074546241789
 # Num Counters:
 71
 # Counter Values:
@@ -10823,7 +12677,7 @@ view.c:forget
 
 view.c:load
 # Func Hash:
-977143167304994862
+18270965736407699502
 # Num Counters:
 33
 # Counter Values:
@@ -10863,7 +12717,7 @@ view.c:load
 
 view.c:look
 # Func Hash:
-831667674633629539
+4290432188454170467
 # Num Counters:
 17
 # Counter Values:
@@ -10887,7 +12741,7 @@ view.c:look
 
 view.c:paint
 # Func Hash:
-824719146772399464
+8895169679020328296
 # Num Counters:
 14
 # Counter Values:
@@ -10908,7 +12762,7 @@ view.c:paint
 
 view.c:rd16
 # Func Hash:
-315372687521828738
+4927058705949216642
 # Num Counters:
 3
 # Counter Values:
@@ -10918,7 +12772,7 @@ view.c:rd16
 
 view.c:rd32
 # Func Hash:
-315372687521828738
+4927058705949216642
 # Num Counters:
 3
 # Counter Values:
@@ -10957,7 +12811,7 @@ view.c:wr32
 
 view_init
 # Func Hash:
-1102720364364530296
+5781202879534834500
 # Num Counters:
 5
 # Counter Values:
@@ -10965,7 +12819,7 @@ view_init
 0
 0
 4
-0
+2
 
 view_option
 # Func Hash:
@@ -10983,12 +12837,12 @@ view_place
 # Num Counters:
 2
 # Counter Values:
-5337924
-5336467
+3071339
+3071339
 
 wipe.c:after
 # Func Hash:
-17928880922723896
+17311751450025428536
 # Num Counters:
 11
 # Counter Values:
@@ -11014,7 +12868,7 @@ wipe.c:before
 
 wipe.c:rd32
 # Func Hash:
-315372687521828738
+4927058705949216642
 # Num Counters:
 3
 # Counter Values:
@@ -11024,7 +12878,7 @@ wipe.c:rd32
 
 wipe.c:rd8
 # Func Hash:
-315372687521828738
+4927058705949216642
 # Num Counters:
 3
 # Counter Values:
@@ -11034,7 +12888,7 @@ wipe.c:rd8
 
 wipe_exact
 # Func Hash:
-201097131109772670
+4812783149537160574
 # Num Counters:
 28
 # Counter Values:
@@ -11069,17 +12923,17 @@ wipe_exact
 
 wipe_init
 # Func Hash:
-4750648401
+1160017
 # Num Counters:
 3
 # Counter Values:
 2
 4
-4
+2
 
 wipe_shape
 # Func Hash:
-702047907884925662
+17995870476987630302
 # Num Counters:
 10
 # Counter Values:

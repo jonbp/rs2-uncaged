@@ -3,6 +3,7 @@
 #include "runtime.h"
 #include "images.h"
 #include "mods.h"
+#include "native.h"
 
 static const RecompDisc *const discs[] = { RECOMP_DISCS }, *disc = NULL;
 #define N_DISCS (int)(sizeof discs / sizeof *discs)
@@ -66,13 +67,14 @@ static void map(const RecompImage *im, bool exact) {
 }
 /* A mod changed code between lo and hi: interpret the functions that are different now. */
 void images_modified(const RecompImage *im, u32 lo, u32 hi) {
-    if (standalone(im)) { play_load(im); return; }
+    if (standalone(im)) play_load(im);
     for (size_t i = 0; i < im->n_funcs; i++) {
         const RecompFunc *f = &im->funcs[i];
         if (f->hi <= lo || f->lo >= hi || fnv(f->lo, f->hi) == f->hash) continue;
         for (size_t k = 0; k < im->n_entries; k++)
             if (im->entries[k].fn == f->fn) g_fn[FN_INDEX(im->entries[k].addr)] = rs_interp;
     }
+    native_modified(im, lo, hi);
 }
 /* Fraction of sampled functions whose bytes match, in 1/256ths. */
 static int similarity(const RecompImage *im) {
@@ -96,6 +98,7 @@ void images_refresh(void) {
         bool exact = fnv(im->text_lo, im->text_hi) == im->text_hash;
         rs_log("images: %s resident (%s)%s\n", im->name, exact ? "unmodified" : "patched", standalone(im) ? ", from the disc" : "");
         map(im, exact);
+        native_map(im);
         mods_image_event(im, true);
     }
     g_in_menus = image_resident(image_find("front"));

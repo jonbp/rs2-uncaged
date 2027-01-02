@@ -75,3 +75,29 @@ s32 prov_facing(const Cpu *c, s32 area) {
     float d = p[0][0] * (p[1][1] * p[2][2] - p[1][2] * p[2][1]) - p[0][1] * (p[1][0] * p[2][2] - p[1][2] * p[2][0]) + p[0][2] * (p[1][0] * p[2][1] - p[1][1] * p[2][0]);
     return (d > 0 && area < 0) || (d < 0 && area > 0) ? -area : area;
 }
+
+#ifdef RS2_CHECK_NATIVE
+#include <stdlib.h>
+/* native.c runs a function twice: 0 before it, 1 after the original, which starts over, 2 after ours: did it make the same records? */
+bool prov_check(int step) {
+    typedef struct { u32 rec, grp, stroke, spot; bool dirty; } At;
+    static At start, end; static ProvRec *kept;
+    At now = {next_rec, next_grp, stroke, last_spot, g_prov_dirty};
+    if (step == 0) { start = now; return true; }
+    u32 n = now.rec - start.rec;
+    if (n > PROV_RECS) return false;
+    if (step == 1) {
+        end = now; free(kept); kept = malloc((n + 1) * sizeof *kept);
+        for (u32 i = 0; i < n; i++) kept[i] = rec[(start.rec + 1 + i) % PROV_RECS];
+        next_rec = start.rec; next_grp = start.grp; stroke = start.stroke; last_spot = start.spot; g_prov_dirty = start.dirty;
+        return true;
+    }
+    if (now.rec != end.rec || now.grp != end.grp || now.stroke != end.stroke || now.spot != end.spot || now.dirty != end.dirty) return false;
+    for (u32 i = 0; i < n; i++) {
+        const ProvRec *a = &kept[i], *b = &rec[(start.rec + 1 + i) % PROV_RECS];
+        if (a->id != b->id || a->sxy != b->sxy || a->key != b->key || a->grp != b->grp || a->stroke != b->stroke || a->spot != b->spot || a->obj != b->obj
+            || a->from != b->from || a->clamped != b->clamped || memcmp(a->v, b->v, sizeof a->v)) return false;
+    }
+    return true;
+}
+#endif

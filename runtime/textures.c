@@ -28,7 +28,7 @@ enum { AWAY, WANTED, READING, HERE, BROKEN };
 typedef struct {
     char *path; char who[64], file[64];
     int bits, x, y, w, h, clut; u32 was;                 /* texels, counted across all of video memory; clut: y * 64 + x / 16 */
-    u8 state, load; bool glass, told;
+    u8 state, load; bool glass, whole, told;
     u8 *px; int array, layer; u64 used;
 } Tex;
 static Tex *texs; static int n_texs; static u32 cap_texs;
@@ -132,7 +132,7 @@ bool textures_use(const GpuState *s, int u0, int v0, int u1, int v1, bool last, 
         if (t->load != HERE) return false;               /* the game's own until it has been read */
         /* The corners of a texture's polygons name its first and last texel. The picture goes from edge to edge between
          * them, and where the game splits a polygon in the middle, both halves name the same texel, so they still meet. */
-        *out = (TexPart){(u8)t->array, (u16)t->layer, t->glass, (float)(t->x - px), (float)(t->y - s->tp.y), 1.f / (float)SDL_max(t->w - last, 1), 1.f / (float)SDL_max(t->h - last, 1)};
+        *out = (TexPart){(u8)t->array, (u16)t->layer, t->glass, t->whole, (float)(t->x - px), (float)(t->y - s->tp.y), 1.f / (float)SDL_max(t->w - last, 1), 1.f / (float)SDL_max(t->h - last, 1)};
         return true;
     }
     return false;
@@ -167,6 +167,8 @@ static void read_file(Tex *t) {
     const int size = 1 << (SMALLEST + t->array);
     if (!(t->px = malloc((size_t)size * (size_t)size * 4))) rs_fatal("out of memory");
     fit(in, w, h, t->px, size);
+    t->whole = true;
+    for (int i = 0; i < size * size && t->whole; i++) t->whole = t->px[i * 4 + 3] == 255;
     stbi_image_free(in);
 }
 static int SDLCALL read_some(void *unused) {

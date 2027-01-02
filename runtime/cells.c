@@ -12,7 +12,7 @@
 
 enum { N_CELLS = CELLS_WIDE * CELLS_WIDE, BUCKETS = 4096, REST = 4, BYTES = CELL_SIZE * CELL_SIZE * 4 };
 typedef struct {
-    u64 key; u32 used; bool live, semi, mixed;
+    u64 key; u32 used; bool live, semi, mixed, holes;
     int x, y, w, h, clut_x, clut_y, clut_w;              /* what it was made from, in video memory; clut_w 0: no palette */
     u16 next;                                            /* in its bucket: index + 1 */
 } Cell;
@@ -38,17 +38,17 @@ void cells_frame(void) { now++; }
 static void look_up(Cell *c, const GpuState *s, const u8 lim[4], int w, int h, u8 *out) {
     const u16 *clut = &g_texels[s->clut_y][s->clut_x];
     const int sh = 2 - s->tp.depth, per = 16 >> sh, mask = (1 << per) - 1;
-    bool some = false, none = false;
+    bool some = false, none = false, holes = false;
     for (int y = 0; y < h; y++) for (int x = 0; x < w; x++, out += 4) {
         const int u = lim[0] + x;
         u16 t = g_texels[s->tp.y + lim[1] + y][s->tp.x + (u >> sh)];
         if (sh) t = clut[t >> (u & ((1 << sh) - 1)) * per & mask];
-        if (!t) { memset(out, 0, 4); continue; }
+        if (!t) { memset(out, 0, 4); holes = true; continue; }
         for (int k = 0; k < 3; k++) out[k] = (u8)(((t >> k * 5 & 31) * 255 + 15) / 31);
         out[3] = 255;
         if (t & 0x8000) some = true; else none = true;
     }
-    c->semi = some; c->mixed = some && none;
+    c->semi = some; c->mixed = some && none; c->holes = holes;
 }
 bool cells_use(const GpuState *s, const u8 lim[4], CellPart *out) {
     const int w = lim[2] - lim[0] + 1, h = lim[3] - lim[1] + 1, sh = 2 - s->tp.depth, colours = s->tp.depth == 0 ? 16 : s->tp.depth == 1 ? 256 : 0;
@@ -74,7 +74,7 @@ bool cells_use(const GpuState *s, const u8 lim[4], CellPart *out) {
     }
     Cell *c = &cell[i - 1];
     c->used = now;
-    *out = (CellPart){(int)(i - 1) % CELLS_WIDE * CELL_SIZE, (int)(i - 1) / CELLS_WIDE * CELL_SIZE, c->semi, c->mixed};
+    *out = (CellPart){(int)(i - 1) % CELLS_WIDE * CELL_SIZE, (int)(i - 1) / CELLS_WIDE * CELL_SIZE, c->semi, c->mixed, c->holes};
     return true;
 }
 void cells_upload(SDL_GPUDevice *dev, SDL_GPUCommandBuffer *cb) {

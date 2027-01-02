@@ -29,6 +29,9 @@ static const uint32_t prim_vert_spv[] =
 static const uint32_t prim_frag_spv[] =
 #include "prim.frag.h"
 ;
+static const uint32_t solid_frag_spv[] =
+#include "solid.frag.h"
+;
 static const uint32_t again_frag_spv[] =
 #include "again.frag.h"
 ;
@@ -42,7 +45,7 @@ static const uint32_t blit_frag_spv[] =
 typedef struct { float x, y, w; u8 col[4]; float u, v; u32 tex, win; u8 lim[4]; } Vtx;
 enum { OP_DRAW, OP_VRAM, OP_BLIT, OP_CLEAR };
 enum { PASS_ADD, PASS_SUB, PASS_AGAIN };                 /* Op.sub; again: solid, on a picture that is not drawn afresh (again.frag) */
-typedef struct { u8 kind, surf, sub, screen, atlas; int x, y, w, h; u32 first, count, rgb; int clip[4], to[4]; float now[4]; } Op;      /* clip: the part of the picture it may change, here, in the next frame and at the moment */
+typedef struct { u8 kind, surf, sub, screen, atlas; int x, y, w, h; u32 first, count, rgb; int clip[4], to[4]; float now[4]; u32 calls, n_calls, to_op; } Op;      /* calls: of the batch that begins with this, which ends before op to_op; clip: the part of the picture it may change, here, in the next frame and at the moment */
 
 /* Where a queued vertex gets its position from. */
 enum { V_FIXED, V_3D, V_POINT };                       /* as given; 3D vertex, maybe offset by some pixels; same, in a polygon that is partly unknown */
@@ -75,16 +78,16 @@ static Frame frames[2], *cur = &frames[0], *prv = &frames[1];
 RenderConfig g_render = {.width = 1280, .height = 960, .msaa = 4, .filter = 2, .precise = true, .vsync = true, .prompt = true, .smooth = true};
 static SDL_Window *window;
 static SDL_GPUDevice *dev;
-static SDL_GPUGraphicsPipeline *p_add, *p_sub, *p_again, *p_blit, *p_show, *p_over;
-static SDL_GPUTexture *t_vram, *t_ms[2], *t_surf[2], *t_copy, *t_out;
+static SDL_GPUGraphicsPipeline *p_solid, *p_holes, *p_add, *p_sub, *p_again, *p_blit, *p_show[2], *p_over[2];      /* the last two: for t_out, for the window */
+static SDL_GPUTexture *t_vram, *t_ms[2], *t_surf[2], *t_depth, *t_copy, *t_out;
 static SDL_GPUSampler *s_near, *s_lin, *s_vec, *s_tex;
-static SDL_GPUBuffer *vbuf; static SDL_GPUTransferBuffer *tbuf, *tvram, *tread;
-static u32 vbuf_cap; static int out_w, out_h;
+static SDL_GPUBuffer *vbuf, *ibuf; static SDL_GPUTransferBuffer *tbuf, *tindex, *tvram, *tread;
+static u32 vbuf_cap, ibuf_cap; static int out_w, out_h;
 static int fb_w = 320;
 static bool have_frame;
 static GpuDisplay disp; static u32 disp_mode;            /* what the game shows, as of the last vblank */
 u16 g_texels[512][1024];
-static const SDL_GPUTextureFormat FMT = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+static const SDL_GPUTextureFormat FMT = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, DEPTH = SDL_GPU_TEXTUREFORMAT_D16_UNORM;
 
 static float out_aspect(void) { return g_render.aspect > 0 ? g_render.aspect : (float)g_render.width / (float)g_render.height; }
 static float view_w(void) { float a = out_aspect(); return a > 4.f / 3 ? (float)fb_w * a * 0.75f : (float)fb_w; }
@@ -107,8 +110,9 @@ static bool whole_width(int x1) { return x1 >= fb_w || (x1 >= fb_w - 2 && render
 static int surface_at(int x, int y) { return x < fb_w ? (y & 511) >> 8 : -1; }
 
 /* Shields and shock waves bend the picture in one of the framebuffers. Vertex colours
- * and blending are as usual, but the texels come from what was drawn, not from VRAM. */
-enum { TEX_SCREEN = 1 << 12, TEX_BLUR = 1 << 13, TEX_VECTOR = 1 << 14, TEX_EXACT = 1 << 15, TEX_TILE = 1 << 28, TEX_CELL = TEX_VECTOR | TEX_BLUR, OP_BLUR = 4 };
+ * and blending are as usual, but the texels come from what was drawn, not from VRAM.
+ * TEX_WHOLE, only with TEX_CELL or TEX_TILE: the texture has no holes. */
+enum { TEX_WHOLE = 1, TEX_SCREEN = 1 << 12, TEX_BLUR = 1 << 13, TEX_VECTOR = 1 << 14, TEX_EXACT = 1 << 15, TEX_TILE = 1 << 28, TEX_CELL = TEX_VECTOR | TEX_BLUR, OP_BLUR = 4 };
 /* Rainy tracks lay a half see-through copy of the last picture over each new one. With frames
  * in between, that is the last picture shown (t_hist), and it fades by the time since then,
  * so the trails are as long as in the original and do not flicker. */
@@ -288,7 +292,7 @@ static void q_shape(const GpuPrim *p, const GpuState *s) {
         const bool glass = p->semi && hd.glass;
         for (int i = 0; i < p->n; i++) {
             v[i].u = (v[i].u - hd.x) * hd.sx; v[i].v = (v[i].v - hd.y) * hd.sy;
-            v[i].tex = (tex & 0xDFFu) | (u32)glass << 9 | 1u << 7 | TEX_VECTOR | TEX_TILE | (u32)hd.layer << 16;
+            v[i].tex = (tex & 0xD80u) | (u32)glass << 9 | 1u << 7 | TEX_VECTOR | TEX_TILE | (hd.whole ? TEX_WHOLE : 0) | (u32)hd.layer << 16;
         }
         const u32 at = cur->nv;
         add_triangles(p, v, src, persp && solid);
@@ -304,7 +308,7 @@ static void q_shape(const GpuPrim *p, const GpuState *s) {
         const int x = cell.x - v[0].lim[0], y = cell.y - v[0].lim[1], x1 = x + v[0].lim[2] + 1, y1 = y + v[0].lim[3] + 1;
         for (int i = 0; i < p->n; i++) {
             v[i].u += (float)x; v[i].v += (float)y;
-            v[i].tex = (tex & (cell.semi ? 0xF80u : 0xD80u)) | TEX_CELL; v[i].win = (u32)cell.x | (u32)cell.y << 16;
+            v[i].tex = (tex & (cell.semi ? 0xF80u : 0xD80u)) | TEX_CELL | (cell.holes ? 0 : TEX_WHOLE); v[i].win = (u32)cell.x | (u32)cell.y << 16;
             v[i].lim[0] = (u8)x1; v[i].lim[1] = (u8)(x1 >> 8); v[i].lim[2] = (u8)y1; v[i].lim[3] = (u8)(y1 >> 8);
         }
     }
@@ -440,25 +444,29 @@ static SDL_GPUShader *shader(const uint32_t *code, size_t n, SDL_GPUShaderStage 
 }
 static SDL_GPUSampleCount samples(void) {
     SDL_GPUSampleCount c = g_render.msaa >= 8 ? SDL_GPU_SAMPLECOUNT_8 : g_render.msaa >= 4 ? SDL_GPU_SAMPLECOUNT_4 : g_render.msaa >= 2 ? SDL_GPU_SAMPLECOUNT_2 : SDL_GPU_SAMPLECOUNT_1;
-    while (c > SDL_GPU_SAMPLECOUNT_1 && !SDL_GPUTextureSupportsSampleCount(dev, FMT, c)) c--;
+    while (c > SDL_GPU_SAMPLECOUNT_1 && !(SDL_GPUTextureSupportsSampleCount(dev, FMT, c) && SDL_GPUTextureSupportsSampleCount(dev, DEPTH, c))) c--;
     return c;
 }
-static SDL_GPUGraphicsPipeline *pipeline(SDL_GPUShader *v, SDL_GPUShader *f, bool prim, bool sub, bool over, SDL_GPUSampleCount sc, SDL_GPUTextureFormat fmt) {
+enum { P_SOLID, P_ADD, P_SUB, P_BLIT, P_SHOW, P_OVER };     /* shapes: that hide what is behind them, the others, subtracted; pictures: in a frame, on the way to the window, blended there */
+static SDL_GPUGraphicsPipeline *pipeline(SDL_GPUShader *v, SDL_GPUShader *f, int kind, SDL_GPUTextureFormat fmt) {
+    const bool prim = kind <= P_SUB, in_frame = kind <= P_BLIT;
     static const SDL_GPUVertexAttribute at[] = {
         {0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, 0}, {1, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, 12}, {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, 16},
         {3, 0, SDL_GPU_VERTEXELEMENTFORMAT_UINT2, 24}, {4, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4, 32}};
     SDL_GPUVertexBufferDescription vb = {.slot = 0, .pitch = sizeof(Vtx), .input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX};
     SDL_GPUColorTargetDescription ct = {.format = fmt};
-    if (prim) ct.blend_state = (SDL_GPUColorTargetBlendState){
-        .enable_blend = true, .color_blend_op = sub ? SDL_GPU_BLENDOP_REVERSE_SUBTRACT : SDL_GPU_BLENDOP_ADD,
+    if (kind == P_ADD || kind == P_SUB) ct.blend_state = (SDL_GPUColorTargetBlendState){
+        .enable_blend = true, .color_blend_op = kind == P_SUB ? SDL_GPU_BLENDOP_REVERSE_SUBTRACT : SDL_GPU_BLENDOP_ADD,
         .src_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE, .dst_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA,
         .alpha_blend_op = SDL_GPU_BLENDOP_ADD, .src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO, .dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE};
-    if (over) ct.blend_state = (SDL_GPUColorTargetBlendState){                 /* its colours are already multiplied by its alpha */
+    if (kind == P_OVER) ct.blend_state = (SDL_GPUColorTargetBlendState){                 /* its colours are already multiplied by its alpha */
         .enable_blend = true, .color_blend_op = SDL_GPU_BLENDOP_ADD, .src_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE, .dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,
         .alpha_blend_op = SDL_GPU_BLENDOP_ADD, .src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO, .dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE};
     SDL_GPUGraphicsPipelineCreateInfo i = {
         .vertex_shader = v, .fragment_shader = f, .primitive_type = prim ? SDL_GPU_PRIMITIVETYPE_TRIANGLELIST : SDL_GPU_PRIMITIVETYPE_TRIANGLESTRIP,
-        .rasterizer_state = {.enable_depth_clip = true}, .multisample_state = {.sample_count = sc}, .target_info = {.color_target_descriptions = &ct, .num_color_targets = 1}};
+        .rasterizer_state = {.enable_depth_clip = true}, .multisample_state = {.sample_count = in_frame ? samples() : SDL_GPU_SAMPLECOUNT_1},
+        .depth_stencil_state = {.enable_depth_test = prim, .enable_depth_write = kind == P_SOLID, .compare_op = SDL_GPU_COMPAREOP_GREATER},
+        .target_info = {.color_target_descriptions = &ct, .num_color_targets = 1, .has_depth_stencil_target = in_frame, .depth_stencil_format = DEPTH}};
     if (prim) i.vertex_input_state = (SDL_GPUVertexInputState){&vb, 1, at, SDL_arraysize(at)};
     SDL_GPUGraphicsPipeline *p = SDL_CreateGPUGraphicsPipeline(dev, &i);
     if (!p) rs_fatal("pipeline: %s", SDL_GetError());
@@ -479,11 +487,10 @@ static void make_targets(void) {
         t_ms[i] = sc > SDL_GPU_SAMPLECOUNT_1 ? texture(FMT, out_w, out_h, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, sc) : NULL;
         t_surf[i] = texture(FMT, out_w, out_h, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER, SDL_GPU_SAMPLECOUNT_1);
     }
-    SDL_ReleaseGPUTexture(dev, t_copy); SDL_ReleaseGPUTexture(dev, t_hist); t_copy = t_hist = NULL;
-    SDL_ReleaseGPUTexture(dev, t_out);
-    t_out = texture(FMT, out_w, out_h, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER, SDL_GPU_SAMPLECOUNT_1);
-    SDL_ReleaseGPUTransferBuffer(dev, tread);
-    tread = SDL_CreateGPUTransferBuffer(dev, &(SDL_GPUTransferBufferCreateInfo){.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, .size = (Uint32)(out_w * out_h * 4)});
+    SDL_ReleaseGPUTexture(dev, t_depth);
+    t_depth = texture(DEPTH, out_w, out_h, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET, sc);
+    SDL_ReleaseGPUTexture(dev, t_copy); SDL_ReleaseGPUTexture(dev, t_hist); SDL_ReleaseGPUTexture(dev, t_out); t_copy = t_hist = t_out = NULL;      /* made when something needs them */
+    SDL_ReleaseGPUTransferBuffer(dev, tread); tread = NULL;
     /* fresh targets start black */
     flat_only[0] = flat_only[1] = false;
     SDL_GPUCommandBuffer *cb = SDL_AcquireGPUCommandBuffer(dev);
@@ -521,16 +528,21 @@ bool render_init(SDL_Window *win) {
     }
     SDL_GPUShader *pv = shader(prim_vert_spv, sizeof prim_vert_spv, SDL_GPU_SHADERSTAGE_VERTEX, 0, 1),
                   *pf = shader(prim_frag_spv, sizeof prim_frag_spv, SDL_GPU_SHADERSTAGE_FRAGMENT, 4, 1),
+                  *ps = shader(solid_frag_spv, sizeof solid_frag_spv, SDL_GPU_SHADERSTAGE_FRAGMENT, 2, 1),
                   *pa = shader(again_frag_spv, sizeof again_frag_spv, SDL_GPU_SHADERSTAGE_FRAGMENT, 4, 1),
                   *bv = shader(blit_vert_spv, sizeof blit_vert_spv, SDL_GPU_SHADERSTAGE_VERTEX, 0, 1),
                   *bf = shader(blit_frag_spv, sizeof blit_frag_spv, SDL_GPU_SHADERSTAGE_FRAGMENT, 2, 1);
-    p_add = pipeline(pv, pf, true, false, false, samples(), FMT);
-    p_sub = pipeline(pv, pf, true, true, false, samples(), FMT);
-    p_again = pipeline(pv, pa, true, false, false, samples(), FMT);
-    p_blit = pipeline(bv, bf, false, false, false, samples(), FMT);
-    p_show = pipeline(bv, bf, false, false, false, SDL_GPU_SAMPLECOUNT_1, FMT);
-    p_over = pipeline(bv, bf, false, false, true, SDL_GPU_SAMPLECOUNT_1, FMT);
-    SDL_ReleaseGPUShader(dev, pv); SDL_ReleaseGPUShader(dev, pf); SDL_ReleaseGPUShader(dev, pa); SDL_ReleaseGPUShader(dev, bv); SDL_ReleaseGPUShader(dev, bf);
+    p_solid = pipeline(pv, ps, P_SOLID, FMT);
+    p_holes = pipeline(pv, pf, P_SOLID, FMT);
+    p_add = pipeline(pv, pf, P_ADD, FMT);
+    p_sub = pipeline(pv, pf, P_SUB, FMT);
+    p_again = pipeline(pv, pa, P_ADD, FMT);
+    p_blit = pipeline(bv, bf, P_BLIT, FMT);
+    for (int i = 0; i < (win ? 2 : 1); i++) {
+        const SDL_GPUTextureFormat to = i ? SDL_GetGPUSwapchainTextureFormat(dev, win) : FMT;
+        p_show[i] = pipeline(bv, bf, P_SHOW, to); p_over[i] = pipeline(bv, bf, P_OVER, to);
+    }
+    SDL_ReleaseGPUShader(dev, pv); SDL_ReleaseGPUShader(dev, pf); SDL_ReleaseGPUShader(dev, ps); SDL_ReleaseGPUShader(dev, pa); SDL_ReleaseGPUShader(dev, bv); SDL_ReleaseGPUShader(dev, bf);
     SDL_GPUSamplerCreateInfo si = {.min_filter = SDL_GPU_FILTER_NEAREST, .mag_filter = SDL_GPU_FILTER_NEAREST, .mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST,
         .address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE, .address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE, .address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE};
     s_near = SDL_CreateGPUSampler(dev, &si);
@@ -563,7 +575,8 @@ static void begin_pass(int s, const u32 *clear, bool last) {
     SDL_GPUColorTargetInfo t = {.texture = t_surf[s], .load_op = clear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD, .store_op = SDL_GPU_STOREOP_STORE};
     if (clear) t.clear_color = (SDL_FColor){(float)(*clear & 255) / 255, (float)(*clear >> 8 & 255) / 255, (float)(*clear >> 16 & 255) / 255, 1};
     if (t_ms[s]) { t.texture = t_ms[s]; t.resolve_texture = t_surf[s]; t.store_op = last ? SDL_GPU_STOREOP_RESOLVE : SDL_GPU_STOREOP_RESOLVE_AND_STORE; flat_only[s] = last; }
-    rp = SDL_BeginGPURenderPass(cmd, &t, 1, NULL);
+    rp = SDL_BeginGPURenderPass(cmd, &t, 1, &(SDL_GPUDepthStencilTargetInfo){.texture = t_depth, .load_op = SDL_GPU_LOADOP_CLEAR, .store_op = SDL_GPU_STOREOP_DONT_CARE,
+                                                                             .stencil_load_op = SDL_GPU_LOADOP_DONT_CARE, .stencil_store_op = SDL_GPU_STOREOP_DONT_CARE});
     rp_surf = s;
 }
 /* framebuffer pixels -> output pixels; also maps the wide margins */
@@ -1094,10 +1107,64 @@ static u32 send_texels(const Frame *f, u32 i, bool all) {
     SDL_EndGPUCopyPass(cp);
     return i;
 }
+/* What is hidden costs the GPU as much as what is seen, and half of what the game draws gets hidden: it has no depth buffer, and
+ * draws from back to front. So the solid shapes come first here, the last one before the others, and the order in which the game
+ * draws them serves as their depth (prim.vert). Then come those that let something through, in their own order. They are hidden
+ * by the solid ones that the game draws after them, so every pixel gets the same colours on top of each other as before, without
+ * those that would have been covered. This works for shapes that follow one another without a stop in between: a batch. */
+enum { WHOLE, HOLES, GLASS };                            /* solid all over; solid, but some texels are not drawn; all others */
+typedef struct { u32 op, first, n; u8 look; } Call;      /* from the index buffer */
+static u32 *idx; static u32 n_idx, cap_idx; static Call *calls; static u32 n_calls, cap_calls;
+static int look_of(const Op *o, u32 tex) {
+    if (o->sub != PASS_ADD || o->screen || tex & 1u << 9) return GLASS;
+    const bool cell = (tex & TEX_CELL) == TEX_CELL, tile = !cell && tex & TEX_VECTOR && tex & TEX_TILE;
+    if (!(tex & 1u << 7) || ((cell || tile) && tex & TEX_WHOLE)) return WHOLE;
+    return tex & TEX_VECTOR && !cell ? GLASS : HOLES;    /* drawings have soft edges */
+}
+static void add_call(const Frame *f, u32 op, int look, u32 n) {      /* of the last n indices */
+    Call *c = n_calls ? &calls[n_calls - 1] : NULL;
+    if (c && c->look == look && look != GLASS && f->o[c->op].atlas == f->o[op].atlas && !memcmp(f->o[c->op].now, f->o[op].now, sizeof f->o[op].now)) { c->n += n; return; }
+    calls = grow(calls, &cap_calls, n_calls + 1, sizeof *calls);
+    calls[n_calls++] = (Call){op, n_idx - n, n, (u8)look};
+}
+static void sort_batch(const Frame *f, u32 from, u32 to) {
+    const bool room = f->nv / 3 < 65535;                 /* more than there are depths: all in their own order */
+    for (int look = WHOLE; look <= GLASS; look++) for (u32 k = from; k < to; k++) {
+        const u32 i = look == GLASS ? k : to - 1 - (k - from), was = n_idx; const Op *o = &f->o[i];
+        if (o->kind != OP_DRAW) continue;
+        idx = grow(idx, &cap_idx, n_idx + o->count, sizeof *idx);
+        for (u32 j = 0; j < o->count; j += 3) {
+            const u32 v = o->first + (look == GLASS ? j : o->count - 3 - j);
+            if ((room ? look_of(o, f->v[v].tex) : GLASS) == look) for (u32 q = 0; q < 3; q++) idx[n_idx++] = v + q;
+        }
+        if (n_idx > was) add_call(f, i, look, n_idx - was);
+    }
+}
+/* Whether the shapes of op i can be in one batch with those before. again: video memory does not change in between, see run_ops. */
+static bool joins(const Frame *f, u32 i, int surf, bool again) { const Op *o = &f->o[i]; return o->kind == OP_DRAW ? o->surf == surf && o->screen != surf + 1 : o->kind == OP_VRAM && again; }
+static bool blurred;                                     /* something blends with the last picture shown */
+static void draw_call(const Frame *f, const Call *k) {
+    const Op *o = &f->o[k->op];
+    SDL_GPUTexture *seen = o->screen == o->surf + 1 ? t_copy : t_surf[o->surf ^ 1];
+    const float since = (float)(now_at - hist_at) / now_span; float step = 1;
+    if (o->screen & OP_BLUR) {
+        blurred = true;
+        if (now_live && t_hist && since >= 0 && since < 4) { seen = t_hist; step = since; }
+    }
+    struct { int sub, filter; float step, samples; float screen[4]; } fu = {o->sub == PASS_SUB, g_render.filter, step, (float)(1 << samples()), {sx / (float)out_w, ox * sx / (float)out_w, sy / (float)out_h, (float)fb_w}};
+    const bool tiles = o->atlas >= FIRST_ARRAY;
+    const SDL_GPUTextureSamplerBinding pictures = {tiles ? textures_array(o->atlas - FIRST_ARRAY) : vectors_atlas(o->atlas), tiles ? s_tex : s_vec}, cells = {cells_texture(), s_lin};
+    SDL_BindGPUGraphicsPipeline(rp, k->look == WHOLE ? p_solid : k->look == HOLES ? p_holes : o->sub == PASS_SUB ? p_sub : o->sub == PASS_AGAIN && t_ms[o->surf] ? p_again : p_add);
+    if (k->look == WHOLE) SDL_BindGPUFragmentSamplers(rp, 0, (SDL_GPUTextureSamplerBinding[]){cells, pictures}, 2);
+    else SDL_BindGPUFragmentSamplers(rp, 0, (SDL_GPUTextureSamplerBinding[]){{t_vram, s_near}, {seen, s_lin}, pictures, cells}, 4);
+    SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof fu);
+    set_scissor(o->now, o->surf, false);
+    SDL_DrawGPUIndexedPrimitives(rp, k->n, 1, k->first, 0, 0);
+}
 /* again: f is drawn once more for every moment that is shown. Its texels are all sent before the first of them: for the
  * others they are there from the start anyway, and so all of them look the same and take a single pass. */
 static void run_ops(Frame *f, u32 first, bool again) {
-    float since = (float)(now_at - hist_at) / now_span; bool blurred = false;
+    const float since = (float)(now_at - hist_at) / now_span; blurred = false;
     sx = (float)out_w / view_w(); ox = render_wide_margin();
     sy = (float)out_h / (float)(disp.h < 200 || disp.h > 256 ? 256 : disp.h);
     if (f->nv) {
@@ -1113,6 +1180,30 @@ static void run_ops(Frame *f, u32 first, bool again) {
         SDL_UnmapGPUTransferBuffer(dev, tbuf);
         SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cmd);
         SDL_UploadToGPUBuffer(cp, &(SDL_GPUTransferBufferLocation){tbuf, 0}, &(SDL_GPUBufferRegion){vbuf, 0, need}, true);
+        SDL_EndGPUCopyPass(cp);
+    }
+    n_idx = n_calls = 0;
+    for (u32 i = first, to; i < f->no; i = to) {         /* the batches: calls of each are together, and begin with the op that the batch begins with or a later one */
+        to = i + 1;
+        if (f->o[i].kind != OP_DRAW) continue;
+        while (to < f->no && joins(f, to, f->o[i].surf, again)) to++;
+        f->o[i].calls = n_calls; f->o[i].to_op = to;
+        sort_batch(f, i, to);
+        f->o[i].n_calls = n_calls - f->o[i].calls;
+    }
+    if (n_idx) {
+        const u32 need = n_idx * (u32)sizeof *idx;
+        if (need > ibuf_cap) {
+            ibuf_cap = need * 2 > 1u << 18 ? need * 2 : 1u << 18;
+            SDL_ReleaseGPUBuffer(dev, ibuf); SDL_ReleaseGPUTransferBuffer(dev, tindex);
+            ibuf = SDL_CreateGPUBuffer(dev, &(SDL_GPUBufferCreateInfo){.usage = SDL_GPU_BUFFERUSAGE_INDEX, .size = ibuf_cap});
+            tindex = SDL_CreateGPUTransferBuffer(dev, &(SDL_GPUTransferBufferCreateInfo){.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, .size = ibuf_cap});
+            if (!ibuf || !tindex) rs_fatal("index buffer: %s", SDL_GetError());
+        }
+        memcpy(SDL_MapGPUTransferBuffer(dev, tindex, true), idx, need);
+        SDL_UnmapGPUTransferBuffer(dev, tindex);
+        SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cmd);
+        SDL_UploadToGPUBuffer(cp, &(SDL_GPUTransferBufferLocation){tindex, 0}, &(SDL_GPUBufferRegion){ibuf, 0, need}, true);
         SDL_EndGPUCopyPass(cp);
     }
     cells_upload(dev, cmd);
@@ -1141,27 +1232,14 @@ static void run_ops(Frame *f, u32 first, bool again) {
             if (i >= f->done_o) i = send_texels(f, i, false) - 1;
             break;
         }
-        case OP_DRAW: {
-            SDL_GPUTexture *seen = t_surf[o->surf ^ 1];
-            if (o->screen == o->surf + 1) {              /* reads the picture it is drawn into */
-                copy_surface(o->surf, &t_copy);
-                seen = t_copy;
-            }
-            float step = 1;
-            if (o->screen & OP_BLUR) {
-                blurred = true;
-                if (now_live && t_hist && since >= 0 && since < 4) { seen = t_hist; step = since; }
-            }
+        case OP_DRAW: {                                  /* a batch */
+            if (o->screen == o->surf + 1) copy_surface(o->surf, &t_copy);      /* reads the picture it is drawn into */
             draw_on(o->surf, i >= last);
-            struct { int sub, filter; float step, samples; float screen[4]; } fu = {o->sub == PASS_SUB, g_render.filter, step, (float)(1 << samples()), {sx / (float)out_w, ox * sx / (float)out_w, sy / (float)out_h, (float)fb_w}};
-            SDL_BindGPUGraphicsPipeline(rp, o->sub == PASS_SUB ? p_sub : o->sub == PASS_AGAIN && t_ms[o->surf] ? p_again : p_add);
             SDL_BindGPUVertexBuffers(rp, 0, &(SDL_GPUBufferBinding){vbuf, 0}, 1);
-            const bool tiles = o->atlas >= FIRST_ARRAY;
-            SDL_BindGPUFragmentSamplers(rp, 0, (SDL_GPUTextureSamplerBinding[]){{t_vram, s_near}, {seen, s_lin}, {tiles ? textures_array(o->atlas - FIRST_ARRAY) : vectors_atlas(o->atlas), tiles ? s_tex : s_vec}, {cells_texture(), s_lin}}, 4);
+            SDL_BindGPUIndexBuffer(rp, &(SDL_GPUBufferBinding){ibuf, 0}, SDL_GPU_INDEXELEMENTSIZE_32BIT);
             SDL_PushGPUVertexUniformData(cmd, 0, xf, sizeof xf);
-            SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof fu);
-            set_scissor(o->now, o->surf, false);
-            SDL_DrawGPUPrimitives(rp, o->count, 1, o->first, 0);
+            for (const Call *k = calls + o->calls; k < calls + o->calls + o->n_calls; k++) draw_call(f, k);
+            i = o->to_op - 1;
             break;
         }
         case OP_BLIT: case OP_CLEAR: {
@@ -1173,11 +1251,11 @@ static void run_ops(Frame *f, u32 first, bool again) {
             bool full = o->x <= 0 && o->w >= fb_w;
             if (o->kind == OP_CLEAR || full) {           /* a full-width picture gets black margins, a clear covers them */
                 float s0[4] = {0};
-                blit(p_blit, full ? 0 : ((float)o->x + ox) * sx, y0, full ? (float)out_w : ((float)(o->x + o->w) + ox) * sx, y1, s0, 3 + (o->kind == OP_CLEAR ? (int)o->rgb << 2 : 0), 0, 0, t_out, 0);
+                blit(p_blit, full ? 0 : ((float)o->x + ox) * sx, y0, full ? (float)out_w : ((float)(o->x + o->w) + ox) * sx, y1, s0, 3 + (o->kind == OP_CLEAR ? (int)o->rgb << 2 : 0), 0, 0, t_surf[o->surf ^ 1], 0);
                 if (o->kind == OP_CLEAR) break;
             }
             float s[4] = {(float)o->x, (float)o->y, (float)(o->x + o->w), (float)(o->y + o->h)};
-            blit(p_blit, ((float)o->x + ox) * sx, y0, ((float)(o->x + o->w) + ox) * sx, y1, s, 0, 0, 0, t_out, 0);
+            blit(p_blit, ((float)o->x + ox) * sx, y0, ((float)(o->x + o->w) + ox) * sx, y1, s, 0, 0, 0, t_surf[o->surf ^ 1], 0);
             break;
         }
         }
@@ -1218,6 +1296,28 @@ void render_vblank(void) {
 }
 static float darker;
 void render_dark(float dark) { darker = dark; }
+/* The finished picture with what lies over it. It goes straight to the window, whose size may be another one; t_out is only for render_read. */
+static struct { GpuDisplay d; int surf; float dark; OverlayQuad q[OVERLAY_QUADS]; int nq; bool in_out; } last_shown;
+static void show(SDL_GPUTexture *to, int pipe) {
+    const GpuDisplay *d = &last_shown.d;
+    SDL_GPUColorTargetInfo ct = {.texture = to, .load_op = SDL_GPU_LOADOP_CLEAR, .store_op = SDL_GPU_STOREOP_STORE, .clear_color = {0, 0, 0, 1}};
+    rp = SDL_BeginGPURenderPass(cmd, &ct, 1, NULL);
+    if (d->enabled) {
+        if (d->rgb24) {
+            float w = (float)out_h * 4 / 3, x = ((float)out_w - w) / 2, s[4] = {0, 0, (float)d->w, (float)d->h};
+            blit(p_show[pipe], x, 0, x + w, (float)out_h, s, 2, d->x, d->y, t_surf[0], 0);
+        } else {
+            float s[4] = {0, 0, 1, 1};
+            blit(p_show[pipe], 0, 0, (float)out_w, (float)out_h, s, 1, (int)(last_shown.dark * 255 + .5f), 0, t_surf[last_shown.surf], 0);
+        }
+    }
+    for (const OverlayQuad *q = last_shown.q; q < last_shown.q + last_shown.nq; q++) blit(p_over[pipe], q->x0, q->y0, q->x1, q->y1, (float[4]){q->u0, q->v0, q->u1, q->v1}, 0, 0, 0, q->tex, q->alpha);
+    SDL_EndGPURenderPass(rp); rp = NULL;
+}
+static void show_out(void) {
+    if (!t_out) t_out = texture(FMT, out_w, out_h, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER, SDL_GPU_SAMPLECOUNT_1);
+    show(t_out, 0);
+}
 static u64 waited;
 u64 render_waited(void) { return waited; }
 bool render_frame(double when, int how) {
@@ -1262,25 +1362,12 @@ bool render_frame(double when, int how) {
     int shown = live ? prv->surf : d.y >> 8 & 1;
     if (!cur->cleared || when - (double)cur->vb >= 8) reset_frame(cur);                 /* movies and loading screens draw piecemeal */
     const bool over = overlay_prepare(dev, cmd, out_w, out_h);
-    /* show the framebuffer the guest is displaying */
-    SDL_GPUColorTargetInfo ct = {.texture = t_out, .load_op = SDL_GPU_LOADOP_CLEAR, .store_op = SDL_GPU_STOREOP_STORE, .clear_color = {0, 0, 0, 1}};
-    rp = SDL_BeginGPURenderPass(cmd, &ct, 1, NULL);
-    if (d.enabled) {
-        if (d.rgb24) {
-            float w = (float)out_h * 4 / 3, x = ((float)out_w - w) / 2, s[4] = {0, 0, (float)d.w, (float)d.h};
-            blit(p_show, x, 0, x + w, (float)out_h, s, 2, d.x, d.y, t_out == t_surf[0] ? t_surf[1] : t_surf[0], 0);
-        } else {
-            float s[4] = {0, 0, 1, 1};
-            blit(p_show, 0, 0, (float)out_w, (float)out_h, s, 1, (int)(darker * 255 + .5f), 0, t_surf[shown], 0);
-        }
-    }
-    OverlayQuad q[OVERLAY_QUADS];
     const Frame *seen = prv->cleared && (live || prv->surf == shown) ? prv : cur;
-    const int nq = over ? overlay_quads(q, SDL_arraysize(q), is_scene(seen) ? seen->view : 0, live ? cur->view : seen->view, t, out_w, out_h, sx, sy, ox) : 0;
-    for (int i = 0; i < nq; i++) blit(p_over, q[i].x0, q[i].y0, q[i].x1, q[i].y1, (float[4]){q[i].u0, q[i].v0, q[i].u1, q[i].v1}, 0, 0, 0, q[i].tex, q[i].alpha);
-    SDL_EndGPURenderPass(rp); rp = NULL;
-    if (sw) SDL_BlitGPUTexture(cmd, &(SDL_GPUBlitInfo){.source = {.texture = t_out, .w = (Uint32)out_w, .h = (Uint32)out_h}, .destination = {.texture = sw, .w = sw_w, .h = sw_h},
-                                                       .load_op = SDL_GPU_LOADOP_DONT_CARE, .filter = SDL_GPU_FILTER_LINEAR});
+    last_shown.d = d; last_shown.surf = shown; last_shown.dark = darker;
+    last_shown.nq = over ? overlay_quads(last_shown.q, OVERLAY_QUADS, is_scene(seen) ? seen->view : 0, live ? cur->view : seen->view, t, out_w, out_h, sx, sy, ox) : 0;
+    if (sw) show(sw, 1);
+    else if (!window) show_out();
+    last_shown.in_out = !window;
     SDL_SubmitGPUCommandBuffer(cmd);
     if (!window) SDL_WaitForGPUIdle(dev);                /* in tests no screen sets the pace, and undrawn frames would pile up */
     have_frame = true;
@@ -1290,7 +1377,10 @@ bool render_frame(double when, int how) {
 }
 bool render_read(u32 *argb, int *w, int *h) {
     if (!dev || !have_frame) return false;
-    SDL_GPUCommandBuffer *cb = SDL_AcquireGPUCommandBuffer(dev);
+    if (!tread) tread = SDL_CreateGPUTransferBuffer(dev, &(SDL_GPUTransferBufferCreateInfo){.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, .size = (Uint32)(out_w * out_h * 4)});
+    SDL_GPUCommandBuffer *cb = cmd = SDL_AcquireGPUCommandBuffer(dev);
+    if (!tread || !cb) return false;
+    if (!last_shown.in_out || !t_out) show_out();
     SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cb);
     SDL_DownloadFromGPUTexture(cp, &(SDL_GPUTextureRegion){.texture = t_out, .w = (Uint32)out_w, .h = (Uint32)out_h, .d = 1}, &(SDL_GPUTextureTransferInfo){.transfer_buffer = tread, .pixels_per_row = (Uint32)out_w});
     SDL_EndGPUCopyPass(cp);

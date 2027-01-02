@@ -217,7 +217,7 @@ static void carry_out(const Cmd *c) {
  * A picture is what lies in one half of VRAM, the upper or the lower one. Nothing waits that reads a picture. */
 typedef struct { bool shape; u8 half; GpuState s; GpuPrim p; GpuTexels t; } Late;      /* t: a change, with the texels before, then those after */
 typedef struct { int x0, y0, x1, y1; } Box;              /* inclusive */
-enum { LATE = 8192, LATE_TEXELS = 4 << 20 };
+enum { LATE = 32768, LATE_TEXELS = 4 << 20 };
 static Late late[LATE]; static u32 late_first, late_end, late_texels;      /* numbered from the start, as commands are; the place is the number % LATE */
 static u32 dropped[2];                                   /* by half: the shapes before this number */
 static struct { bool any; Box box; u16 cols; } drawn[2]; /* by half: whether shapes wait, and where they draw at most. A column is 64 words wide, one bit each */
