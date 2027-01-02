@@ -3,7 +3,7 @@
 // but in full colour.
 layout(set = 2, binding = 0) uniform usampler2D vram;
 layout(set = 2, binding = 1) uniform sampler2D surf;       // a finished framebuffer, for effects that bend it
-layout(set = 2, binding = 2) uniform sampler2DArray atlas; // drawings that replace textures, colours multiplied by alpha
+layout(set = 2, binding = 2) uniform sampler2DArray atlas; // drawings or pictures that replace textures, colours multiplied by alpha
 layout(set = 2, binding = 3) uniform sampler2D cells;      // pieces of textures with their colours looked up
 layout(set = 3, binding = 0) uniform U { int pass; int filt; float step; float pad; vec4 screen; } u;   // screen: framebuffer pixels -> surf, width
 layout(location = 0) in vec4 v_col;
@@ -33,7 +33,9 @@ void main() {
     bool cell = (v_tex.x & 24576u) == 24576u;
     if (!cell && (v_tex.x & 16384u) != 0u) {               // a drawing: soft edges, so everything is weighted by its alpha
         vec4 lim = vec4(v_tex.y & 65535u, v_tex.y >> 16, v_lim.x | v_lim.y << 8, v_lim.z | v_lim.w << 8);
-        vec4 s = texture(atlas, vec3(clamp(v_uv, lim.xy + 0.5, lim.zw - 0.5) / vec2(textureSize(atlas, 0).xy), float(v_tex.x >> 16 & 255u)));
+        bool tile = (v_tex.x & 268435456u) != 0u;  // a picture with a whole layer to itself
+        vec3 at = tile ? vec3(v_uv, float(v_tex.x >> 16 & 4095u)) : vec3(clamp(v_uv, lim.xy + 0.5, lim.zw - 0.5) / vec2(textureSize(atlas, 0).xy), float(v_tex.x >> 16 & 255u));
+        vec4 s = texture(atlas, at);
         if (s.a < 0.002) discard;
         c = raw ? s.rgb : min(s.rgb * c * (255.0 / 128.0), vec3(s.a));
         if (!semi) o_col = vec4(c, 1.0 - s.a);

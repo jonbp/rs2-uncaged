@@ -66,17 +66,6 @@ static int add_source(const char *path, char *text) {
     src[n_src] = (Source){path ? SDL_strdup(path) : NULL, text};
     return n_src++;
 }
-static bool numbers(const Json *j, float *o, int n) {
-    int i = 0;
-    for (j = j && j->kind == J_ARR ? j->child : NULL; j && i < n; j = j->next) { if (j->kind != J_NUM) return false; o[i++] = (float)j->num; }
-    return i == n && !j;
-}
-static float number(const Json *a, const Json *b, const char *key, float otherwise) {
-    const Json *j = json_find(a, key, J_NUM);
-    if (!j) j = json_find(b, key, J_NUM);
-    return j ? (float)j->num : otherwise;
-}
-
 /* A font becomes a drawing too: every character is fitted into the box the game's own has. */
 typedef struct { char *s; size_t n, cap; } Text;
 static void put(Text *t, const char *f, ...) {
@@ -120,8 +109,8 @@ static char *font_drawing(const char *path, const Json *f, const Json *group, co
     size_t size; u8 *data = SDL_LoadFile(path, &size); stbtt_fontinfo fi;
     if (!data || !stbtt_InitFont(&fi, data, stbtt_GetFontOffsetForIndex(data, 0))) { snprintf(why, nw, "cannot read the font %s", path); SDL_free(data); return NULL; }
     const char *fill = json_str(f, "fill", json_str(group, "fill", "#fff")), *stroke = json_str(f, "stroke", json_str(group, "stroke", "")), *shade = json_str(f, "shadow", json_str(group, "shadow", ""));
-    float line = *stroke ? number(f, group, "stroke_width", 1) : 0, lean = number(f, group, "lean", 0), sh[2] = {0, 0}, scale[256]; int n = 0;
-    if (*shade) numbers(json_find(f, "shadow_offset", J_ARR) ? json_find(f, "shadow_offset", J_ARR) : json_find(group, "shadow_offset", J_ARR), sh, 2);
+    float line = *stroke ? json_number_in(f, group, "stroke_width", 1) : 0, lean = json_number_in(f, group, "lean", 0), sh[2] = {0, 0}, scale[256]; int n = 0;
+    if (*shade) json_numbers(json_find(f, "shadow_offset", J_ARR) ? json_find(f, "shadow_offset", J_ARR) : json_find(group, "shadow_offset", J_ARR), sh, 2);
     Text t = {0};
     put(&t, "<svg viewBox=\"0 0 %g %g\">", at[2], at[3]);
     const Json *cells = json_find(f, "cells", J_ARR), *shapes = json_find(f, "shapes", J_OBJ);
@@ -133,8 +122,8 @@ static char *font_drawing(const char *path, const Json *f, const Json *group, co
             float b[5]; const Json *k = c->kind == J_ARR ? c->child : NULL; bool based;
             int g = 0, x0, y0, x1, y1;
             Json box = {.kind = J_ARR, .child = k ? k->next : NULL};
-            based = numbers(&box, b, 5);                 /* with the line it stands on: what hangs below that is fitted on its own */
-            if (!k || k->kind != J_STR || (!based && !numbers(&box, b, 4))) { snprintf(why, nw, "a cell is not [\"character\", x, y, width, height] or that and a baseline"); break; }
+            based = json_numbers(&box, b, 5);                 /* with the line it stands on: what hangs below that is fitted on its own */
+            if (!k || k->kind != J_STR || (!based && !json_numbers(&box, b, 4))) { snprintf(why, nw, "a cell is not [\"character\", x, y, width, height] or that and a baseline"); break; }
             const char *own = json_str(shapes, k->str, NULL); stbtt_vertex *v = NULL; int nv = 0;
             if (own && !(v = shape_of(own, &nv, &x0, &y0, &x1, &y1))) { snprintf(why, nw, "the shape of \"%s\" is not a path of at most 32 by 32", k->str); break; }
             if (!own && (!(g = stbtt_FindGlyphIndex(&fi, utf8(k->str))) || !stbtt_GetGlyphBox(&fi, g, &x0, &y0, &x1, &y1))) { if (!pass) printf("mods: %s has no character %s\n", path, k->str); continue; }
@@ -177,20 +166,20 @@ static char *font_drawing(const char *path, const Json *f, const Json *group, co
 static void add_picture(const char *dir, const char *who, const Json *j, const Json *group, bool screen) {
     const char *svg = json_str(j, "svg", NULL), *ttf = json_str(j, "font", json_str(group, "font", NULL)), *name = svg ? svg : ttf ? ttf : "?";
     char path[1300], why[256] = ""; float at[4] = {0}, page[2] = {0}, clut[2];
-    Pic p = {.clut = -1, .bits = screen ? 16 : (int)number(j, group, "bits", 4), .screen = screen, .width = number(j, group, "width", 320), .detail = number(j, group, "detail", 1)};
-    if (screen) { if (numbers(json_find(j, "size", J_ARR), at + 2, 2)) p.width = number(j, group, "width", at[2] > 320 ? 512 : 320); else snprintf(why, sizeof why, "\"size\" must be [width, height]"); }
-    else if (svg && numbers(json_find(j, "size", J_ARR), at + 2, 2)) {
+    Pic p = {.clut = -1, .bits = screen ? 16 : (int)json_number_in(j, group, "bits", 4), .screen = screen, .width = json_number_in(j, group, "width", 320), .detail = json_number_in(j, group, "detail", 1)};
+    if (screen) { if (json_numbers(json_find(j, "size", J_ARR), at + 2, 2)) p.width = json_number_in(j, group, "width", at[2] > 320 ? 512 : 320); else snprintf(why, sizeof why, "\"size\" must be [width, height]"); }
+    else if (svg && json_numbers(json_find(j, "size", J_ARR), at + 2, 2)) {
         p.loose = true;
         if (at[2] > 256 || at[3] > 256) snprintf(why, sizeof why, "\"size\" can be up to [256, 256]");
         else if (!json_str(j, "was", NULL)) snprintf(why, sizeof why, "a picture without a place needs \"was\"");
     }
-    else if (!numbers(json_find(j, "page", J_ARR) ? json_find(j, "page", J_ARR) : json_find(group, "page", J_ARR), page, 2) || !numbers(json_find(j, "at", J_ARR), at, 4)) snprintf(why, sizeof why, "it needs \"page\": [0-15, 0-1] and \"at\": [x, y, width, height]");
+    else if (!json_numbers(json_find(j, "page", J_ARR) ? json_find(j, "page", J_ARR) : json_find(group, "page", J_ARR), page, 2) || !json_numbers(json_find(j, "at", J_ARR), at, 4)) snprintf(why, sizeof why, "it needs \"page\": [0-15, 0-1] and \"at\": [x, y, width, height]");
     if (p.bits != 4 && p.bits != 8 && p.bits != 16) snprintf(why, sizeof why, "\"bits\" must be 4, 8 or 16");
     p.w = (int)at[2]; p.h = (int)at[3];
     p.x = (int)page[0] * 64 * 16 / p.bits + (int)at[0]; p.y = (int)page[1] * 256 + (int)at[1];
     if (!*why && (at[0] < 0 || at[1] < 0 || page[0] < 0 || page[1] < 0 || p.w < 1 || p.h < 1 || p.x + p.w > 1024 * 16 / p.bits || p.y + p.h > 512)) snprintf(why, sizeof why, "it is outside video memory");
-    if (numbers(json_find(j, "clut", J_ARR), clut, 2)) p.clut = (int)clut[1] * 64 + (int)clut[0] / 16;
-    if (json_get(j, "view") && !numbers(json_get(j, "view"), p.view, 4)) snprintf(why, sizeof why, "\"view\" must be [x, y, width, height]");
+    if (json_numbers(json_find(j, "clut", J_ARR), clut, 2)) p.clut = (int)clut[1] * 64 + (int)clut[0] / 16;
+    if (json_get(j, "view") && !json_numbers(json_get(j, "view"), p.view, 4)) snprintf(why, sizeof why, "\"view\" must be [x, y, width, height]");
     const char *was = json_str(j, "was", NULL);
     if (was) { char *e; p.check = true; p.was = (u32)strtoul(was, &e, 16); if (!*was || *e) p.was = 0; }
     if (strchr(name, '\\') || strstr(name, "..") || *name == '/') snprintf(why, sizeof why, "the file must be in the mod's vectors folder");

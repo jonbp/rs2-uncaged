@@ -4,6 +4,10 @@ All notable changes to this project are listed here. The format is based on [Kee
 
 ## [Unreleased]
 
+### Added
+
+- Mods can replace the textures of tracks and cars with PNG files of a much higher resolution. [How to make them](https://github.com/jonbp/rs2-uncaged/blob/main/docs/MODDING.md#finer-textures) says more.
+
 ## [1.3.1] - 2027-01-02
 
 Smoke and explosions slow races down far less on large screens, and the sky fills wide pictures. Your settings, mods and saved games carry over.

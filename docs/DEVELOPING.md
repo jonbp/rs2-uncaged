@@ -14,7 +14,7 @@ How the project is put together, how it is checked, and how releases are made. T
 | `mods/vector-ui/` | The *Vector interface* mod. Other mods you put in `mods/` are not part of the repository |
 | `tools/` | Setup, disc and archive extraction, mod building, the downloads |
 | `docs/` | This page, how to make mods, the diagrams and the screenshots |
-| `assets/`, `third_party/` | The logo, icons and launcher's fonts; two small libraries for fonts and drawings |
+| `assets/`, `third_party/` | The logo, icons and launcher's fonts; three small libraries for fonts, drawings and PNG files |
 
 ## Details that are unusual
 

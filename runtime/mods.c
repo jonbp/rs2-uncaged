@@ -5,6 +5,7 @@
 #include "runtime.h"
 #include "settings.h"
 #include "vectors.h"
+#include "textures.h"
 #include <SDL3/SDL.h>
 #include <stdlib.h>
 
@@ -218,7 +219,7 @@ static void apply(Patch *p, const RecompImage *im, bool first) {
 }
 static bool option_on(const void *mod, const char *id) {
     if (option_def(mod, id)) return option_value(mod, id) != 0;
-    printf("mods: %s: vectors/index.json depends on an unknown option \"%s\"\n", ((const Mod *)mod)->id, id);
+    printf("mods: %s: an index.json depends on an unknown option \"%s\"\n", ((const Mod *)mod)->id, id);
     return false;
 }
 static char **list(const char *dir, const char *glob, int *n) {      /* SDL has \ between the names on Windows */
@@ -230,6 +231,7 @@ static char **list(const char *dir, const char *glob, int *n) {      /* SDL has 
 }
 static void read_files(const Mod *m) {
     vectors_add(m->dir, m->id, option_on, m);
+    textures_add(m->dir, m->id, option_on, m);
     static const struct { const char *glob; bool music; } kinds[2] = {{"files/*", false}, {"music/*", true}};
     for (int k = 0; k < 2; k++) {
         int n = 0;

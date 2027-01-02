@@ -20,6 +20,7 @@
 #include "cells.h"
 #include "overlay.h"
 #include "vectors.h"
+#include "textures.h"
 #include <stdlib.h>
 
 static const uint32_t prim_vert_spv[] =
@@ -76,7 +77,7 @@ static SDL_Window *window;
 static SDL_GPUDevice *dev;
 static SDL_GPUGraphicsPipeline *p_add, *p_sub, *p_again, *p_blit, *p_show, *p_over;
 static SDL_GPUTexture *t_vram, *t_ms[2], *t_surf[2], *t_copy, *t_out;
-static SDL_GPUSampler *s_near, *s_lin, *s_vec;
+static SDL_GPUSampler *s_near, *s_lin, *s_vec, *s_tex;
 static SDL_GPUBuffer *vbuf; static SDL_GPUTransferBuffer *tbuf, *tvram, *tread;
 static u32 vbuf_cap; static int out_w, out_h;
 static int fb_w = 320;
@@ -107,12 +108,13 @@ static int surface_at(int x, int y) { return x < fb_w ? (y & 511) >> 8 : -1; }
 
 /* Shields and shock waves bend the picture in one of the framebuffers. Vertex colours
  * and blending are as usual, but the texels come from what was drawn, not from VRAM. */
-enum { TEX_SCREEN = 1 << 12, TEX_BLUR = 1 << 13, TEX_VECTOR = 1 << 14, TEX_EXACT = 1 << 15, TEX_CELL = TEX_VECTOR | TEX_BLUR, OP_BLUR = 4 };
+enum { TEX_SCREEN = 1 << 12, TEX_BLUR = 1 << 13, TEX_VECTOR = 1 << 14, TEX_EXACT = 1 << 15, TEX_TILE = 1 << 28, TEX_CELL = TEX_VECTOR | TEX_BLUR, OP_BLUR = 4 };
 /* Rainy tracks lay a half see-through copy of the last picture over each new one. With frames
  * in between, that is the last picture shown (t_hist), and it fades by the time since then,
  * so the trails are as long as in the original and do not flicker. */
 static SDL_GPUTexture *t_hist; static double hist_at = -1e9, now_at; static float now_span = 1; static bool now_live;
-static u8 atlas_slot;                                    /* which of the two sets of drawings (vectors.c) the next vertices use */
+enum { FIRST_ARRAY = 2 };
+static u8 atlas_slot;                                    /* what the next vertices use: one of the two sets of drawings (vectors.c) or, from FIRST_ARRAY, an array of textures (textures.c) */
 static void draw_op(const GpuState *s, int sub, int screen, u32 first, u32 n) {
     int sf = surface_at(s->clip_x0, s->clip_y0), c[4] = {s->clip_x0, s->clip_y0, s->clip_x1 + 1, s->clip_y1 + 1};
     if (sf < 0) { cur->nv = first; return; }
@@ -281,6 +283,20 @@ static void q_shape(const GpuPrim *p, const GpuState *s) {
         }
         return;
     }
+    TexPart hd;
+    if (p->textured && !screen && !p->exact && textures_use(s, v[0].lim[0], v[0].lim[1], v[0].lim[2], v[0].lim[3], p->kind == PRIM_POLY, &hd)) {
+        const bool glass = p->semi && hd.glass;
+        for (int i = 0; i < p->n; i++) {
+            v[i].u = (v[i].u - hd.x) * hd.sx; v[i].v = (v[i].v - hd.y) * hd.sy;
+            v[i].tex = (tex & 0xDFFu) | (u32)glass << 9 | 1u << 7 | TEX_VECTOR | TEX_TILE | (u32)hd.layer << 16;
+        }
+        const u32 at = cur->nv;
+        add_triangles(p, v, src, persp && solid);
+        atlas_slot = (u8)(FIRST_ARRAY + hd.array);
+        if (cur->nv > at) draw_op(s, glass && s->tp.blend == 2 ? PASS_SUB : PASS_ADD, screen, at, cur->nv - at);
+        atlas_slot = 0;
+        return;
+    }
     bool sub = p->semi && s->tp.blend == 2, solid_too = true;       /* the subtracted texels have a pass of their own */
     CellPart cell;
     if (p->textured && !screen && g_render.filter && cells_use(s, v[0].lim, &cell) && !(p->semi && cell.mixed)) {
@@ -350,7 +366,7 @@ static void q_prim(const GpuPrim *p, const GpuState *s, const GpuTexels *wiped) 
 static void q_vram(const u16 *px, int row, int x, int y, int w, int h) {      /* px: rows of texels, row apart */
     if (x + w > 1024) { q_vram(px, row, x, y, 1024 - x, h); q_vram(px + 1024 - x, row, 0, y, x + w - 1024, h); return; }
     if (y + h > 512) { q_vram(px, row, x, y, w, 512 - y); q_vram(px + (512 - y) * row, row, x, 0, w, y + h - 512); return; }
-    vectors_touched(x, y, w, h); cells_touched(x, y, w, h);
+    vectors_touched(x, y, w, h); cells_touched(x, y, w, h); textures_touched(x, y, w, h);
     Op *o = push_op(OP_VRAM);
     o->x = x; o->y = y; o->w = w; o->h = h; o->first = cur->npx;
     cur->px = grow(cur->px, &cur->cap_px, cur->npx + (u32)(w * h), sizeof(u16));
@@ -522,6 +538,8 @@ bool render_init(SDL_Window *win) {
     s_lin = SDL_CreateGPUSampler(dev, &si);
     si.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_LINEAR; si.mip_lod_bias = -0.5f; si.max_lod = 3;
     s_vec = SDL_CreateGPUSampler(dev, &si);
+    si.mip_lod_bias = 0; si.max_lod = 16; si.enable_anisotropy = true; si.max_anisotropy = 8;      /* roads are seen at a low angle */
+    s_tex = SDL_CreateGPUSampler(dev, &si);
     t_vram = texture(SDL_GPU_TEXTUREFORMAT_R16_UINT, 1024, 512, SDL_GPU_TEXTUREUSAGE_SAMPLER, SDL_GPU_SAMPLECOUNT_1);
     make_targets();
     gpu_set_backend(&backend);
@@ -532,7 +550,7 @@ bool render_init(SDL_Window *win) {
 }
 void render_size(int *w, int *h) { *w = out_w; *h = out_h; }
 void render_resize(int w, int h) { if (w > 0 && h > 0) { g_render.width = w; g_render.height = h; } }
-void render_quit(void) { if (!dev) return; vectors_quit(); overlay_quit(); gpu_set_backend(NULL); SDL_WaitForGPUIdle(dev); if (window) SDL_ReleaseWindowFromGPUDevice(dev, window); SDL_DestroyGPUDevice(dev); dev = NULL; }
+void render_quit(void) { if (!dev) return; vectors_quit(); textures_quit(); overlay_quit(); gpu_set_backend(NULL); SDL_WaitForGPUIdle(dev); if (window) SDL_ReleaseWindowFromGPUDevice(dev, window); SDL_DestroyGPUDevice(dev); dev = NULL; }
 
 /* ---- drawing ---------------------------------------------------------- */
 static SDL_GPURenderPass *rp; static int rp_surf;
@@ -1138,7 +1156,8 @@ static void run_ops(Frame *f, u32 first, bool again) {
             struct { int sub, filter; float step, samples; float screen[4]; } fu = {o->sub == PASS_SUB, g_render.filter, step, (float)(1 << samples()), {sx / (float)out_w, ox * sx / (float)out_w, sy / (float)out_h, (float)fb_w}};
             SDL_BindGPUGraphicsPipeline(rp, o->sub == PASS_SUB ? p_sub : o->sub == PASS_AGAIN && t_ms[o->surf] ? p_again : p_add);
             SDL_BindGPUVertexBuffers(rp, 0, &(SDL_GPUBufferBinding){vbuf, 0}, 1);
-            SDL_BindGPUFragmentSamplers(rp, 0, (SDL_GPUTextureSamplerBinding[]){{t_vram, s_near}, {seen, s_lin}, {vectors_atlas(o->atlas), s_vec}, {cells_texture(), s_lin}}, 4);
+            const bool tiles = o->atlas >= FIRST_ARRAY;
+            SDL_BindGPUFragmentSamplers(rp, 0, (SDL_GPUTextureSamplerBinding[]){{t_vram, s_near}, {seen, s_lin}, {tiles ? textures_array(o->atlas - FIRST_ARRAY) : vectors_atlas(o->atlas), tiles ? s_tex : s_vec}, {cells_texture(), s_lin}}, 4);
             SDL_PushGPUVertexUniformData(cmd, 0, xf, sizeof xf);
             SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof fu);
             set_scissor(o->now, o->surf, false);
@@ -1204,6 +1223,7 @@ u64 render_waited(void) { return waited; }
 bool render_frame(double when, int how) {
     if (!dev) return true;
     vectors_prepare(dev, out_w, out_h, out_aspect(), !window);
+    textures_prepare(dev, !window);
     const GpuDisplay d = disp;
     bool live = false;
     float t = 0;
